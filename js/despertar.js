@@ -4,21 +4,18 @@
 // Todo se procesa dentro del móvil (Whisper); no se envía audio a nadie.
 // Se escucha en trozos de hasta unos segundos: con ruido de fondo constante (motor,
 // radio, aire) la frase nunca «termina», así que los trozos largos también se analizan.
-import { readFlag, writeFlag } from './dom.js';
-import { createMic, resample } from './microfono.js';
+import { acquireStream, createMic, releaseStream, resample, stopSharedMic } from './microfono.js';
 import { calibrate, detectIn, dtwPrefix, templateOf, templateSamples, trimSilence } from './kws.js';
 import { earSupported, prepareEar, transcribe } from './oido.js';
 
-const KEY = 'oyeRutivo';
 const MIN_S = 0.5; // frases más cortas: golpes, toses…
 const MAX_S = 6; // trozo máximo que se escucha antes de analizarlo (con ruido de fondo se llega siempre)
 
-export const wakeEnabled = () => readFlag(KEY) !== '0';
-export function setWakeEnabled(on) {
-  writeFlag(KEY, on ? '1' : '0');
-  if (on) startWake();
-  else stopWake();
-}
+// ÚNICO estado de «escuchar»: el logo del asistente es el interruptor. Siempre empieza apagado
+// (no se guarda: al abrir la app nunca hay micro) y apagar = parar de verdad el micrófono.
+let wakeOn = false;
+export const wakeEnabled = () => wakeOn;
+export const wakeIsOn = () => wakeOn;
 
 const norm = (w) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 // Formas en que el reconocedor suele oír «Rutivo» (además, vale cualquier palabra muy parecida: ver isName)
@@ -380,21 +377,54 @@ export function startWake() {
   loop();
 }
 
-function stopWake() {
+/** Apaga: deja de escuchar y suelta el micrófono de verdad (el aviso rojo del iPhone desaparece). */
+export function turnOff(why = '') {
+  wakeOn = false;
+  woke = false;
+  paused = false;
+  queue = [];
   if (mic) { mic.cancel(); mic.close(); mic = null; }
-  setState('off');
+  stopSharedMic();
+  setState(why === 'denied' ? 'denied' : 'off');
 }
+
+/** Enciende. Se llama DENTRO del toque del usuario: aquí (y solo aquí) se pide el permiso del micrófono. */
+export async function turnOn() {
+  if (wakeOn) return true;
+  if (!earSupported()) { setState('unsupported'); return false; }
+  wakeOn = true;
+  paused = false;
+  setState('starting');
+  let stream;
+  try {
+    stream = await acquireStream();
+    releaseStream();
+  } catch (err) {
+    wakeOn = false;
+    stopSharedMic();
+    setState(err && err.name === 'NotAllowedError' ? 'denied' : 'error');
+    return false;
+  }
+  if (!wakeOn) { stopSharedMic(); return false; } // lo apagaron mientras se pedía el permiso
+  // Si el permiso se quita desde Ajustes, el micro se corta: el logo se apaga solo
+  const track = stream && stream.getAudioTracks()[0];
+  if (track) track.addEventListener('ended', () => { if (wakeOn) turnOff('denied'); });
+  startWake();
+  return true;
+}
+
+export const toggleWake = () => (wakeOn ? (turnOff(), Promise.resolve(false)) : turnOn());
 
 /** Mientras el asistente está abierto (usa su propio micro). */
 export function pauseWake() {
   paused = true;
   queue = [];
   if (mic) { mic.cancel(); mic.close(); mic = null; }
-  setState('paused');
+  if (wakeOn) setState('paused');
 }
 export function resumeWake() {
   paused = false;
-  setTimeout(startWake, 600);
+  if (wakeOn) setTimeout(startWake, 600);
 }
 
 /**
@@ -407,35 +437,16 @@ export async function initWake(wake, stateChanged = () => {}, progress = () => {
   onWake = wake;
   onState = stateChanged;
   onProgress = progress;
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      // Al volver de segundo plano, primero dejamos que termine la escucha
-      // anterior: iOS a veces tarda en liberar el micrófono.
-      setTimeout(startWake, 700);
-    } else if (mic) {
-      mic.cancel(); mic.close(); mic = null; // iOS corta la captura al suspender la PWA
-    }
-  });
-  // Safari puede restaurar la PWA desde memoria (bfcache) sin un cambio de
-  // visibilidad fiable. pageshow cubre ese regreso y evita quedarse desconectado.
-  window.addEventListener('pageshow', () => {
-    if (document.visibilityState === 'visible') setTimeout(startWake, 700);
-  });
-  // Cualquier toque en la app sirve para (re)activar el micro si hace falta (iPhone lo exige)
-  document.addEventListener('pointerdown', () => { if (state === 'tap' || state === 'off') startWake(); }, { passive: true });
-  if (!wakeEnabled() || !earSupported()) return setState('off');
-  // Al abrir la app solo arranca si el permiso está concedido o Rutivo ya lo
-  // obtuvo antes. Safari puede devolver 'prompt' aunque la PWA tenga permiso.
-  let grantedBefore = false;
-  try { grantedBefore = localStorage.getItem('rutivoMicGranted') === '1'; } catch { /* nada */ }
+  // Segundo plano: no se escucha a escondidas. Se apaga del todo (el logo vuelve a «apagado»).
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && wakeOn) turnOff(); });
+  window.addEventListener('pagehide', () => { if (wakeOn) turnOff(); });
+  // Si el iPhone o Android quitan el permiso desde Ajustes, se apaga y se avisa
   try {
-    const p = await navigator.permissions.query({ name: 'microphone' });
-    if (p.state === 'granted' || (p.state === 'prompt' && grantedBefore)) startWake();
-    else setState('tap'); // 'denied' siempre respeta lo elegido en Ajustes
-  } catch {
-    // En Safari/iOS Permissions API puede no existir o rechazar la consulta.
-    // getUserMedia seguirá respetando cualquier revocación hecha en Ajustes.
-    if (grantedBefore) startWake();
-    else setState('tap');
-  }
+    navigator.permissions.query({ name: 'microphone' }).then((p) => {
+      p.addEventListener('change', () => { if (p.state === 'denied' && wakeOn) turnOff('denied'); });
+    }).catch(() => {});
+  } catch { /* sin Permissions API: lo detecta el corte del micrófono */ }
+  // Solo cuando está encendido y el iPhone pide un toque para reabrir el micro
+  document.addEventListener('pointerdown', () => { if (wakeOn && state === 'tap') startWake(); }, { passive: true });
+  setState('off'); // nunca se enciende solo
 }
