@@ -19,7 +19,7 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
   const app = await serveApp();
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   try {
-    const ctx = await browser.newContext({ locale: 'es-ES', permissions: ['microphone'], viewport: { width: 400, height: 860 } });
+    const ctx = await browser.newContext({ locale: 'es-ES', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', permissions: ['microphone'], viewport: { width: 400, height: 860 }, isMobile: true, hasTouch: true });
     await ctx.route('**/*', (r) => {
       const u = new URL(r.request().url());
       if (u.pathname.endsWith('/js/config.js')) return r.fulfill({ contentType: 'text/javascript', body: "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';export const FLIGHT_API='';export const PUSH_PUBLIC_KEY='';export const APP_CHECK_SITE_KEY='';" });
@@ -71,8 +71,13 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
     for (let i = 0; i < 80 && !(await said()).some((t) => /ayudarte/.test(t)); i++) await page.waitForTimeout(250);
     let d = await said();
     ok('1 · «Oye Rutivo» dentro del asistente → «Dime, ¿en qué puedo ayudarte?»', d.includes('Dime, ¿en qué puedo ayudarte?'), JSON.stringify(d));
+    // El texto se registra al iniciar la locución; esperamos a onend, que es
+    // cuando Rutivo devuelve la sesión de audio al modo micro + altavoz.
+    await page.waitForFunction(() => navigator.audioSession.type === 'play-and-record', null, { timeout: 5000 });
     const session = await page.evaluate(() => navigator.audioSession.type);
-    ok('2 · se pide al iPhone micro y altavoz a la vez (play-and-record)', session === 'play-and-record', session);
+    ok('2 · al terminar de hablar se devuelve el iPhone al modo micro + altavoz', session === 'play-and-record', session);
+    const requests = await page.evaluate(() => self.__pedidos);
+    ok('3 · en iPhone se usa el micro de Rutivo (no se salta al teclado)', requests > 0, 'peticiones de micro: ' + requests);
     // Rutivo ha hablado → micro mudo → debe recuperarse solo y apuntar la orden siguiente
     let mov = [];
     for (let i = 0; i < 120 && !mov.length; i++) { await page.waitForTimeout(250); mov = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).mov); }
@@ -80,6 +85,22 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
     const status = await page.evaluate(() => document.querySelector('.siri-status').textContent);
     ok('4 · no sale «El micro no da sonido»', !/no da sonido/.test(status), status);
     ok('5 · sin errores', !errs.length, errs.join(' | '));
+    // El teclado es una alternativa manual: no debe abrirse automáticamente
+    // ni pedir un segundo permiso de micro. El usuario lo abre con ⌨️.
+    await page.click('.siri-x');
+    await page.click('#asisbtn');
+    // Abrir el asistente inicia su micrófono; medimos después de esa acción
+    // para comprobar que el botón de teclado, por sí solo, no pide otro permiso.
+    // Medir dentro del mismo turno síncrono del clic: al reabrir el asistente
+    // puede haber reintentos asíncronos de escucha ya programados. No deben
+    // atribuirse al botón de teclado, que solo cancela la escucha activa.
+    const keyboard = await page.evaluate(() => {
+      const before = self.__pedidos;
+      document.querySelector('[data-skb]').click();
+      return { visible: !document.querySelector('.siri-form').hidden, before, requests: self.__pedidos };
+    });
+    ok('6 · el teclado sigue disponible cuando el usuario lo pide expresamente', keyboard.visible, JSON.stringify(keyboard));
+    ok('7 · abrir el teclado no vuelve a solicitar el permiso del micrófono', keyboard.requests === keyboard.before, 'antes: ' + keyboard.before + ', después: ' + keyboard.requests);
     await ctx.close();
   } finally {
     await browser.close();

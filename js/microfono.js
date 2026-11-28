@@ -44,10 +44,10 @@ export function createVad({ chunkMs, silenceMs = 1100, maxMs = 15000, waitMs = 7
       // Ruido de fondo: sale de los momentos tranquilos (si empezaste a hablar
       // nada más abrirse el micro, baja en cuanto haces la primera pausa)
       if (floor === null) floor = rms;
-      const on = Math.max(0.012, floor * 2.6); // para empezar a contar como voz
+      const on = Math.max(0.006, floor * 2.0); // para empezar a contar como voz
       peak = Math.max(rms, peak * 0.995);
       // Ya hablando: las palabras más bajas también son voz, pero no un ruido muy por debajo de tu voz
-      const off = Math.max(0.009, floor * 1.7, follow && speaking ? peak * 0.15 : 0);
+      const off = Math.max(0.0045, floor * 1.35, follow && speaking ? peak * 0.12 : 0);
       if (rms > Math.max(on, speaking ? peak * 0.3 : 0)) strong = t;
       if (rms > (speaking ? off : on)) {
         heard += chunkMs;
@@ -91,8 +91,12 @@ let pending = null;
 const MIC_GRANTED_KEY = 'rutivoMicGranted';
 
 // «Vivo» = funcionando de verdad: en iPhone el sistema puede dejarlo abierto pero silenciado (muted)
+const hasLiveTrack = (s) => !!s && s.getAudioTracks().some((t) => t.readyState === 'live');
 const live = (s) => !!s && s.getAudioTracks().some((t) => t.readyState === 'live' && !t.muted);
 const stopShared = () => { if (shared) { shared.getTracks().forEach((t) => t.stop()); shared = null; } };
+
+/** Cierra el micro compartido cuando se cambia al dictado nativo del teclado. */
+export function stopSharedMic() { stopShared(); users = 0; }
 
 
 /**
@@ -113,7 +117,7 @@ const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator
  */
 export function micConstraints(ios = IOS) {
   return ios
-    ? { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }
+    ? { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
     : { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
 }
 
@@ -123,7 +127,7 @@ export async function acquireStream(fresh = false) {
   playAndRecord();
   try {
     if (fresh) stopShared();
-    if (live(shared)) return shared;
+    if (hasLiveTrack(shared)) return shared;
     if (!pending) {
       pending = navigator.mediaDevices.getUserMedia({ audio: micConstraints() }).finally(() => { pending = null; });
     }
@@ -162,7 +166,10 @@ const watchCtx = (c) => { c.onstatechange = () => { if (c.state === 'interrupted
 export function audioCtx() {
   const AC = window.AudioContext || window.webkitAudioContext;
   playAndRecord();
-  if (!sharedCtx || sharedCtx.state === 'closed') { sharedCtx = new AC(); watchCtx(sharedCtx); }
+  if (!sharedCtx || sharedCtx.state === 'closed' || sharedCtx.state === 'interrupted') {
+    try { if (sharedCtx && sharedCtx.state !== 'closed') sharedCtx.close(); } catch { /* iOS puede haberlo cerrado */ }
+    sharedCtx = new AC(); watchCtx(sharedCtx);
+  }
   if (sharedCtx.state !== 'running') sharedCtx.resume().catch(() => {});
   return sharedCtx;
 }
@@ -178,8 +185,14 @@ export const markAudioBroken = () => { needReset = true; };
  * otra vez en la misma sesión).
  */
 export function resetAudio() {
+  // Guardar el estado ANTES de limpiar el indicador: iOS puede dejar una pista
+  // aparentemente viva pero silenciada para siempre después de una llamada o
+  // notificación. En ese caso hay que renovar también el stream, no solo el
+  // AudioContext. Safari conserva el permiso del sitio al renovar la pista.
+  const interrupted = needReset || (!!sharedCtx && sharedCtx.state === 'interrupted');
   needReset = false;
-  stopShared();
+  const track = shared && shared.getAudioTracks()[0];
+  if (interrupted || !track || track.readyState !== 'live' || track.muted) stopShared();
   try { if (sharedCtx && sharedCtx.state !== 'closed') sharedCtx.close(); } catch { /* ya cerrado */ }
   sharedCtx = null;
   return audioCtx();
@@ -270,7 +283,7 @@ export function createMic({ deafMs = 1500, maxMs = 15000, silenceMs = 1100, shor
   /** ¿Se ha quedado mudo? (pista parada o silenciada por el sistema, o audio interrumpido) */
   function stale() {
     const track = stream && stream.getAudioTracks()[0];
-    return !track || track.readyState === 'ended' || track.muted || !ctx || ctx.state === 'closed' || ctx.state === 'interrupted';
+    return !track || track.readyState === 'ended' || !ctx || ctx.state === 'closed' || ctx.state === 'interrupted';
   }
 
   async function wake() {
@@ -316,13 +329,26 @@ export function createMic({ deafMs = 1500, maxMs = 15000, silenceMs = 1100, shor
           if (session !== s || s.busy) return;
           const now = Date.now();
           if (now - s.started > maxMs + 3000) return finish(true);
-          // Mudo: no llega audio, o llega pero es silencio absoluto (iPhone, tras hablar el asistente o volver de segundo plano)
-          if (s.sound || now - s.started < deafMs) return;
+          // iOS puede dejar la pista abierta pero silenciarla tras un rato o una interrupción.
+          // No basta con comprobar si alguna vez llegó sonido: hay que vigilar la pista AHORA.
+          const track = stream && stream.getAudioTracks()[0];
+          const trackEnded = !track || track.readyState !== 'live';
+          // iOS puede silenciar temporalmente una pista. Damos un margen para
+          // que se reactive; si permanece muda más de deafMs, la sustituimos.
+          if (track && track.readyState === 'live' && track.muted) {
+            if (!s.mutedSince) s.mutedSince = now;
+            if (now - s.mutedSince < deafMs) return;
+          } else {
+            s.mutedSince = 0;
+          }
+          const mutedTooLong = !!(track && track.readyState === 'live' && track.muted && s.mutedSince && now - s.mutedSince >= deafMs);
+          const broken = trackEnded || mutedTooLong || !ctx || ctx.state === 'closed' || ctx.state === 'interrupted' || (ctx.state !== 'running' && now - s.started >= deafMs);
+          if (!broken && (s.sound || now - s.started < deafMs)) return;
           if (s.retried) return finish(false, new DeafMicError());
           s.busy = true;
           s.retried = true;
           teardown();
-          needFresh = true;
+          needFresh = trackEnded || mutedTooLong || !s.sound;
           try {
             await wake();
           } catch (err) {

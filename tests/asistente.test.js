@@ -103,6 +103,16 @@ test('órdenes: apuntar carreras y gastos (lo de la hucha no se apunta como otra
   assert.deepEqual(g.action.item, { f: '2026-11-19', t: 'out', p: 'tarjeta', i: 50, c: 'Gasolina' });
 });
 
+test('si el usuario no necesita nada, Rutivo se despide con la frase de activación', () => {
+  const r = ask('nada', state, NOW);
+  assert.match(r.text, /¡Ah, genial! Si me necesitas, recuerda: solo tienes que decir «Oye Rutivo» y te atenderé\./);
+  assert.match(r.speech, /solo tienes que decir Oye Rutivo y te atenderé/);
+  assert.deepEqual(r.ctx, {});
+  for (const phrase of ['no hace falta nada', 'no hace falta nada más', 'no me hace falta nada', 'no necesito nada', 'no gracias', 'por ahora nada', 'de momento nada']) {
+    assert.match(ask(phrase, state, NOW).text, /¡Ah, genial!/);
+  }
+});
+
 test('si no entiende, lo dice y da ejemplos', () => {
   assert.match(ask('dame la receta de la paella', state, NOW).text, /No te he entendido/);
 });
@@ -141,6 +151,7 @@ test('muchas formas de pedir que apunte', () => {
   assert.deepEqual(item('que me ingrese 50 € en efectivo'), { f: '2026-11-19', t: 'in', p: 'efectivo', i: 50, c: 'Carrera' });
   assert.deepEqual(item('Ingrésame cincuenta euros'), { f: '2026-11-19', t: 'in', p: 'efectivo', i: 50, c: 'Carrera' });
   assert.deepEqual(item('ponme 30 con tarjeta'), { f: '2026-11-19', t: 'in', p: 'tarjeta', i: 30, c: 'Carrera' });
+  assert.deepEqual(item('contabiliza 18 euros en efectivo'), { f: '2026-11-19', t: 'in', p: 'efectivo', i: 18, c: 'Carrera' });
   assert.deepEqual(item('me puedes apuntar 20 euros por favor'), { f: '2026-11-19', t: 'in', p: 'efectivo', i: 20, c: 'Carrera' });
   assert.deepEqual(item('me han pagado 95 por bizum'), { f: '2026-11-19', t: 'in', p: 'tarjeta', i: 95, c: 'Carrera' });
   assert.deepEqual(item('50 euros en efectivo'), { f: '2026-11-19', t: 'in', p: 'efectivo', i: 50, c: 'Carrera' });
