@@ -713,7 +713,7 @@ export function openAssistant(cmd, textOnly = false) {
   setState('idle');
   if (fromWake && cmd) { convo = true; handle(cmd); } // «Oye Rutivo, apúntame…»: la orden directamente
   else if (fromWake && useEar()) { convo = true; speak('Dime, ¿en qué puedo ayudarte?'); } // contesta y se queda escuchando
-  else if (textOnly) showKeyboard(); // conversación por texto: NO abre el micrófono
+  else if (textOnly) { /* conversación por texto: NO abre el micrófono (el teclado ⌨️ y el orbe son explícitos) */ }
   else listen(); // al abrir ya escucha (el toque en el botón cuenta como permiso)
 }
 

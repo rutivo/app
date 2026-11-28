@@ -185,6 +185,7 @@ async function context(browser) {
         window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
       }, { model: modelS, p1: P1 / 16000 });
       await page.goto(app.url);
+      await page.waitForTimeout(800); await page.click('#asisbtn'); // «Oye Rutivo» ya no se enciende solo: se toca el logo
       const end2 = (P2 + v2.length) / 16000;
       const tB = Date.now();
       while (Date.now() - tB < 50000) {
