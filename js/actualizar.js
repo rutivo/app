@@ -14,9 +14,14 @@ function busy() {
   return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !!document.querySelector('.modal.on, #ph.on');
 }
 
+// Con la app bloqueada (o mientras sale el Face ID) no se recarga: se perdería el desbloqueo y se
+// repetiría el PIN / Face ID. Se ofrece «Actualizar» y sale al desbloquear.
+const locked = () => document.body.classList.contains('locked');
+
 function reload() {
   if (reloading) return;
   reloading = true;
+  try { if (!locked()) sessionStorage.setItem('rutivoRecarga', String(Date.now())); } catch { /* sin almacenamiento */ }
   location.reload();
 }
 
@@ -38,7 +43,7 @@ export function initUpdates() {
   const hadController = !!sw.controller; // la primera instalación no es una «versión nueva»
   sw.addEventListener('controllerchange', () => {
     if (!hadController) return;
-    if (Date.now() - openedAt < FRESH_MS && !busy()) reload();
+    if (Date.now() - openedAt < FRESH_MS && !busy() && !locked()) reload();
     else offerUpdate();
   });
   sw.register('sw.js').then((reg) => {

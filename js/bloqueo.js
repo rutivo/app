@@ -90,14 +90,27 @@ export async function enableBio() {
 }
 export function disableBio() { const s = read(KEY); if (s) { s.bio = null; write(KEY, s); } }
 
+// iOS tapa la página (visibilitychange: oculta → visible) mientras enseña el aviso de Face ID / llave
+// de acceso, y otra vez al cerrarlo. Esos cambios NO son «salir de la app»: se ignoran mientras el
+// aviso está abierto y 2,5 s después (si de verdad salió, se comprueba al terminar).
+let authBusy = false;
+let graceUntil = 0;
+const GRACE_MS = 2500;
+const sheetUp = () => authBusy || Date.now() < graceUntil;
+
 async function bioUnlock() {
   const s = read(KEY);
-  if (!s || !s.bio) return false;
+  if (!s || !s.bio || authBusy) return false; // un solo aviso a la vez
+  authBusy = true;
   try {
     const a = await navigator.credentials.get({ publicKey: { challenge: challenge(), allowCredentials: [{ type: 'public-key', id: unb64(s.bio) }], userVerification: 'required', timeout: 60000 } });
     return !!a && !!(a.response && a.response.authenticatorData) && (new Uint8Array(a.response.authenticatorData)[32] & 0x04) === 0x04; // UV: el usuario se identificó
   } catch {
     return false;
+  } finally {
+    authBusy = false;
+    graceUntil = Date.now() + GRACE_MS;
+    setTimeout(() => { if (document.visibilityState === 'hidden') onHidden(); }, GRACE_MS + 50); // si salió de verdad mientras tanto
   }
 }
 
@@ -201,7 +214,7 @@ export function lockNow() {
     else if (e.key === 'Enter' && pin.length >= 4) tryPin();
   });
   hooks.onLock();
-  if (s && s.bio) setTimeout(async () => { if (overlay && (await bioUnlock())) unlock(); }, 400);
+  if (s && s.bio) setTimeout(async () => { if (overlay && document.visibilityState === 'visible' && (await bioUnlock())) unlock(); }, 400);
 }
 
 function forgot() {
@@ -234,16 +247,33 @@ function unlock() {
  * Arranque: si hay PIN, la app empieza bloqueada (antes de enseñar nada).
  * Al volver a la app tras `mins` minutos fuera, se bloquea otra vez.
  */
+// Tras recargar por una actualización (la app estaba abierta y desbloqueada hace segundos) no se
+// vuelve a pedir PIN / Face ID. La marca la pone actualizar.js, vale 15 s y se gasta al leerla.
+const RELOAD_KEY = 'rutivoRecarga';
+function reloadedWhileUnlocked() {
+  try {
+    const t = +sessionStorage.getItem(RELOAD_KEY) || 0;
+    sessionStorage.removeItem(RELOAD_KEY);
+    return t > 0 && Date.now() - t < 15000;
+  } catch { return false; }
+}
+
+function onHidden() {
+  if (!lockEnabled() || overlay || sheetUp()) return;
+  hiddenAt = Date.now();
+  if ((lockSettings().mins || 0) === 0) lockNow(); // «al momento»: tapado ya (tampoco se ve en la multitarea)
+}
+function onVisible() {
+  if (!lockEnabled() || overlay || sheetUp()) return;
+  const away = hiddenAt;
+  hiddenAt = 0; // un «visible» suelto, sin haber salido antes, no cuenta como volver
+  if (away && Date.now() - away >= (lockSettings().mins || 0) * 60e3) lockNow();
+}
+
 export function initLock(h = {}) {
   hooks = { ...hooks, ...h };
-  if (lockEnabled()) lockNow();
-  document.addEventListener('visibilitychange', () => {
-    if (!lockEnabled()) return;
-    if (document.visibilityState === 'hidden') {
-      hiddenAt = Date.now();
-      if ((lockSettings().mins || 0) === 0) lockNow(); // «al momento»: tapado ya (tampoco se ve en la multitarea)
-    } else if (hiddenAt && Date.now() - hiddenAt >= (lockSettings().mins || 0) * 60e3) lockNow();
-  });
+  if (lockEnabled() && !reloadedWhileUnlocked()) lockNow();
+  document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? onHidden() : onVisible()));
 }
 
 // ---------- ajustes en Cuenta ----------
