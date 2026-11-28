@@ -110,7 +110,7 @@ async function context(browser) {
       const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); if (!self.__micAt) self.__micAt = performance.now(); return s; };
       self.__dicho = [];
-      const fake = { speaking: false, getVoices: () => [], cancel() {},
+      const fake = { speaking: false, getVoices: () => [], cancel() {}, resume() {},
         speak(u) { if (u.text.trim()) self.__dicho.push({ t: performance.now(), text: u.text }); setTimeout(() => { if (u.onstart) u.onstart(); setTimeout(() => u.onend && u.onend(), 200); }, 20); } };
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
       window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
@@ -179,7 +179,7 @@ async function context(browser) {
         const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); if (!self.__micAt) { self.__micAt = performance.now(); self.__desde = self.__micAt + p1 * 1000; } return s; };
         self.__dicho = [];
-        const fake = { speaking: false, getVoices: () => [], cancel() {},
+        const fake = { speaking: false, getVoices: () => [], cancel() {}, resume() {},
           speak(u) { if (u.text.trim()) self.__dicho.push({ t: performance.now(), text: u.text }); setTimeout(() => { if (u.onstart) u.onstart(); setTimeout(() => u.onend && u.onend(), 200); }, 20); } };
         Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
         window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
