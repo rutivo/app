@@ -46,6 +46,15 @@ async function say(page, text) {
   await page.press('.siri-form input', 'Enter');
   await page.waitForTimeout(700);
 }
+// Cierra las hojas abiertas empezando por la de arriba (según la hora puede haber además el aviso de un transfer próximo)
+async function cerrarHojas(page) {
+  for (let i = 0; i < 4; i++) {
+    const b = page.locator('.bsheet [data-close]');
+    if (!(await b.count())) return;
+    await b.last().click();
+    await page.waitForTimeout(250);
+  }
+}
 async function openAssistant(page) {
   for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
   await abrirPanel(page);
@@ -113,18 +122,18 @@ async function openAssistant(page) {
     await say(page, 'Mándale el enlace a John');
     await page.waitForTimeout(500);
     ok('12 · «Mándale el enlace a John» → se cierra el asistente y se abre su enlace', !(await page.$('.siri')) && /Enlace para John/.test(await page.evaluate(() => (document.querySelector('.bsheet h3') || {}).textContent || '')));
-    await page.click('.bsheet [data-close]');
+    await cerrarHojas(page);
     await openAssistant(page);
     await say(page, 'Dile a John que llego en 15 minutos');
     await page.waitForTimeout(500);
     const msg = await page.inputValue('#mtx').catch(() => '');
     ok('13 · «Dile a John que llego en 15 minutos» → mensaje listo con los 15 minutos', /15 min/.test(msg) && /John/.test(msg), msg);
-    await page.click('.bsheet [data-close]');
+    await cerrarHojas(page);
     await openAssistant(page);
     await say(page, 'llama a John');
     await page.waitForTimeout(400);
     ok('14 · «Llama a John» → botón para llamar a su número (tú tocas)', (await page.getAttribute('.bsheet a[href^="tel:"]', 'href')) === 'tel:+447700900123');
-    await page.click('.bsheet [data-close]');
+    await cerrarHojas(page);
     await openAssistant(page);
     await say(page, 'llévame a la recogida');
     await page.waitForTimeout(400);
