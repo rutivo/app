@@ -1713,3 +1713,33 @@ body.en-open { overflow: hidden; }
 .en-top > div { grid-column: 1; grid-row: 1; }
 .en-top .en-x { grid-column: 2; grid-row: 1; }
 .en-top #enrun { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+
+/* ---------- Enjambre animado ----------
+   En espera (suave, siempre): flotan, respiran, flujo lento por las conexiones, órbita del Coordinador.
+   Trabajo real (solo cuando ocurre): cian brillante con ondas, conexiones rápidas, mensajes y destello al terminar. */
+.en-f { animation: en-float 5.6s ease-in-out infinite; }
+.en-n .en-halo { stroke: rgba(56, 189, 248, .22); animation: en-breathe 4.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.en-n .en-glint { fill: rgba(255, 255, 255, .55); pointer-events: none; }
+.en-n.disponible .en-glint { fill: rgba(255, 255, 255, .25); }
+.en-orbit { fill: none; stroke: rgba(167, 139, 250, .7); stroke-width: 1.1; stroke-dasharray: 2.5 5; animation: en-spin 14s linear infinite; transform-box: fill-box; transform-origin: center; }
+.en-n[data-ag="coordinador"] .en-core { filter: drop-shadow(0 0 5px rgba(167, 139, 250, .8)); }
+.en-n.terminado .en-core { filter: drop-shadow(0 0 4px rgba(56, 214, 255, .7)); }
+.en-n.trabajando .en-core { filter: drop-shadow(0 0 8px #22d3ee) drop-shadow(0 0 14px #3b82ff); animation: en-hot .6s ease-in-out infinite alternate; }
+.en-n.trabajando .en-orbit { animation-duration: 2s; stroke: #22d3ee; }
+.en-n.just .en-core { animation: en-flash .9s ease-out; }
+.en-links line { stroke-dasharray: 2 5; animation: en-flow 7s linear infinite; }
+.en-links line.live { stroke: #5fd8ff; stroke-width: 1.6; stroke-dasharray: 3 3; animation-duration: .8s; filter: drop-shadow(0 0 3px #22d3ee); }
+/* El mini-enjambre: un barrido de luz lento cada pocos segundos; rápido mientras trabaja */
+.enj-mini { position: relative; overflow: hidden; }
+.enj-mini::after { content: ''; position: absolute; top: 0; bottom: 0; left: -30%; width: 25%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, .12), transparent); animation: en-scan 7s ease-in-out infinite; }
+.enj-mini.busy::after { animation-duration: 1.4s; background: linear-gradient(90deg, transparent, rgba(125, 211, 252, .22), transparent); }
+.enj-mini.busy { box-shadow: 0 0 26px rgba(34, 211, 238, .45), inset 0 1px 0 rgba(125, 211, 252, .2) !important; border-color: rgba(34, 211, 238, .75); }
+@keyframes en-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes en-breathe { 0%, 100% { opacity: .35; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes en-spin { to { transform: rotate(360deg); } }
+@keyframes en-flow { to { stroke-dashoffset: -70; } }
+@keyframes en-hot { from { opacity: .8; } to { opacity: 1; } }
+@keyframes en-flash { 0% { fill: #fff; filter: drop-shadow(0 0 12px #fff) drop-shadow(0 0 20px #22d3ee); } 100% { fill: #0f4a78; } }
+@keyframes en-scan { 0%, 55% { left: -30%; } 100% { left: 110%; } }
+@media (prefers-reduced-motion: reduce) { .en-f, .en-n .en-halo, .en-orbit, .en-links line, .enj-mini::after, .en-n.trabajando .en-core, .en-n.just .en-core { animation: none !important; } }

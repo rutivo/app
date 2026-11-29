@@ -29,13 +29,17 @@ let timer = null;
 
 // ---------- dibujo del enjambre ----------
 function graph(big) {
-  const link = ([a, b]) => '<line x1="' + POS[a][0] + '" y1="' + POS[a][1] + '" x2="' + POS[b][0] + '" y2="' + POS[b][1] + '" data-l="' + a + '-' + b + '"/>';
-  const node = (a) => {
+  const busy = (id) => sw.agents[id].state === 'trabajando';
+  const link = ([a, b]) => '<line class="' + (busy(a) || busy(b) ? 'live' : '') + '" x1="' + POS[a][0] + '" y1="' + POS[a][1] + '" x2="' + POS[b][0] + '" y2="' + POS[b][1] + '" data-l="' + a + '-' + b + '"/>';
+  const node = (a, i) => {
     const [x, y] = POS[a.id];
     const st = sw.agents[a.id].state;
     const r = a.id === 'coordinador' ? 11 : 8;
-    return '<g class="en-n ' + st + '" data-ag="' + a.id + '" transform="translate(' + x + ' ' + y + ')"><circle class="en-halo" r="' + (r + 6) + '"/><circle class="en-core" r="' + r + '"/>' +
-      (big ? '<text y="' + (r + 13) + '">' + esc(a.name) + '</text>' : '') + '</g>';
+    // .en-f: flotación suave en espera (cada agente a su ritmo). El trabajo real se ve con .trabajando
+    return '<g class="en-n ' + st + '" data-ag="' + a.id + '" transform="translate(' + x + ' ' + y + ')"><g class="en-f" style="animation-delay:-' + (i * 0.7).toFixed(1) + 's">' +
+      (a.id === 'coordinador' ? '<circle class="en-orbit" r="' + (r + 9) + '"/>' : '') +
+      '<circle class="en-halo" r="' + (r + 6) + '"/><circle class="en-core" r="' + r + '"/><circle class="en-glint" r="' + (r * 0.35).toFixed(1) + '" cx="' + (-r * 0.3).toFixed(1) + '" cy="' + (-r * 0.3).toFixed(1) + '"/>' +
+      (big ? '<text y="' + (r + 13) + '">' + esc(a.name) + '</text>' : '') + '</g></g>';
   };
   return '<svg class="en-g' + (big ? ' big' : '') + '" viewBox="0 0 340 ' + (big ? 92 : 76) + '" aria-hidden="true"><g class="en-links">' + LINKS.map(link).join('') + '</g><g class="en-packets"></g>' + AGENTS.map(node).join('') + '</svg>';
 }
@@ -62,6 +66,24 @@ function packet(from, to) {
   }
 }
 
+/** Actualiza estados y conexiones de un dibujo ya pintado (sin cortar las bolitas en vuelo). */
+function syncGraph(root) {
+  for (const a of AGENTS) { const n = root.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + sw.agents[a.id].state + (n.classList.contains('just') ? ' just' : '')); }
+  for (const [a, b] of LINKS) { const l = root.querySelector('[data-l="' + a + '-' + b + '"]'); if (l) l.classList.toggle('live', sw.agents[a].state === 'trabajando' || sw.agents[b].state === 'trabajando'); }
+}
+
+// Destello cuando un agente termina de verdad un trabajo
+const prevState = {};
+function flashDone() {
+  for (const a of AGENTS) {
+    const st = sw.agents[a.id].state;
+    if (st === 'terminado' && prevState[a.id] === 'trabajando') {
+      for (const n of document.querySelectorAll('.en-g [data-ag="' + a.id + '"]')) { n.classList.add('just'); setTimeout(() => n.classList.remove('just'), 900); }
+    }
+    prevState[a.id] = st;
+  }
+}
+
 // ---------- mini-enjambre (pantalla principal) ----------
 function paintMini() {
   const b = $('#enj');
@@ -71,7 +93,7 @@ function paintMini() {
   // Solo se repinta el dibujo si no hay bolitas en vuelo (para no cortarlas)
   if (!b.querySelector('.en-p')) b.innerHTML = html;
   else {
-    for (const a of AGENTS) { const n = b.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + sw.agents[a.id].state); }
+    syncGraph(b);
     const l = b.querySelector('.enj-line'); if (l) l.textContent = swarmLine(sw);
     const live = b.querySelector('.enj-live');
     if (live) { live.classList.toggle('on', busy); live.textContent = busy ? 'trabajando' : sw.runs ? 'listo' : '…'; }
@@ -125,7 +147,7 @@ function paintOps() {
   if (!box) return;
   const head = box.querySelector('.en-graph');
   if (head && !head.querySelector('.en-p')) head.innerHTML = graph(true);
-  else if (head) for (const a of AGENTS) { const n = head.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + sw.agents[a.id].state); }
+  else if (head) syncGraph(head);
   const st = box.querySelector('.en-status');
   if (st) st.textContent = sw.running ? 'Analizando…' : sw.lastRun ? 'Último análisis: ' + hm(sw.lastRun) : 'Preparando…';
   for (const b of box.querySelectorAll('[data-entab]')) b.classList.toggle('on', b.dataset.entab === tab);
@@ -168,6 +190,9 @@ function paint() {
   paintMini();
   if ($('#enjops')) paintOps();
   for (const e of fresh) if (e.kind === 'msg') packet(e.from, e.to);
+  flashDone();
+  const mini = $('#enj');
+  if (mini) mini.classList.toggle('busy', AGENTS.some((a) => sw.agents[a.id].state === 'trabajando'));
   if (!$('#enjops') && tab === 'analisis') tab = 'equipo';
 }
 
