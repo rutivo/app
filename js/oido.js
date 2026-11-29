@@ -44,7 +44,30 @@ const call = (type, payload, transfer) =>
 // se usa «base» y la voz sigue funcionando.
 const ready = { small: false, base: false };
 const loading = {};
-let smallBroken = false;
+
+// Si el móvil se queda sin memoria con el reconocedor, el sistema reinicia la app (no hay error que
+// capturar). Se apunta qué modelo estaba trabajando; si al abrir sigue apuntado, la app murió con él:
+// desde entonces se usa el ligero (si muere dos veces con el ligero, «Oye Rutivo» se desactiva en ese móvil).
+// En iPhone se usa siempre el ligero: con el grande el iPhone reinicia la app.
+const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const mark = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+const flag = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+if (flag('oidoEnCurso_small')) mark('oidoSoloLigero', '1');
+else if (flag('oidoEnCurso_base')) mark('oidoSinMemoria', String((+flag('oidoSinMemoria') || 0) + 1));
+const clearMarks = () => { mark('oidoEnCurso_small', null); mark('oidoEnCurso_base', null); };
+clearMarks();
+// Cerrar la app o pasarla al fondo NO es quedarse sin memoria: se borran las marcas
+if (typeof addEventListener === 'function') {
+  addEventListener('pagehide', clearMarks);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') clearMarks(); });
+}
+const busy = { small: 0, base: 0 };
+async function guarded(model, p) {
+  busy[model]++;
+  mark('oidoEnCurso_' + model, '1');
+  try { return await p; } finally { if (--busy[model] === 0) mark('oidoEnCurso_' + model, null); }
+}
+let smallBroken = IOS || flag('oidoSoloLigero') === '1';
 
 /** El tamaño que se usa para las órdenes ahora mismo. */
 export const commandModel = () => (smallBroken ? 'base' : 'small');
@@ -55,11 +78,12 @@ export const earReadyFor = (model) => !!ready[model];
  * Si «small» no se puede cargar, prepara «base» en su lugar.
  */
 export function prepareEar(onProgress = () => {}, model = commandModel()) {
+  if (model === 'small' && smallBroken) model = 'base'; // este móvil no puede con el grande
   let last = Date.now();
   progressCb = (p) => { last = Date.now(); onProgress(p); };
   if (ready[model]) return Promise.resolve();
   if (!loading[model]) {
-    loading[model] = call('load', { src: earSrc(), model }).then(() => { ready[model] = true; }).finally(() => { delete loading[model]; });
+    loading[model] = guarded(model, call('load', { src: earSrc(), model })).then(() => { ready[model] = true; }).finally(() => { delete loading[model]; });
   }
   let ok = loading[model];
   if (model === 'small') {
@@ -86,7 +110,7 @@ const HALLUCINATIONS = /(subt[ií]tulos? (realizados?|por)|amara\.org|gracias po
  * descargando), se usa el ligero para no hacerte esperar.
  */
 export async function transcribe(audio, timeoutMs = 45000, { maxTokens = 0, model = commandModel() } = {}) {
-  let use = model;
+  let use = model === 'small' && smallBroken ? 'base' : model;
   if (use === 'small' && !ready.small) {
     if (!loading.small && !smallBroken) prepareEar(() => {}, 'small').catch(() => {});
     if (ready.base || !navigator.onLine) use = 'base';
@@ -107,12 +131,12 @@ export async function transcribe(audio, timeoutMs = 45000, { maxTokens = 0, mode
   const backup = use === 'small' ? audio.slice() : null; // por si hay que repetir con el ligero
   let raw;
   try {
-    raw = await Promise.race([call('transcribe', { audio, src: earSrc(), max: maxTokens, model: use }, [audio.buffer]), limit]);
+    raw = await Promise.race([guarded(use, call('transcribe', { audio, src: earSrc(), max: maxTokens, model: use }, [audio.buffer])), limit]);
   } catch (err) {
     if (!backup || String(err && err.message) === 'tiempo') throw err;
     // El grande ha fallado (p. ej. sin memoria): el ligero, y desde ahora siempre el ligero
     smallBroken = true;
-    raw = await Promise.race([call('transcribe', { audio: backup, src: earSrc(), max: maxTokens, model: 'base' }, [backup.buffer]), limit]);
+    raw = await Promise.race([guarded('base', call('transcribe', { audio: backup, src: earSrc(), max: maxTokens, model: 'base' }, [backup.buffer])), limit]);
   } finally {
     clearTimeout(timer);
   }
@@ -120,4 +144,6 @@ export async function transcribe(audio, timeoutMs = 45000, { maxTokens = 0, mode
   return HALLUCINATIONS.test(text) && text.split(' ').length < 6 ? '' : text;
 }
 
-export const earSupported = () => typeof Worker !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+/** ¿El móvil se reinició por falta de memoria incluso con el reconocedor ligero? */
+export const earLowMemory = () => (+flag('oidoSinMemoria') || 0) >= 2; // dos reinicios incluso con el ligero
+export const earSupported = () => typeof Worker !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !earLowMemory();

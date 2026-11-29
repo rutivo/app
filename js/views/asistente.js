@@ -15,7 +15,7 @@ import { leavePlanOf, scheduleReminders } from '../reminders.js';
 import { leaveBody, leaveLine } from '../salida.js';
 import { mapsUrl, serviceTime } from '../trips.js';
 import { openWorth, quickWorth } from './compensa.js';
-import { earSupported, prepareEar, transcribe } from '../oido.js';
+import { earLowMemory, earSupported, prepareEar, transcribe } from '../oido.js';
 import { save, S } from '../store.js';
 import { esc, fd } from '../utils.js';
 import { openClientLink } from './enlace.js';
@@ -924,7 +924,7 @@ export function initAssistant(rerender) {
       document.body.appendChild(hint);
     } else if (state !== 'tap' && hint) { hint.remove(); hint = null; }
     if (state === 'denied') say('Sin permiso para el micrófono. Actívalo en Ajustes del móvil y toca el logo otra vez.');
-    else if (state === 'unsupported') say('Este navegador no deja usar el micrófono de Rutivo.');
+    else if (state === 'unsupported') say(earLowMemory() ? 'Este móvil no tiene memoria suficiente para escuchar «Oye Rutivo» y se reiniciaba. Mantén pulsado el logo para hablar o escribir al asistente.' : 'Este navegador no deja usar el micrófono de Rutivo.');
     else if (state === 'error') say('No he podido abrir el micrófono. Inténtalo otra vez.');
   }, progress);
   if (window.speechSynthesis) try { speechSynthesis.getVoices(); } catch { /* */ }
