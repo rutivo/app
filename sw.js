@@ -9,7 +9,7 @@
 //
 // VERSION es la huella de todos los archivos de FILES: si cambia cualquiera,
 // hay que regenerarla con `npm run version` (las pruebas fallan si no).
-const VERSION = '7dfc393b2be2';
+const VERSION = 'cda3e625eb75';
 const CACHE = 'rutivo-' + VERSION;
 const FILES = [
   './',

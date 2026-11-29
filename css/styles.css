@@ -1517,3 +1517,90 @@ button, a, label, summary, select, input, textarea, [role="button"], .tag.pay, .
 @keyframes fx-float { 50% { transform: translateY(-2px); } }
 @keyframes fx-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { :root[data-fx="neon"] *, :root[data-fx="neon"] *::before, :root[data-fx="neon"] *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- Futurista · nivel 2: más luz, HUD y contraste (como la referencia) ---------- */
+:root[data-fx="neon"] {
+  --app-bg: radial-gradient(700px 420px at 90% -6%, rgba(29, 107, 255, .42), transparent 60%), radial-gradient(520px 380px at -10% 30%, rgba(34, 211, 238, .14), transparent 60%), radial-gradient(900px 380px at 50% 112%, rgba(37, 99, 235, .45), transparent 62%), #010309;
+  --card-bg: linear-gradient(160deg, rgba(18, 48, 120, .5) 0%, rgba(5, 12, 34, .82) 55%, rgba(3, 8, 24, .9) 100%);
+  --card-line: rgba(64, 150, 255, .5);
+  --card-shadow: 0 0 0 1px rgba(56, 189, 248, .07) inset, 0 0 22px rgba(31, 107, 255, .22), 0 14px 36px rgba(0, 3, 16, .7);
+  --mut: #9db7dc;
+}
+/* Pantalla principal en móvil: cabecera → estado → Caja diaria → próximos servicios → día a día */
+@media (max-width: 1099px) {
+  :root[data-fx="neon"] #v-hoy.on { display: flex; flex-direction: column; }
+  :root[data-fx="neon"] #v-hoy > .caja-main { display: contents; }
+  :root[data-fx="neon"] #v-hoy > *, :root[data-fx="neon"] #v-hoy > .caja-main > * { order: 20; }
+  :root[data-fx="neon"] #v-hoy > #brand { order: 1; }
+  :root[data-fx="neon"] #v-hoy > #wl { order: 2; }
+  :root[data-fx="neon"] #v-hoy > #tips { order: 3; }
+  :root[data-fx="neon"] #v-hoy > #fxst { order: 4; }
+  :root[data-fx="neon"] #v-hoy > .caja-main > h1 { order: 5; }
+  :root[data-fx="neon"] #v-hoy > .caja-main > #mes { order: 6; }
+  :root[data-fx="neon"] #v-hoy > #prox { order: 7; margin-top: 14px; }
+  :root[data-fx="neon"] #v-hoy > #sync { order: 8; }
+  :root[data-fx="neon"] #v-hoy > .caja-side { order: 30; }
+}
+/* Cabecera con brillo */
+:root[data-fx="neon"] #brand svg { filter: drop-shadow(0 0 10px rgba(59, 130, 255, .75)) drop-shadow(0 0 22px rgba(34, 211, 238, .25)); }
+:root[data-fx="neon"] .avatar-btn { background: radial-gradient(circle at 50% 35%, rgba(40, 90, 200, .55), rgba(4, 12, 34, .9)); box-shadow: 0 0 0 1.5px rgba(80, 170, 255, .75), 0 0 18px rgba(34, 211, 238, .45); }
+:root[data-fx="neon"] #sync { font-size: 12px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(64, 150, 255, .3); background: rgba(4, 12, 34, .6); margin: 10px 0 0; }
+/* Esquinas HUD en las tarjetas principales */
+:root[data-fx="neon"] #mes::after, .fx-st::after {
+  content: ''; position: absolute; inset: 8px; border-radius: 18px; pointer-events: none; width: auto; height: auto; right: 8px; top: 8px;
+  background:
+    linear-gradient(#5fd8ff, #5fd8ff) top left / 16px 2px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) top left / 2px 16px no-repeat,
+    linear-gradient(#5fd8ff, #5fd8ff) top right / 16px 2px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) top right / 2px 16px no-repeat,
+    linear-gradient(#5fd8ff, #5fd8ff) bottom left / 16px 2px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) bottom left / 2px 16px no-repeat,
+    linear-gradient(#5fd8ff, #5fd8ff) bottom right / 16px 2px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) bottom right / 2px 16px no-repeat;
+  opacity: .55; filter: drop-shadow(0 0 4px #22d3ee);
+}
+/* Estado del día */
+.fx-st { padding: 18px 18px; border-color: rgba(64, 150, 255, .55); box-shadow: var(--card-shadow); background: radial-gradient(260px 120px at 85% 40%, rgba(31, 107, 255, .3), transparent 70%), var(--card-bg); }
+.fx-st b { font-size: 20px; color: #fff; }
+.fx-st svg { max-width: 190px; }
+.fx-route { stroke-width: 3; filter: drop-shadow(0 0 6px #22d3ee) drop-shadow(0 0 14px #1f6bff); }
+/* Caja diaria: más luz y contraste */
+:root[data-fx="neon"] #mes { background: radial-gradient(420px 220px at 30% 0%, rgba(31, 107, 255, .35), transparent 70%), linear-gradient(170deg, rgba(14, 40, 110, .7), rgba(3, 8, 26, .92)); border: 1px solid rgba(80, 170, 255, .75); box-shadow: 0 0 0 1px rgba(125, 211, 252, .12) inset, 0 0 26px rgba(31, 107, 255, .45), 0 0 60px rgba(31, 107, 255, .18), 0 18px 40px rgba(0, 3, 16, .7); padding: 20px 18px; }
+:root[data-fx="neon"] #mes::before { left: 30px; right: 30px; background: linear-gradient(90deg, transparent, #7fe3ff, transparent); height: 1.5px; filter: drop-shadow(0 0 6px #22d3ee); }
+.fx-ttl { font-size: 24px; }
+.fx-ring { width: 128px; height: 128px; box-shadow: none; }
+.fx-ring svg { filter: drop-shadow(0 0 7px rgba(34, 211, 238, .9)) drop-shadow(0 0 18px rgba(31, 107, 255, .6)); overflow: visible; }
+.fx-ring-bg { stroke: rgba(20, 50, 120, .7); stroke-width: 9; }
+.fx-ring-v { stroke-width: 9; }
+.fx-ring b { font-size: 28px; text-shadow: 0 0 12px rgba(125, 211, 252, .7); }
+:root[data-fx="neon"] #mes .big { background: none; color: #fff; -webkit-text-fill-color: #fff; text-shadow: 0 0 18px rgba(125, 211, 252, .55), 0 0 40px rgba(59, 130, 255, .35); filter: none; font-weight: 800; }
+:root[data-fx="neon"] #mes .mut { color: #b9d3f5; }
+.fx-spark { height: 66px; margin: 6px -4px 14px; width: calc(100% + 8px); }
+.fx-spark-l { stroke-width: 3; stroke: #3fe0ff; filter: drop-shadow(0 0 4px #22d3ee) drop-shadow(0 0 12px #1f6bff); }
+.fx-spark-d { r: 4.5; filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 12px #22d3ee); }
+/* Las 8 cifras: blancas, con borde y brillo azul */
+:root[data-fx="neon"] #mes .grid { gap: 10px; }
+:root[data-fx="neon"] #mes .grid div { background: linear-gradient(160deg, rgba(12, 32, 84, .85), rgba(3, 9, 28, .92)); border: 1px solid rgba(70, 160, 255, .55); box-shadow: 0 0 14px rgba(31, 107, 255, .22), inset 0 1px 0 rgba(125, 211, 252, .12); color: #9db7dc; font-size: 12.5px; border-radius: 16px; padding-left: 52px; min-height: 62px; }
+:root[data-fx="neon"] #mes .grid b, :root[data-fx="neon"] #mes .grid b.in, :root[data-fx="neon"] #mes .grid b.out { color: #fff !important; font-size: 18px; text-shadow: 0 0 10px rgba(125, 211, 252, .35); }
+:root[data-fx="neon"] #mes .grid div::before { width: 26px; height: 26px; margin-top: -13px; left: 14px; background: #3fd2ff; filter: drop-shadow(0 0 6px #22d3ee) drop-shadow(0 0 12px rgba(31, 107, 255, .8)); }
+/* Títulos de sección estilo HUD */
+:root[data-fx="neon"] h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 2.4px; color: #7fe3ff; display: flex; align-items: center; gap: 10px; text-shadow: 0 0 10px rgba(34, 211, 238, .5); }
+:root[data-fx="neon"] h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(34, 211, 238, .6), transparent); }
+:root[data-fx="neon"] .v > h1 { text-shadow: 0 0 22px rgba(59, 130, 255, .6); }
+:root[data-fx="neon"] label.f { color: #9fd8ff; letter-spacing: .3px; }
+:root[data-fx="neon"] input, :root[data-fx="neon"] select, :root[data-fx="neon"] textarea { border-color: rgba(64, 150, 255, .45) !important; box-shadow: inset 0 0 12px rgba(31, 107, 255, .12); }
+/* Tarjetas en general: borde y luz más visibles */
+:root[data-fx="neon"] .card::before { left: 24px; right: 24px; background: linear-gradient(90deg, transparent, rgba(127, 227, 255, .8), transparent); }
+/* Barra inferior: píldora activa luminosa */
+:root[data-fx="neon"] .tabs { background: linear-gradient(180deg, rgba(8, 20, 52, .9), rgba(2, 6, 20, .95)); border: 1px solid rgba(80, 170, 255, .55); box-shadow: 0 0 26px rgba(31, 107, 255, .4), 0 0 0 1px rgba(125, 211, 252, .08) inset, 0 12px 30px rgba(0, 0, 0, .6); }
+:root[data-fx="neon"] .tabs button:not(.on) { color: #b6c8e6 !important; }
+:root[data-fx="neon"] .tabs button.on { background: radial-gradient(circle at 50% 30%, rgba(34, 211, 238, .35), rgba(31, 107, 255, .3) 60%, rgba(31, 107, 255, .12)) !important; color: #fff !important; box-shadow: inset 0 0 0 1px rgba(125, 211, 252, .6), 0 0 22px rgba(34, 211, 238, .5) !important; }
+:root[data-fx="neon"] .tabs button.on::before { background: #7fe3ff; }
+/* Botón flotante del asistente a juego */
+:root[data-fx="neon"] .asis-fab { box-shadow: 0 0 0 1.5px rgba(80, 170, 255, .7), 0 0 20px rgba(34, 211, 238, .5) !important; }
+/* Ajuste fino: esquinas HUD nítidas y etiquetas de una línea */
+:root[data-fx="neon"] #mes::after, .fx-st::after { inset: 10px; border-radius: 0; opacity: .7;
+  background:
+    linear-gradient(#5fd8ff, #5fd8ff) top left / 18px 1.5px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) top left / 1.5px 18px no-repeat,
+    linear-gradient(#5fd8ff, #5fd8ff) top right / 18px 1.5px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) top right / 1.5px 18px no-repeat,
+    linear-gradient(#5fd8ff, #5fd8ff) bottom left / 18px 1.5px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) bottom left / 1.5px 18px no-repeat,
+    linear-gradient(#5fd8ff, #5fd8ff) bottom right / 18px 1.5px no-repeat, linear-gradient(#5fd8ff, #5fd8ff) bottom right / 1.5px 18px no-repeat; }
+:root[data-fx="neon"] #mes .grid div { padding-left: 46px; font-size: 11.5px; line-height: 1.25; }
+:root[data-fx="neon"] #mes .grid div::before { left: 12px; width: 24px; height: 24px; margin-top: -12px; }
+:root[data-fx="neon"] #mes .grid b { font-size: 17px; }
