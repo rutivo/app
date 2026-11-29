@@ -28,18 +28,31 @@ let lastLogLen = 0;
 let timer = null;
 
 // ---------- dibujo del enjambre ----------
+// Cada agente es un mini robot: el mismo modelo, con su color de identificación (pecho y antena).
+const ACCENT = { coordinador: '#a78bfa', datos: '#38bdf8', rentabilidad: '#34d399', servicios: '#fbbf24', aprendizaje: '#f472b6', asistencia: '#22d3ee', supervision: '#fb923c' };
+const ROBOT =
+  '<line class="rb-ant" x1="0" y1="-9" x2="0" y2="-12.5"/><circle class="rb-tip" cy="-13.4" r="1.7"/>' +
+  '<rect class="rb-ear" x="-10" y="-5.5" width="2.2" height="5" rx="1"/><rect class="rb-ear" x="7.8" y="-5.5" width="2.2" height="5" rx="1"/>' +
+  '<rect class="en-core" x="-8" y="-9" width="16" height="11.5" rx="4"/>' +
+  '<rect class="rb-visor" x="-5.8" y="-6.2" width="11.6" height="5.4" rx="2.7"/>' +
+  '<g class="rb-eyes"><circle class="rb-eye" cx="-2.5" cy="-3.5" r="1.15"/><circle class="rb-eye" cx="2.5" cy="-3.5" r="1.15"/></g>' +
+  '<rect class="rb-scan" x="-0.8" y="-5.6" width="1.6" height="4.2" rx=".8"/>' +
+  '<rect class="rb-body" x="-6" y="3.5" width="12" height="7.5" rx="2.6"/><circle class="rb-chest" cy="7.2" r="1.5"/>';
+
 function graph(big) {
   const busy = (id) => sw.agents[id].state === 'trabajando';
   const link = ([a, b]) => '<line class="' + (busy(a) || busy(b) ? 'live' : '') + '" x1="' + POS[a][0] + '" y1="' + POS[a][1] + '" x2="' + POS[b][0] + '" y2="' + POS[b][1] + '" data-l="' + a + '-' + b + '"/>';
   const node = (a, i) => {
     const [x, y] = POS[a.id];
     const st = sw.agents[a.id].state;
-    const r = a.id === 'coordinador' ? 11 : 8;
+    const boss = a.id === 'coordinador';
+    const s = (boss ? 1.2 : 0.95) * (big ? 1.15 : 1);
     // .en-f: flotación suave en espera (cada agente a su ritmo). El trabajo real se ve con .trabajando
-    return '<g class="en-n ' + st + '" data-ag="' + a.id + '" transform="translate(' + x + ' ' + y + ')"><g class="en-f" style="animation-delay:-' + (i * 0.7).toFixed(1) + 's">' +
-      (a.id === 'coordinador' ? '<circle class="en-orbit" r="' + (r + 9) + '"/>' : '') +
-      '<circle class="en-halo" r="' + (r + 6) + '"/><circle class="en-core" r="' + r + '"/><circle class="en-glint" r="' + (r * 0.35).toFixed(1) + '" cx="' + (-r * 0.3).toFixed(1) + '" cy="' + (-r * 0.3).toFixed(1) + '"/>' +
-      (big ? '<text y="' + (r + 13) + '">' + esc(a.name) + '</text>' : '') + '</g></g>';
+    return '<g class="en-n ' + st + '" data-ag="' + a.id + '" transform="translate(' + x + ' ' + y + ')" style="--ac:' + ACCENT[a.id] + '"><g class="en-f" style="animation-delay:-' + (i * 0.7).toFixed(1) + 's">' +
+      (boss ? '<circle class="en-orbit" r="20"/>' : '') +
+      '<circle class="en-halo" r="' + (boss ? 17 : 14) + '"/>' +
+      '<g transform="scale(' + s + ')">' + ROBOT + '</g>' +
+      (big ? '<text y="' + (boss ? 26 : 22) + '">' + esc(a.name) + '</text>' : '') + '</g></g>';
   };
   return '<svg class="en-g' + (big ? ' big' : '') + '" viewBox="0 0 340 ' + (big ? 92 : 76) + '" aria-hidden="true"><g class="en-links">' + LINKS.map(link).join('') + '</g><g class="en-packets"></g>' + AGENTS.map(node).join('') + '</svg>';
 }

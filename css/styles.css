@@ -1743,3 +1743,31 @@ body.en-open { overflow: hidden; }
 @keyframes en-flash { 0% { fill: #fff; filter: drop-shadow(0 0 12px #fff) drop-shadow(0 0 20px #22d3ee); } 100% { fill: #0f4a78; } }
 @keyframes en-scan { 0%, 55% { left: -30%; } 100% { left: 110%; } }
 @media (prefers-reduced-motion: reduce) { .en-f, .en-n .en-halo, .en-orbit, .en-links line, .enj-mini::after, .en-n.trabajando .en-core, .en-n.just .en-core { animation: none !important; } }
+
+/* ---------- Enjambre: mini robots ----------
+   Mismo modelo para todos; el color de cada agente va en la antena y el pecho (--ac).
+   Ojos y escáner del visor muestran el estado real: en espera parpadean despacio,
+   trabajando el escáner recorre el visor, con error los ojos se ponen rojos. */
+.en-n .en-core { stroke-width: 1; }
+.en-g.big .en-n text { paint-order: stroke; stroke: #050b1c; stroke-width: 3px; stroke-linejoin: round; }
+.en-n .rb-ant { stroke: #6f8fd0; stroke-width: 1.2; stroke-linecap: round; }
+.en-n .rb-tip { fill: var(--ac); filter: drop-shadow(0 0 2px var(--ac)); }
+.en-n .rb-ear { fill: #233a78; stroke: #4f7fd6; stroke-width: .6; }
+.en-n .rb-visor { fill: #060d22; stroke: rgba(125, 211, 252, .35); stroke-width: .5; }
+.en-n .rb-eye { fill: #7dd3fc; filter: drop-shadow(0 0 1.5px #38bdf8); }
+.en-n .rb-eyes { animation: en-blink 5.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.en-n .rb-body { fill: #14244f; stroke: #4f7fd6; stroke-width: .8; }
+.en-n .rb-chest { fill: var(--ac); opacity: .9; }
+.en-n .rb-scan { fill: #e0f7ff; opacity: 0; }
+.en-n.disponible .rb-eye { fill: #5b86b8; filter: none; }
+.en-n.disponible .rb-tip, .en-n.disponible .rb-chest { opacity: .55; }
+.en-n.trabajando .en-core { fill: #1e4fa8; stroke: #7dd3fc; }
+.en-n.trabajando .rb-eyes { opacity: .25; animation: none; }
+.en-n.trabajando .rb-scan { opacity: 1; animation: en-scanbar .7s ease-in-out infinite alternate; filter: drop-shadow(0 0 2px #22d3ee); }
+.en-n.trabajando .rb-tip { animation: en-tipblink .5s steps(2) infinite; }
+.en-n.error .rb-eye { fill: #f87171; filter: drop-shadow(0 0 2px #ef4444); }
+.en-n.error .rb-eyes { animation: none; }
+@keyframes en-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes en-scanbar { from { transform: translateX(-3.8px); } to { transform: translateX(3.8px); } }
+@keyframes en-tipblink { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .en-n .rb-eyes, .en-n.trabajando .rb-scan, .en-n.trabajando .rb-tip { animation: none !important; } }
