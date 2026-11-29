@@ -20,6 +20,7 @@ import { initGasolina, renderGasolina } from './views/gasolina.js';
 import { initJornada } from './views/jornada.js';
 import { renderPanel } from './views/panel.js';
 import { initRadar, renderRadar } from './views/radar.js';
+import { closeSwarm, initSwarm, renderSwarm } from './views/enjambre.js';
 import { initUpcoming } from './views/proximos.js';
 import { closeAssistant, initAssistant } from './views/asistente.js';
 import { initTips } from './views/tips.js';
@@ -47,6 +48,7 @@ function render() {
   renderFacturas();
   renderPanel();
   renderRadar();
+  renderSwarm();
   renderAccount();
   renderThemeChoice();
   renderReminders();
@@ -87,7 +89,7 @@ function drawFavicon() {
 
 // Bloqueo con PIN: lo primero, para que no se vea nada antes de desbloquear
 initLock({
-  onLock: () => { cancelHandsFree(); closeAssistant(); pauseWake(); },
+  onLock: () => { cancelHandsFree(); closeAssistant(); closeSwarm(); pauseWake(); },
   onUnlock: () => resumeWake(),
   onForgot: (before) => signOutForgotPin(before),
 });
@@ -104,6 +106,7 @@ initGasolina(render);
 initJornada(render);
 initFacturas(render);
 initRadar();
+initSwarm();
 initTips(saveBackupFile);
 initUpcoming();
 // Asistente de voz escondido mientras se mejora (js/config.js → ASSISTANT_ENABLED)

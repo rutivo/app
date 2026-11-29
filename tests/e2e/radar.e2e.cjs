@@ -68,10 +68,13 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
     // 1 · Panel: por defecto, los servicios como siempre; el Radar a un toque
     await page.click('.tabs button[data-v="pa"]');
     await closeDialogs();
-    ok('1 · el Panel sigue abriendo en Servicios', await page.isVisible('#panel') && !(await page.isVisible('#radar')) && (await page.textContent('#v-pa h1')) === 'Panel Transfer');
-    await page.click('[data-pav="radar"]');
+    ok('1 · el Panel es solo de servicios (sin botón Radar)', await page.isVisible('#panel') && !(await page.$('[data-pav]')) && (await page.textContent('#v-pa h1')) === 'Panel Transfer');
+    // El Radar vive ahora en el enjambre: Caja → mini-enjambre → pestaña Análisis
+    await page.click('.tabs button[data-v="hoy"]');
+    await page.click('#enj');
+    await page.click('[data-entab="analisis"]');
     await page.waitForSelector('.rd-kpis');
-    ok('2 · Radar: título, tres apartados y cuatro periodos', (await page.textContent('#v-pa h1')) === 'Rutivo Radar' && (await page.$$('[data-rdsec]')).length === 3 && (await page.$$('[data-rdrange]')).length === 4);
+    ok('2 · Enjambre → Análisis: el Radar completo (tres apartados y cuatro periodos)', /Análisis del enjambre/.test(await page.textContent('#radar')) && (await page.$$('[data-rdsec]')).length === 3 && (await page.$$('[data-rdrange]')).length === 4);
 
     // 3 · Cifras = las de la Caja (30 días), sin contar dos veces gasolina ni servicios
     const expected = await page.evaluate(() => {
@@ -168,8 +171,8 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
     ok('15b · sin conexión, las tres pantallas funcionan sin pedir nada a internet', offlineOk && reqs.length === 0, reqs.length + ' peticiones');
 
     // 16 · Volver a Servicios deja el Panel como estaba
-    await page.click('[data-pav="srv"]');
-    ok('16 · volver a Servicios', await page.isVisible('#panel') && !(await page.isVisible('#radar')));
+    await page.click('#enjops [data-close]');
+    ok('16 · cerrar el centro de operaciones', !(await page.$('#enjops')) && (await page.isVisible('#v-hoy')));
     ok('17 · sin errores en la página', errs.length === 0, errs.join(' | '));
   } finally {
     await browser.close();

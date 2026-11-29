@@ -1,0 +1,263 @@
+// © 2026 Alejandro Antonio Fernández Moyano. Todos los derechos reservados. Ver LICENSE.
+// Enjambre en pantalla: el mini-enjambre de la Caja y el centro de operaciones.
+// Todo lo que se ve sale del motor (js/enjambre.js): estados, mensajes e historial reales.
+// Las bolitas de luz solo viajan cuando un agente manda de verdad un mensaje a otro.
+import { $, confirmTapTimed, onClick, toast } from '../dom.js';
+import { AGENTS, createSwarm, swarmLine } from '../enjambre.js';
+import { withoutCommand } from '../enjambreComandos.js';
+import { save, S } from '../store.js';
+import { esc, eur, fd, today } from '../utils.js';
+import { renderRadar } from './radar.js';
+
+// Posiciones en el dibujo (el Coordinador en el centro)
+const POS = { coordinador: [170, 44], datos: [30, 24], rentabilidad: [84, 60], servicios: [112, 16], aprendizaje: [228, 16], asistencia: [256, 60], supervision: [310, 24] };
+const LINKS = [['coordinador', 'datos'], ['coordinador', 'rentabilidad'], ['coordinador', 'servicios'], ['coordinador', 'aprendizaje'], ['coordinador', 'asistencia'], ['coordinador', 'supervision'],
+  ['datos', 'rentabilidad'], ['rentabilidad', 'servicios'], ['servicios', 'aprendizaje'], ['aprendizaje', 'supervision'], ['asistencia', 'aprendizaje']];
+const STATE_TXT = { disponible: 'Disponible', trabajando: 'Trabajando', terminado: 'Terminado', error: 'Error' };
+const KIND_TAG = { datos: ['ok', '✔ comprobado'], rentabilidad: ['ok', '✔ datos reales'], servicios: ['ok', '✔ datos reales'], aprendizaje: ['rec', '💡 recomendación'], supervision: ['ok', '✔ revisado'], coordinador: ['', ''], asistencia: ['', ''] };
+
+const tick = () => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => setTimeout(r, 0)) : setTimeout(r, 0)));
+const engine = createSwarm({
+  onChange: () => paint(),
+  onLearn: (learn) => { S.cfg.radar = learn; save(); },
+  tick,
+});
+const sw = engine.sw;
+let tab = 'equipo';
+let lastLogLen = 0;
+let timer = null;
+
+// ---------- dibujo del enjambre ----------
+function graph(big) {
+  const link = ([a, b]) => '<line x1="' + POS[a][0] + '" y1="' + POS[a][1] + '" x2="' + POS[b][0] + '" y2="' + POS[b][1] + '" data-l="' + a + '-' + b + '"/>';
+  const node = (a) => {
+    const [x, y] = POS[a.id];
+    const st = sw.agents[a.id].state;
+    const r = a.id === 'coordinador' ? 11 : 8;
+    return '<g class="en-n ' + st + '" data-ag="' + a.id + '" transform="translate(' + x + ' ' + y + ')"><circle class="en-halo" r="' + (r + 6) + '"/><circle class="en-core" r="' + r + '"/>' +
+      (big ? '<text y="' + (r + 13) + '">' + esc(a.name) + '</text>' : '') + '</g>';
+  };
+  return '<svg class="en-g' + (big ? ' big' : '') + '" viewBox="0 0 340 ' + (big ? 92 : 76) + '" aria-hidden="true"><g class="en-links">' + LINKS.map(link).join('') + '</g><g class="en-packets"></g>' + AGENTS.map(node).join('') + '</svg>';
+}
+
+/** Una bolita de luz de un agente a otro, solo cuando hay un mensaje real. */
+function packet(from, to) {
+  if (!POS[from] || !POS[to] || from === to) return;
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const g of document.querySelectorAll('.en-packets')) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const c = document.createElementNS(svgNS, 'circle');
+    c.setAttribute('r', '2.6');
+    c.setAttribute('class', 'en-p');
+    const m = document.createElementNS(svgNS, 'animateMotion');
+    m.setAttribute('dur', '0.8s');
+    m.setAttribute('fill', 'freeze');
+    m.setAttribute('path', 'M' + POS[from].join(',') + ' L' + POS[to].join(','));
+    c.appendChild(m);
+    g.appendChild(c);
+    if (m.beginElement) try { m.beginElement(); } catch { /* sin SMIL: sin bolita */ }
+    setTimeout(() => c.remove(), 900);
+    const line = g.parentNode.querySelector('[data-l="' + from + '-' + to + '"],[data-l="' + to + '-' + from + '"]');
+    if (line) { line.classList.add('hot'); setTimeout(() => line.classList.remove('hot'), 900); }
+  }
+}
+
+// ---------- mini-enjambre (pantalla principal) ----------
+function paintMini() {
+  const b = $('#enj');
+  if (!b) return;
+  const busy = AGENTS.some((a) => sw.agents[a.id].state === 'trabajando');
+  const html = '<div class="enj-h"><b>ENJAMBRE</b><span class="enj-live' + (busy ? ' on' : '') + '">' + (busy ? 'trabajando' : sw.runs ? 'listo' : '…') + '</span></div>' + graph(false) + '<div class="enj-line">' + esc(swarmLine(sw)) + '</div>';
+  // Solo se repinta el dibujo si no hay bolitas en vuelo (para no cortarlas)
+  if (!b.querySelector('.en-p')) b.innerHTML = html;
+  else {
+    for (const a of AGENTS) { const n = b.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + sw.agents[a.id].state); }
+    const l = b.querySelector('.enj-line'); if (l) l.textContent = swarmLine(sw);
+  }
+}
+
+// ---------- centro de operaciones ----------
+const hm = (t) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const nameOf = (id) => (AGENTS.find((a) => a.id === id) || {}).name || id;
+
+function opsEquipo() {
+  const recs = sw.results && sw.results.aprendizaje ? sw.results.aprendizaje.ana.recommendations.filter((r) => r.kind !== 'falta') : [];
+  const f = sw.results && sw.results.rentabilidad ? sw.results.rentabilidad.f : null;
+  return '<div class="en-cards">' + AGENTS.map((a) => {
+    const x = sw.agents[a.id];
+    const tag = KIND_TAG[a.id];
+    return '<div class="en-card ' + x.state + '"><div class="en-ch"><span>' + a.icon + '</span><b>' + esc(a.name) + '</b><i class="en-st">' + STATE_TXT[x.state] + '</i></div>' +
+      '<small>' + esc(a.role) + '</small>' +
+      (x.task ? '<div class="en-task">' + (x.state === 'trabajando' ? '⏳ ' : '') + esc(x.task) + '</div>' : '') +
+      (x.last ? '<div class="en-res">' + (tag[1] && x.state === 'terminado' ? '<em class="en-tag ' + tag[0] + '">' + tag[1] + '</em> ' : '') + esc(x.last) + (x.ms ? ' <span>· ' + x.ms + ' ms</span>' : '') + '</div>' : '') + '</div>';
+  }).join('') + '</div>' +
+    (f && f.available ? '<div class="en-box"><em class="en-tag est">≈ estimación</em> Previsión del cierre del mes: <b>' + eur(f.net) + '</b> (entre ' + eur(f.low) + ' y ' + eur(f.high) + ')</div>' : '') +
+    '<h3>💡 Consejos del equipo</h3>' + (recs.length ? '<ul class="en-recs">' + recs.slice(0, 4).map((r) => '<li><b>' + esc(r.title) + '</b><small>' + esc(nameOf(r.agent === 'financiero' ? 'servicios' : r.agent === 'auditor' ? 'datos' : 'aprendizaje')) + ' · confianza ' + esc(r.confidence) + (r.impact && r.impact.eur ? ' · ≈ ' + eur(r.impact.eur) + (r.impact.once ? '' : '/mes') + ' (estimación)' : '') + '</small></li>').join('') + '</ul><button type="button" class="sec" data-entab="analisis">Ver todos los consejos y sus datos</button>' : '<div class="en-mut">Sin consejos todavía: con más días apuntados habrá más que estudiar.</div>');
+}
+
+function opsActividad() {
+  if (!sw.log.length) return '<div class="en-mut">Aún no hay actividad.</div>';
+  return '<ol class="en-log">' + sw.log.slice().reverse().map((e) => {
+    const who = e.kind === 'msg' ? esc(nameOf(e.from)) + ' → ' + esc(nameOf(e.to)) : esc(nameOf(e.from));
+    const ic = e.kind === 'start' ? '▶' : e.kind === 'done' ? '✔' : e.kind === 'error' ? '⚠' : '✉';
+    return '<li class="' + e.kind + '"><time>' + hm(e.t) + '</time><span>' + ic + ' <b>' + who + '</b> ' + esc(e.kind === 'start' ? 'empieza: ' + e.text : e.text) + '</span></li>';
+  }).join('') + '</ol>';
+}
+
+function opsIncidencias() {
+  const list = sw.issues;
+  if (!list.length) return '<div class="en-mut">✔ Sin incidencias en el último análisis.</div>';
+  return '<ul class="en-iss">' + list.map((i) => '<li class="' + esc(i.level) + '"><b>' + esc(nameOf(i.from)) + '</b> ' + esc(i.text) + '</li>').join('') + '</ul>' +
+    '<div class="en-mut">El enjambre solo señala: nunca cambia ni borra tus datos.</div>';
+}
+
+function opsComandos() {
+  const cmds = S.cfg.cmds || [];
+  return '<div class="en-mut">Enséñale al asistente (mantén pulsado su icono para escribir, o dilo con «Oye Rutivo»):<br><b>«Aprende: cuando diga “resumen del turno”, dime cuánto llevo hoy y luego mis servicios más rentables»</b><br>Siempre te pide confirmación antes de guardarlo. Solo puede consultar y analizar: nunca apuntar ni borrar.</div>' +
+    (cmds.length ? '<ul class="en-cmds">' + cmds.map((c) => '<li><div><b>«' + esc(c.o || c.t) + '»</b><small>' + c.s.map(esc).join(' → ') + '</small><small>' + (c.n ? 'usado ' + c.n + ' vez/veces' : 'sin usar todavía') + ' · desde ' + fd(c.c) + '</small></div><button type="button" class="sec small-btn" data-encmd="' + esc(c.t) + '">Olvidar</button></li>').join('') + '</ul>'
+      : '<div class="en-box">Todavía no le has enseñado ningún comando.</div>');
+}
+
+function paintOps() {
+  const box = $('#enjops');
+  if (!box) return;
+  const head = box.querySelector('.en-graph');
+  if (head && !head.querySelector('.en-p')) head.innerHTML = graph(true);
+  else if (head) for (const a of AGENTS) { const n = head.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + sw.agents[a.id].state); }
+  const st = box.querySelector('.en-status');
+  if (st) st.textContent = sw.running ? 'Analizando…' : sw.lastRun ? 'Último análisis: ' + hm(sw.lastRun) : 'Preparando…';
+  for (const b of box.querySelectorAll('[data-entab]')) b.classList.toggle('on', b.dataset.entab === tab);
+  const body = box.querySelector('.en-body');
+  if (tab === 'analisis') {
+    if (!body.querySelector('#radar')) body.innerHTML = '<div id="radar"></div>';
+    renderRadar();
+  } else body.innerHTML = tab === 'equipo' ? opsEquipo() : tab === 'actividad' ? opsActividad() : tab === 'incidencias' ? opsIncidencias() : opsComandos();
+}
+
+export function openSwarm(which = 'equipo') {
+  tab = which;
+  let box = $('#enjops');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'enjops';
+    box.className = 'en-ops';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Centro de operaciones del enjambre');
+    box.innerHTML = '<div class="en-top"><div><b>Centro de operaciones</b><small class="en-status"></small></div><button type="button" class="sec small-btn" id="enrun">Analizar ahora</button><button type="button" class="en-x" data-close aria-label="Cerrar">×</button></div>' +
+      '<div class="en-graph"></div>' +
+      '<div class="en-tabs" role="tablist">' + [['equipo', 'Equipo'], ['actividad', 'Actividad'], ['analisis', 'Análisis'], ['incidencias', 'Incidencias'], ['comandos', 'Comandos']].map(([k, l]) => '<button type="button" role="tab" data-entab="' + k + '">' + l + '</button>').join('') + '</div>' +
+      '<div class="en-body"></div>';
+    document.body.appendChild(box);
+    document.body.classList.add('en-open');
+  }
+  paintOps();
+}
+
+export function closeSwarm() {
+  const box = $('#enjops');
+  if (box) box.remove();
+  document.body.classList.remove('en-open');
+}
+
+function paint() {
+  // Bolitas de luz para los mensajes nuevos (reales) del historial
+  const fresh = sw.log.slice(lastLogLen);
+  lastLogLen = sw.log.length;
+  paintMini();
+  if ($('#enjops')) paintOps();
+  for (const e of fresh) if (e.kind === 'msg') packet(e.from, e.to);
+  if (!$('#enjops') && tab === 'analisis') tab = 'equipo';
+}
+
+/** Lanza el análisis cuando cambian los datos (con un respiro para no frenar la app). */
+export function scheduleSwarm(delay = 700) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    const go = () => engine.run(() => S, today()).catch(() => {});
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2000 }); else go();
+  }, delay);
+}
+
+/** Para pintar el mini-enjambre con el resto de la app. */
+export function renderSwarm() {
+  paintMini();
+  if ($('#enjops')) paintOps();
+  scheduleSwarm();
+}
+
+// ---------- órdenes del conductor (Asistencia delega en el agente que toca) ----------
+const recLine = (r) => '• ' + r.title + (r.impact && r.impact.eur ? ' (≈ ' + eur(r.impact.eur) + (r.impact.once ? '' : '/mes') + ', estimación)' : '');
+
+/**
+ * Responde a una orden del enjambre. Devuelve {text, speech}. Todo con datos de la cuenta:
+ * si no hay datos suficientes, lo dice.
+ */
+export async function swarmAnswer(intent, said) {
+  if (intent.id === 'abrir') { openSwarm(); return { text: '🧭 Te abro el centro de operaciones del enjambre.', speech: 'Te abro el enjambre.' }; }
+  if (intent.id === 'auto') {
+    return { text: '✅ Ya lo hago siempre: cada vez que guardas algo (gasolina, cobros, gastos, jornada), el enjambre vuelve a analizar tus datos y actualiza las estadísticas y los consejos. No hace falta guardar ningún comando.', speech: 'Ya lo hago siempre: cada vez que guardas algo, el enjambre vuelve a analizar tus datos.' };
+  }
+  if (intent.id === 'lista') {
+    const cmds = S.cfg.cmds || [];
+    return cmds.length
+      ? { text: '📚 Comandos que he aprendido:\n' + cmds.map((c) => '• «' + (c.o || c.t) + '» → ' + c.s.join(' → ')).join('\n'), speech: 'He aprendido ' + cmds.length + (cmds.length === 1 ? ' comando.' : ' comandos.') }
+      : { text: 'Todavía no me has enseñado ningún comando. Prueba: «Aprende: cuando diga “cierre”, analiza todo».', speech: 'Todavía no me has enseñado ningún comando.' };
+  }
+  const out = await engine.assist(said, intent.agent, async () => {
+    await engine.run(() => S, today(), { reason: 'orden del conductor', force: intent.id === 'analizar' });
+    return { summary: 'Respuesta preparada con el agente ' + nameOf(intent.agent) };
+  });
+  const res = sw.results;
+  if (!out || !res) return { text: '⚠️ El equipo no ha podido terminar el análisis. Inténtalo de nuevo en un momento.', speech: 'No he podido terminar el análisis.' };
+  engine.say(intent.agent, 'asistencia', 'Resultado enviado al conductor');
+  const recs = res.aprendizaje ? res.aprendizaje.ana.recommendations.filter((r) => r.kind !== 'falta' && r.kind !== 'logro') : [];
+  if (intent.id === 'rentables') {
+    const sr = res.servicios && res.servicios.sr;
+    if (!sr || !sr.count) return { text: '🚖 No hay servicios de Transfer en los últimos 90 días: no puedo compararlos. Los cobros del taxímetro de la Caja no guardan proveedor ni trayecto.', speech: 'No hay servicios de Transfer en los últimos 90 días para comparar.' };
+    const prov = sr.providers.filter((p) => p.n >= 1).slice(0, 3);
+    const band = sr.bands.filter((b) => b.n >= 2).sort((a, b) => b.avg - a.avg)[0];
+    return {
+      text: '🚖 **Servicios con más importe medio** (90 días, ' + sr.count + ' servicios):\n' + prov.map((p) => '• ' + p.name + ': ' + eur(p.avg) + ' de media en ' + p.n + ' servicio(s)' + (p.pending ? ' · te debe ' + eur(p.pending) : '')).join('\n') +
+        (band ? '\nMejor franja: ' + band.name.toLowerCase() + ' (' + eur(band.avg) + ' de media).' : '') + '\nℹ️ Datos comprobados. No hay coste por servicio apuntado, así que comparo por importe.',
+      speech: 'El que más deja de media es ' + prov[0].name + ', con ' + Math.round(prov[0].avg) + ' euros por servicio.',
+    };
+  }
+  if (intent.id === 'perdidas' || intent.id === 'ahorro') {
+    const pick = intent.id === 'ahorro' ? recs.filter((r) => r.agent === 'combustible' || r.agent === 'gastos') : recs.filter((r) => ['gastos', 'combustible', 'productividad', 'financiero', 'auditor'].includes(r.agent));
+    const issues = res.datos && res.datos.audit ? res.datos.audit.filter((i) => i.level === 'aviso') : [];
+    if (!pick.length && !issues.length) {
+      return { text: intent.id === 'ahorro' ? '🧾 Con tus datos actuales no veo un ahorro claro (gastos estables y gasolina sin alternativas más baratas en tus tickets). Apunta litros y gasolinera en cada repostaje y km en la jornada: así el equipo podrá comparar.' : '✅ No veo pérdidas claras con tus datos: gastos estables y servicios sin problemas. El equipo lo vuelve a revisar cada vez que apuntas algo.', speech: intent.id === 'ahorro' ? 'Con tus datos no veo un ahorro claro todavía.' : 'No veo pérdidas claras con tus datos.' };
+    }
+    return {
+      text: (intent.id === 'ahorro' ? '💡 **Dónde puedes ahorrar** (recomendaciones con tus datos):\n' : '🔎 **Dónde se te escapa dinero**:\n') + pick.slice(0, 4).map(recLine).join('\n') + (issues.length ? '\n⚠️ Revisa también: ' + issues.map((i) => i.area).join(', ') + ' (datos que pueden falsear las cuentas).' : '') + '\nToca «Ver el detalle» para ver los datos de cada consejo.',
+      speech: pick.length ? 'He encontrado ' + pick.length + (pick.length === 1 ? ' cosa' : ' cosas') + '. La primera: ' + pick[0].title + '.' : 'Revisa tus datos: hay apuntes que pueden falsear las cuentas.',
+      open: 'analisis',
+    };
+  }
+  // analizar: resumen del equipo
+  const p = res.rentabilidad && res.rentabilidad.p;
+  const f = res.rentabilidad && res.rentabilidad.f;
+  return {
+    text: '🧭 **Análisis del enjambre**\n• 30 días: ' + eur(p.cur.net) + ' limpio (ingresos ' + eur(p.cur.inc) + ', gastos ' + eur(p.cur.out) + ') — dato comprobado' +
+      (f && f.available ? '\n• Cierre del mes: ≈ ' + eur(f.net) + ' (estimación)' : '') + '\n• ' + recs.length + ' consejo(s) · ' + sw.issues.filter((i) => i.level !== 'info').length + ' aviso(s) de datos' + (res.datos && res.datos.ok ? '\n• Cálculos verificados: Caja y análisis coinciden' : ''),
+    speech: 'En treinta días llevas ' + Math.round(p.cur.net) + ' euros limpios. Tengo ' + recs.length + ' consejos.',
+    open: 'equipo',
+  };
+}
+
+export function initSwarm() {
+  onClick('#enj', () => openSwarm('equipo'));
+  onClick('#enjops [data-close]', () => closeSwarm());
+  onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
+  onClick('#enrun', () => { engine.run(() => S, today(), { reason: 'pedido desde el panel', force: true }); });
+  onClick('[data-encmd]', (el) => {
+    if (!confirmTapTimed(el, '¿Seguro?', 'Toca otra vez para olvidar el comando')) return;
+    S.cfg.cmds = withoutCommand(S.cfg.cmds, el.dataset.encmd);
+    save();
+    toast('Comando olvidado');
+    paintOps();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#enjops')) closeSwarm(); });
+}
+
+export { engine as swarmEngine };

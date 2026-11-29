@@ -1,7 +1,9 @@
 // © 2026 Alejandro Antonio Fernández Moyano. Todos los derechos reservados. Ver LICENSE.
 // Asistente de voz de Rutivo, al estilo Siri: pantalla completa, bola que escucha,
 // lo que dices en grande y la respuesta hablada. Todo se calcula en el móvil.
-import { ask, trimChatter, weatherText } from '../asistente.js';
+import { ask, normalize, trimChatter, weatherText } from '../asistente.js';
+import { findCommand, manageIntent, planSteps, swarmIntent, teachIntent, triggerProblem, usedCommand, withCommand, withoutCommand } from '../enjambreComandos.js';
+import { openSwarm, swarmAnswer } from './enjambre.js';
 import { bottomSheet, readFlag, writeFlag } from '../dom.js';
 import { cachedStatus, etaLine, openFlight } from '../flight.js';
 import { initWake, pauseWake, resumeWake, toggleWake, wakeIsOn } from '../despertar.js';
@@ -13,7 +15,7 @@ import { leaveBody, leaveLine } from '../salida.js';
 import { mapsUrl, serviceTime } from '../trips.js';
 import { openWorth, quickWorth } from './compensa.js';
 import { earSupported, prepareEar, transcribe } from '../oido.js';
-import { S } from '../store.js';
+import { save, S } from '../store.js';
 import { esc, fd } from '../utils.js';
 import { openClientLink } from './enlace.js';
 import { openMessages } from './mensajes.js';
@@ -203,10 +205,120 @@ function best(options, conf = 0) {
   return top;
 }
 
+// ---------- Enjambre: órdenes para los agentes y comandos aprendidos ----------
+let swPending = null; // propuesta pendiente de confirmar: {op:'guardar'|'olvidar', trigger, steps, replace}
+let runningCmd = false; // un comando aprendido en marcha (no se anidan)
+const YES_SW = /^(si|vale|ok|okey|de acuerdo|guardalo|guarda|claro|adelante|hecho|confirmo|olvidalo si)\b/;
+const NO_SW = /^(no|cancela|cancelar|dejalo|mejor no)\b/;
+const ynSw = (yes) => '<div class="siri-yn"><button type="button" data-asyes>' + yes + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';
+const today10 = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+function sayRutivo(html, speech) {
+  history.push({ from: 'rutivo', html });
+  paint();
+  if (speech) speak(speech);
+}
+
+/** Pregunta a un agente del enjambre y enseña su respuesta en la conversación. */
+async function swarmReply(text, intent) {
+  if (intent.id === 'abrir') { history.push({ from: 'rutivo', html: '🧭 Te abro el centro de operaciones del enjambre.' }); paint(); closeAssistant(); openSwarm(); return; }
+  const entry = { from: 'rutivo', html: '⏳ El equipo lo está mirando…' };
+  history.push(entry);
+  paint();
+  const r = await swarmAnswer(intent, text);
+  entry.html = rich(r.text) + (r.open ? '<div class="siri-yn"><button type="button" data-enopen="' + r.open + '">Ver el detalle</button></div>' : '');
+  paint();
+  speak(r.speech);
+}
+
+/** Ejecuta un comando aprendido, paso a paso, con lo que el asistente ya sabe hacer. */
+async function runCommand(cmd) {
+  runningCmd = true;
+  try {
+    S.cfg.cmds = usedCommand(S.cfg.cmds, cmd.t, today10());
+    save();
+    sayRutivo('▶️ Comando «' + esc(cmd.o || cmd.t) + '»: ' + cmd.s.map(esc).join(' → '));
+    for (const st of cmd.s) {
+      const it = swarmIntent(st);
+      if (it) { history.push({ from: 'yo', html: '↳ ' + esc(st) }); await swarmReply(st, it); }
+      else handle(st);
+    }
+  } finally {
+    runningCmd = false;
+  }
+}
+
+/** Si la frase es para el enjambre o para enseñar/usar un comando, la atiende y devuelve true. */
+function swarmTurn(text) {
+  const t = normalize(text);
+  if (swPending) {
+    const p = swPending;
+    if (YES_SW.test(t)) {
+      swPending = null;
+      history.push({ from: 'yo', html: esc(text) });
+      if (p.op === 'olvidar') {
+        S.cfg.cmds = withoutCommand(S.cfg.cmds, p.trigger);
+        const ok = save();
+        sayRutivo(ok ? '🗑️ Olvidado: ya no reaccionaré a «' + esc(p.trigger) + '».' : '⚠️ No he podido guardarlo. El comando sigue como estaba.', ok ? 'Olvidado.' : 'No he podido guardarlo.');
+      } else {
+        S.cfg.cmds = withCommand(S.cfg.cmds, p.trigger, p.steps, today10());
+        const ok = save();
+        sayRutivo(ok ? '✅ ' + (p.replace ? 'Actualizado' : 'Aprendido') + '. Cuando digas <b>«' + esc(p.trigger) + '»</b> haré: ' + p.steps.map((x) => esc(x.text)).join(' → ') + '. Lo tienes en el enjambre → Comandos.'
+          : '⚠️ No he podido guardarlo (falta espacio). <b>No lo he aprendido.</b>', ok ? 'Aprendido.' : 'No he podido guardarlo.');
+      }
+      return true;
+    }
+    if (NO_SW.test(t)) {
+      swPending = null;
+      history.push({ from: 'yo', html: esc(text) });
+      sayRutivo('Vale, no guardo nada.', 'Vale, no guardo nada.');
+      return true;
+    }
+    swPending = null; // otra orden: la propuesta se descarta
+  }
+  const mg = manageIntent(text);
+  if (mg) {
+    history.push({ from: 'yo', html: esc(text) });
+    const cur = findCommand(mg.trigger, S.cfg.cmds);
+    if (!cur) { sayRutivo('No tengo ningún comando llamado «' + esc(mg.trigger) + '». Di «qué comandos tienes» para verlos.', 'No tengo ese comando.'); return true; }
+    if (mg.op === 'olvidar') {
+      swPending = { op: 'olvidar', trigger: cur.o || cur.t };
+      sayRutivo('🗑️ ¿Olvido el comando «' + esc(cur.o || cur.t) + '»?' + ynSw('🗑️ Sí, olvídalo'), '¿Lo olvido?');
+      return true;
+    }
+    const plan = planSteps(mg.instruction, S, (S.cfg.cmds || []).filter((c) => c.t !== cur.t));
+    if (!plan.steps.length) { sayRutivo('No puedo cambiarlo así: ' + plan.problems.map(esc).join('; ') + '.', 'No puedo cambiarlo así.'); return true; }
+    swPending = { op: 'guardar', trigger: cur.o || cur.t, steps: plan.steps, replace: true };
+    sayRutivo('✏️ Así quedaría «' + esc(cur.o || cur.t) + '»: ' + plan.steps.map((x) => esc(x.text)).join(' → ') + (plan.problems.length ? '<br><small>No incluyo: ' + plan.problems.map(esc).join('; ') + '</small>' : '') + '. ¿Lo cambio?' + ynSw('✅ Sí, cámbialo'), '¿Lo cambio?');
+    return true;
+  }
+  const teach = teachIntent(text);
+  if (teach) {
+    history.push({ from: 'yo', html: esc(text) });
+    const bad = triggerProblem(teach.trigger, S);
+    if (bad) { sayRutivo('🚫 ' + esc(bad) + '.', bad + '.'); return true; }
+    const plan = planSteps(teach.instruction, S, S.cfg.cmds || []);
+    if (!plan.steps.length) { sayRutivo('🤔 No puedo convertirlo en un comando: ' + plan.problems.map(esc).join('; ') + '.', 'No puedo convertirlo en un comando.'); return true; }
+    const exists = findCommand(teach.trigger, S.cfg.cmds);
+    swPending = { op: 'guardar', trigger: teach.trigger, steps: plan.steps, replace: !!exists };
+    sayRutivo('📝 Entendido. Te propongo este comando' + (exists ? ' (sustituye al que ya tenías)' : '') + ':<br><b>«' + esc(teach.trigger) + '»</b> → ' + plan.steps.map((x, i) => (i + 1) + ') ' + esc(x.text)).join(' · ') +
+      (plan.problems.length ? '<br><small>No incluyo: ' + plan.problems.map(esc).join('; ') + '</small>' : '') + '<br>¿Lo guardo?' + ynSw('✅ Sí, guárdalo'), '¿Guardo este comando?');
+    return true;
+  }
+  if (!runningCmd) {
+    const cmd = findCommand(text, S.cfg.cmds);
+    if (cmd) { history.push({ from: 'yo', html: esc(text) }); runCommand(cmd); return true; }
+  }
+  const intent = swarmIntent(text);
+  if (intent) { history.push({ from: 'yo', html: esc(text) }); swarmReply(text, intent); return true; }
+  return false;
+}
+
 function handle(text, alternatives = [], conf = 0) {
   stopped = false;
   // Las preguntas «¿Lo apunto?» anteriores ya no se pueden contestar con botones
   history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
+  if (swarmTurn(text)) { ctx = {}; return; }
   const pick = best([text, ...alternatives], conf);
   if (!pick) return;
   const q = pick.q;
@@ -680,6 +792,7 @@ export function openAssistant(cmd, textOnly = false) {
     if (el.matches('[data-sclear]')) { history.length = 0; ctx = {}; paint(); return setState('idle', 'Conversación borrada.'); }
     if (el.matches('[data-svoz]')) { writeFlag(VOICE_KEY, voiceOn() ? '0' : '1'); paintVoz(); try { speechSynthesis.cancel(); } catch { /* */ } return setState('idle'); }
     if (el.matches('[data-sorb]')) return listen(); // escuchar; si ya escucha, «he terminado»; si habla, se calla y te escucha
+    if (el.matches('[data-enopen]')) { const t = el.dataset.enopen; closeAssistant(); return openSwarm(t); }
     if (el.matches('[data-asyes]')) { unlockVoice(); return handle('sí'); }
     if (el.matches('[data-asno]')) { unlockVoice(); return handle('no'); }
     if (el.matches('[data-skb]')) { if (ui.form.hidden) showKeyboard(); else ui.form.hidden = true; return; }

@@ -11,7 +11,6 @@ import { baseline, DEFAULTS, simulate } from '../radarSim.js';
 import { save, S } from '../store.js';
 import { esc, eur, fd, r2, today } from '../utils.js';
 
-let view = 'srv'; // 'srv' (Panel Transfer) | 'radar'
 let sec = 'rent'; // 'rent' | 'ana' | 'sim'
 let range = '30d';
 let sel = null; // columna elegida en la gráfica
@@ -191,22 +190,16 @@ function simulador(d) {
 
 // ---------- pintar ----------
 /** Pinta el Panel en su vista elegida (Servicios o Radar). */
+// El Radar ya no es una sección del Panel: vive en la pestaña «Análisis» del centro de operaciones
+// del enjambre (views/enjambre.js), que le da un hueco #radar cuando está a la vista.
 export function renderRadar() {
-  const pane = $('#v-pa');
   const box = $('#radar');
-  if (!pane || !box) return;
-  pane.classList.toggle('radar-on', view === 'radar');
-  for (const b of pane.querySelectorAll('[data-pav]')) { const on = b.dataset.pav === view; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
-  $('#panel').hidden = view === 'radar';
-  box.hidden = view !== 'radar';
-  const h1 = pane.querySelector('h1');
-  if (h1) h1.textContent = view === 'radar' ? 'Rutivo Radar' : 'Panel Transfer';
-  if (view !== 'radar' || !pane.classList.contains('on')) return;
+  if (!box || !box.isConnected || box.hidden) return;
   const d = compute();
   checkLearning(d.day);
   const tabs = [['rent', '📊 Rentabilidad'], ['ana', '🧠 Analista'], ['sim', '🎛️ Simulador']];
   box.innerHTML = '<div class="rd">' +
-    '<div class="rd-top"><div class="rd-radar" aria-hidden="true"><i></i></div><div><b>Centro de control</b><small>Datos de tu cuenta · calculado en el móvil · ' + fd(d.day) + '</small></div></div>' +
+    '<div class="rd-top"><div class="rd-radar" aria-hidden="true"><i></i></div><div><b>Análisis del enjambre</b><small>Datos de tu cuenta · calculado en el móvil · ' + fd(d.day) + '</small></div></div>' +
     '<div class="rd-tabs" role="tablist">' + tabs.map(([k, l]) => '<button type="button" role="tab" data-rdsec="' + k + '" aria-selected="' + (sec === k) + '" class="' + (sec === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
     (sec === 'rent' ? '<div class="rd-ranges">' + RANGES.map((r) => '<button type="button" data-rdrange="' + r.id + '" class="' + (range === r.id ? 'on' : '') + '" aria-pressed="' + (range === r.id) + '">' + r.label + '</button>').join('') + '</div>' : '') +
     '<div class="rd-body">' + (sec === 'rent' ? rentabilidad(d) : sec === 'ana' ? analista(d) : simulador(d)) + '</div></div>';
@@ -220,7 +213,6 @@ function saveLearning(learn) {
 }
 
 export function initRadar() {
-  onClick('[data-pav]', (el) => { view = el.dataset.pav; renderRadar(); });
   onClick('[data-rdsec]', (el) => { sec = el.dataset.rdsec; renderRadar(); });
   onClick('[data-rdrange]', (el) => { range = rangeOf(el.dataset.rdrange).id; sel = null; renderRadar(); });
   onClick('[data-rdcol]', (el) => { sel = +el.dataset.rdcol; renderRadar(); });
