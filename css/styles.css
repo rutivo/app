@@ -1604,3 +1604,41 @@ button, a, label, summary, select, input, textarea, [role="button"], .tag.pay, .
 :root[data-fx="neon"] #mes .grid div { padding-left: 46px; font-size: 11.5px; line-height: 1.25; }
 :root[data-fx="neon"] #mes .grid div::before { left: 12px; width: 24px; height: 24px; margin-top: -12px; }
 :root[data-fx="neon"] #mes .grid b { font-size: 17px; }
+
+/* ---------- Futurista · nivel 3: arranque, barrido de luz, líneas de escaneo y brillo vivo ----------
+   Todo suave y corto: el barrido pasa 3 veces y se detiene (no distrae al conducir).
+   Con «reducir movimiento» del móvil, nada se mueve. */
+/* Arranque: las piezas de la pantalla aparecen en cascada al abrirla */
+:root[data-fx="neon"] .v.on > .card, :root[data-fx="neon"] .v.on > #fxst, :root[data-fx="neon"] .v.on > .caja-main > .card, :root[data-fx="neon"] #mes .grid div { animation: fx-boot .55s cubic-bezier(.2, .8, .2, 1) both; }
+:root[data-fx="neon"] #mes .grid div:nth-child(2) { animation-delay: .04s; } :root[data-fx="neon"] #mes .grid div:nth-child(3) { animation-delay: .08s; }
+:root[data-fx="neon"] #mes .grid div:nth-child(4) { animation-delay: .12s; } :root[data-fx="neon"] #mes .grid div:nth-child(5) { animation-delay: .16s; }
+:root[data-fx="neon"] #mes .grid div:nth-child(6) { animation-delay: .2s; } :root[data-fx="neon"] #mes .grid div:nth-child(7) { animation-delay: .24s; }
+:root[data-fx="neon"] #mes .grid div:nth-child(8) { animation-delay: .28s; }
+/* Barrido de luz sobre la tarjeta principal (3 pasadas lentas) */
+:root[data-fx="neon"] #mes .fx-head { position: relative; }
+:root[data-fx="neon"] #mes .fx-head::after { content: ''; position: absolute; top: -20px; bottom: -900px; left: -60%; width: 45%; pointer-events: none; z-index: 2;
+  background: linear-gradient(100deg, transparent 0%, rgba(125, 211, 252, .07) 40%, rgba(186, 230, 253, .16) 50%, rgba(125, 211, 252, .07) 60%, transparent 100%);
+  transform: skewX(-12deg); animation: fx-sweep 7s ease-in-out 1.2s 3 both; }
+:root[data-fx="neon"] #mes { overflow: hidden; }
+/* Líneas de escaneo muy tenues en los paneles principales */
+:root[data-fx="neon"] .fx-st, :root[data-fx="neon"] #mes { background-image: repeating-linear-gradient(0deg, rgba(125, 211, 252, .035) 0 1px, transparent 1px 4px), var(--fx-panel, none); }
+:root[data-fx="neon"] #mes { --fx-panel: radial-gradient(420px 220px at 30% 0%, rgba(31, 107, 255, .35), transparent 70%), linear-gradient(170deg, rgba(14, 40, 110, .7), rgba(3, 8, 26, .92)); }
+.fx-st { --fx-panel: radial-gradient(260px 120px at 85% 40%, rgba(31, 107, 255, .3), transparent 70%), linear-gradient(160deg, rgba(18, 48, 120, .5) 0%, rgba(5, 12, 34, .82) 55%, rgba(3, 8, 24, .9) 100%); }
+/* Cifras con aspecto de pantalla digital */
+:root[data-fx="neon"] #mes .big, :root[data-fx="neon"] #mes .grid b, .fx-ring b { font-variant-numeric: tabular-nums slashed-zero; letter-spacing: .01em; }
+:root[data-fx="neon"] #mes .big { animation: fx-flicker 1.1s ease-out .15s both; }
+/* El punto final de la gráfica y el marcador laten suavemente */
+.fx-spark-d { animation: fx-beat 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+/* Anillo: una luz recorre el borde exterior una vez */
+.fx-ring::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 80%, rgba(125, 211, 252, .55) 92%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: fx-orbit 2.4s linear .4s 2 both; opacity: 0; }
+/* Pestaña activa: halo que respira despacio */
+:root[data-fx="neon"] .tabs button.on::after { animation: fx-breathe 3.2s ease-in-out infinite; }
+@keyframes fx-boot { from { opacity: 0; transform: translateY(10px) scale(.985); filter: brightness(1.6); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes fx-sweep { 0% { left: -60%; } 60%, 100% { left: 130%; } }
+@keyframes fx-flicker { 0% { opacity: 0; } 18% { opacity: .9; } 26% { opacity: .35; } 40% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes fx-beat { 50% { transform: scale(1.35); } }
+@keyframes fx-orbit { 0% { opacity: 1; transform: rotate(0deg); } 99% { opacity: 1; } 100% { opacity: 0; transform: rotate(360deg); } }
+@keyframes fx-breathe { 50% { opacity: .55; box-shadow: 0 0 6px var(--neon); } }
