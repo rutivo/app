@@ -171,7 +171,12 @@
   <!-- ============ PANEL TRANSFER ============ -->
   <section class="v" id="v-pa">
     <h1>Panel Transfer</h1>
+    <div class="pa-switch" role="tablist" aria-label="Vista del Panel">
+      <button type="button" role="tab" data-pav="srv" class="on" aria-selected="true">🚖 Servicios</button>
+      <button type="button" role="tab" data-pav="radar" aria-selected="false">📡 Radar</button>
+    </div>
     <div id="panel"></div>
+    <div id="radar" hidden></div>
   </section>
 
   <!-- ============ FACTURAS ============ -->

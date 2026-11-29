@@ -19,6 +19,7 @@ import { initFacturas, renderBrand, renderFacturas, saveBackupFile } from './vie
 import { initGasolina, renderGasolina } from './views/gasolina.js';
 import { initJornada } from './views/jornada.js';
 import { renderPanel } from './views/panel.js';
+import { initRadar, renderRadar } from './views/radar.js';
 import { initUpcoming } from './views/proximos.js';
 import { closeAssistant, initAssistant } from './views/asistente.js';
 import { initTips } from './views/tips.js';
@@ -45,6 +46,7 @@ function render() {
   renderGasolina();
   renderFacturas();
   renderPanel();
+  renderRadar();
   renderAccount();
   renderThemeChoice();
   renderReminders();
@@ -101,6 +103,7 @@ initTransfer(render);
 initGasolina(render);
 initJornada(render);
 initFacturas(render);
+initRadar();
 initTips(saveBackupFile);
 initUpcoming();
 // Asistente de voz escondido mientras se mejora (js/config.js → ASSISTANT_ENABLED)
