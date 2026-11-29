@@ -11,7 +11,7 @@ const res = [];
 const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (extra ? ' — ' + extra : '')); };
 
 const OIDO = `
-export const earSupported = () => true;
+export const earSupported = () => true; export const earLowMemory = () => false;
 export async function prepareEar() {}
 export async function transcribe() { return (self.__guion || []).shift() || ''; }
 `;

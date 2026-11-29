@@ -5,7 +5,7 @@ const { serveApp } = require('./firebase-falso.cjs');
 
 const res = [];
 const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (extra ? ' — ' + extra : '')); };
-const OIDO = `export const earSupported = () => true; export async function prepareEar() {} export async function transcribe() { return ''; }`;
+const OIDO = `export const earSupported = () => true; export const earLowMemory = () => false; export async function prepareEar() {} export async function transcribe() { return ''; }`;
 const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';export const FLIGHT_API='';export const PUSH_PUBLIC_KEY='';export const APP_CHECK_SITE_KEY='';export const TRIAL_ENABLED=false;export const ASSISTANT_ENABLED=true;";
 const STATE = { mov: [], srv: [], gas: [], huc: [], prv: [], jor: [], fac: [], cli: {}, cfg: { nom: 'Antonio', legal: { v: 1, at: '2026-11-20' } } };
 

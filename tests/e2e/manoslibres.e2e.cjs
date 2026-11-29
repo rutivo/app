@@ -12,7 +12,7 @@ const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FA
 
 // Reconocedor de prueba: cada frase grabada «se oye» como la siguiente del guion
 const OIDO = `
-export const earSupported = () => true;
+export const earSupported = () => true; export const earLowMemory = () => false;
 export async function prepareEar() {}
 export async function transcribe(audio, ms, opts) {
   self.__frases = (self.__frases || 0) + 1;

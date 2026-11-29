@@ -32,7 +32,7 @@ function writeWav(file, x) {
 const rms = (x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
 
 const OIDO = `
-export const earSupported = () => true;
+export const earSupported = () => true; export const earLowMemory = () => false;
 export async function prepareEar() {}
 export async function transcribe() {
   self.__whisper = (self.__whisper || 0) + 1;
