@@ -90,7 +90,7 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
     // 4 · Periodos: 7 días, 3 meses y 12 meses cambian la gráfica
     const cols = async (id) => { await page.click('[data-rdrange="' + id + '"]'); await page.waitForTimeout(150); return (await page.$$('.rd-col')).length; };
     const c7 = await cols('7d'); const c3 = await cols('3m'); const c12 = await cols('12m'); await cols('30d');
-    ok('4 · gráfica por periodo (7 días · 3 meses · 12 meses)', c7 === 7 && c3 === 13 && c12 === 12, [c7, c3, c12].join('/'));
+    ok('4 · gráfica por periodo (7 días · 3 meses · 12 meses)', c7 === 7 && c3 >= 13 && c3 <= 14 && c12 === 12, [c7, c3, c12].join('/'));
     await page.click('.rd-col:nth-child(3)');
     ok('5 · tocar una barra enseña sus cifras', /Ingresos .*Gastos .*Beneficio/.test(await page.textContent('.rd-tip')));
     ok('6 · previsión del mes con su confianza', /confianza/.test(await page.textContent('.rd-fc')));

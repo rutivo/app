@@ -83,7 +83,7 @@ test('rangos y comparación con el periodo anterior de la misma duración', () =
   assert.equal(p.change.net, 0);
   assert.equal(p.series.length, 30);
   assert.equal(profitability(steadyState(), TODAY, '12m').series.length, 12);
-  assert.equal(profitability(steadyState(), TODAY, '3m').series.length, 13);
+  assert.ok([13, 14].includes(profitability(steadyState(), TODAY, '3m').series.length));
   assert.equal(profitability(steadyState(), TODAY, '7d').cur.net, 840);
 });
 
@@ -189,4 +189,69 @@ test('simulador sin Jornada: las palancas que la necesitan se desactivan y lo di
   const r = simulate(baseline(s, TODAY), { kmPct: 20, hoursWeek: 5 });
   assert.equal(r.diffMonth, 0);
   assert.equal(r.unavailable.length, 2);
+});
+
+// ---------- correcciones de la auditoría independiente ----------
+import { cleanJornadas, series } from '../js/radar.js';
+import { pruneLearning, slugId, LEARN_MAX } from '../js/radarAnalista.js';
+
+test('consumo con km en solo parte de los días: se escalan los km (no sale inflado)', () => {
+  const mov = [];
+  const jor = [];
+  const gas = [];
+  for (let k = 0; k < 10; k++) {
+    const f = addDays(TODAY, -k);
+    mov.push({ id: 'i' + k, f, t: 'in', i: 150, c: 'Taxímetro' });
+    if (k < 6) jor.push({ id: 'j' + k, f, ki: 1000 * k, kf: 1000 * k + 200 }); // 6 de 10 días con km
+  }
+  gas.push({ id: 'g', mid: 'o', f: TODAY, i: 196, l: 140 });
+  mov.push({ id: 'o', f: TODAY, t: 'out', i: 196, c: 'Gasolina' });
+  const m = metrics({ mov, jor, gas }, addDays(TODAY, -9), TODAY);
+  assert.equal(m.kmCoverage, 0.6);
+  assert.equal(m.kmEstimated, 2000);
+  assert.equal(m.l100, 7); // 140 l / 2000 km (antes salía 11,67)
+});
+
+test('jornadas de 24 h o más no cuentan; la de hoy en curso no es «incompleta»', () => {
+  assert.equal(cleanJornadas([{ f: TODAY, hi: '08:00', hf: '08:00' }])[0].h, null);
+  const issues = dataAudit({ mov: [], srv: [], gas: [], jor: [{ f: TODAY, hi: '08:00' }] }, TODAY);
+  assert.ok(!issues.some((i) => i.id === 'jornada'));
+  const old = dataAudit({ mov: [], srv: [], gas: [], jor: [{ f: addDays(TODAY, -2), hi: '08:00' }] }, TODAY);
+  assert.ok(old.some((i) => i.id === 'jornada'));
+});
+
+test('la gráfica cubre exactamente el periodo elegido', () => {
+  const s = steadyState();
+  const w = series(s, TODAY, { days: 91 });
+  assert.equal(w[0].from, addDays(TODAY, -90));
+  assert.equal(w.reduce((a, x) => a + x.inc, 0), 91 * 150);
+  const y = series(s, TODAY, { days: 365 });
+  assert.ok(y[0].from >= addDays(TODAY, -364));
+});
+
+test('identificadores de proveedor sin choques por acentos', () => {
+  assert.notEqual(slugId('Ñandú'), slugId('Andú'));
+  assert.equal(slugId('Ñandú'), slugId('Ñandú'));
+  assert.match(slugId('Hotel Riu'), /^hotel-riu-/);
+});
+
+test('lo aprendido no crece sin límite: caduca y como mucho 50', () => {
+  const r = {};
+  for (let k = 0; k < 80; k++) r['x' + k] = { st: 'aplico', d: addDays(TODAY, -k) };
+  r.viejo = { st: 'descartada', d: addDays(TODAY, -61) };
+  r.fallo = { st: 'no-funciono', d: addDays(TODAY, -200), e: addDays(TODAY, -91) };
+  const L = pruneLearning({ v: 1, on: true, r }, TODAY);
+  assert.equal(Object.keys(L.r).length, LEARN_MAX);
+  assert.ok(!L.r.viejo && !L.r.fallo && L.r.x0 && !L.r.x79);
+});
+
+test('rápido con muchos datos: 10.000 apuntes en menos de 1,5 s (todo el Radar)', () => {
+  const s = steadyState(730);
+  for (let k = 0; k < 9000; k++) s.mov.push({ id: 'e' + k, f: addDays(TODAY, -(k % 700)), t: 'in', i: 20, c: 'Taxímetro' });
+  const t0 = performance.now();
+  profitability(s, TODAY, '12m');
+  coordinate(s, TODAY);
+  baseline(s, TODAY);
+  const ms = performance.now() - t0;
+  assert.ok(ms < 1500, Math.round(ms) + ' ms');
 });

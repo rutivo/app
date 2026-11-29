@@ -7,8 +7,8 @@
 // confianza. El coordinador quita duplicados y contradicciones, baja la confianza
 // si el auditor ve datos dudosos y aplica lo aprendido. Nunca se recomienda
 // cambiar precios: el taxímetro es intocable.
-import { addDays, categoryOf, CATEGORIES, cleanMovements, productivity, totalsIn, weekdayOf, WEEKDAYS } from './graficas.js';
-import { cleanFuel, cleanJornadas, dataAudit, metrics, serviceRanking } from './radar.js';
+import { addDays, categoryOf, CATEGORIES, cleanMovements, productivity, weekdayOf, WEEKDAYS } from './graficas.js';
+import { cleanFuel, cleanJornadas, dataAudit, dayTotals, metrics, serviceRanking } from './radar.js';
 import { r2 } from './utils.js';
 
 const MONTH = 30.44; // días por mes de media
@@ -16,6 +16,13 @@ const CONF = { alta: 3, media: 2, baja: 1 };
 const eurTxt = (v) => (Math.round(v * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 
 const rec = (o) => ({ impact: null, confidence: 'media', evidence: [], ...o });
+/** Identificador estable de un nombre: sin acentos y con una pequeña huella para que no choquen. */
+export function slugId(name) {
+  const s = String(name);
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) + '-' + h.toString(36).slice(0, 4);
+}
 
 // ---------- especialistas ----------
 /** Analista financiero: evolución del limpio y servicios/proveedores de poca media. */
@@ -45,7 +52,7 @@ export function financialAgent(state, today) {
     const best = prov[0];
     for (const p of low.slice(0, 2)) {
       out.push(rec({
-        id: 'fin-prov-' + p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30), agent: 'financiero', topic: 'proveedores',
+        id: 'fin-prov-' + slugId(p.name), agent: 'financiero', topic: 'proveedores',
         title: p.name + ': servicios de menor importe medio',
         detected: 'En 90 días, sus servicios dejan de media ' + eurTxt(p.avg) + ', por debajo de tu media de ' + eurTxt(overall) + '.',
         evidence: [p.n + ' servicios de ' + p.name + ' · ' + eurTxt(p.total) + ' en total', 'Media de todos tus proveedores: ' + eurTxt(overall) + ' · mejor: ' + best.name + ' (' + eurTxt(best.avg) + ')'],
@@ -55,7 +62,7 @@ export function financialAgent(state, today) {
       }));
     }
     const owed = prov.filter((p) => p.pending > 0).sort((a, b) => b.pending - a.pending)[0];
-    if (owed && owed.pending >= 50) out.push(rec({ id: 'fin-cobro-' + owed.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30), agent: 'financiero', topic: 'cobros', title: owed.name + ' te debe ' + eurTxt(owed.pending), detected: 'Servicios de los últimos 90 días pendientes de cobro.', evidence: ['Pendiente con ' + owed.name + ': ' + eurTxt(owed.pending)], impact: { eur: owed.pending, kind: 'cobro', once: true }, action: 'Reclama el cobro: es dinero ya trabajado que aún no está en tu Caja.', confidence: 'alta' }));
+    if (owed && owed.pending >= 50) out.push(rec({ id: 'fin-cobro-' + slugId(owed.name), agent: 'financiero', topic: 'cobros', title: owed.name + ' te debe ' + eurTxt(owed.pending), detected: 'Servicios de los últimos 90 días pendientes de cobro.', evidence: ['Pendiente con ' + owed.name + ': ' + eurTxt(owed.pending)], impact: { eur: owed.pending, kind: 'cobro', once: true }, action: 'Reclama el cobro: es dinero ya trabajado que aún no está en tu Caja.', confidence: 'alta' }));
   }
   return out;
 }
@@ -128,7 +135,8 @@ export function productivityAgent(state, today) {
   if (jor.length < 8) {
     out.push(rec({ id: 'prod-datos', agent: 'productividad', topic: 'datos', kind: 'falta', title: 'Faltan horas para medir tu productividad', detected: 'Solo ' + jor.length + ' jornadas con horas en 90 días.', evidence: ['Se necesitan al menos 8 jornadas con hora de inicio y fin.'], action: 'Usa «Empezar jornada» y «Terminar jornada» cada día.', confidence: 'alta' }));
   } else {
-    const days = jor.map((j) => { const t = totalsIn(mov, j.f, j.f); return { f: j.f, h: j.h, net: t.net, ph: r2(t.net / j.h) }; });
+    const byDay = dayTotals(mov);
+    const days = jor.map((j) => { const t = byDay.get(j.f) || { inc: 0, out: 0 }; const net = r2(t.inc - t.out); return { f: j.f, h: j.h, net, ph: r2(net / j.h) }; });
     const sorted = days.map((d) => d.ph).sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)];
     const weak = days.filter((d) => d.ph < median * 0.5 && d.h >= 3);
@@ -262,7 +270,7 @@ export function markRecommendation(learn, recommendation, action, today, value) 
   else if (action === 'descartar') L.r[recommendation.id] = { ...cur, st: 'descartada', d: today };
   else if (action === 'util') L.r[recommendation.id] = { ...cur, u: 1 };
   else if (action === 'olvidar') delete L.r[recommendation.id];
-  return L;
+  return pruneLearning(L, today);
 }
 
 /**
@@ -282,10 +290,23 @@ export function evaluateLearning(learn, state, today) {
     L.r[id] = { ...x, st: rel > 0.03 ? 'funciono' : 'no-funciono', a: now, e: today };
     changed = true;
   }
-  return { learn: L, changed };
+  const pruned = pruneLearning(L, today);
+  if (Object.keys(pruned.r).length !== Object.keys(L.r).length) changed = true;
+  return { learn: pruned, changed };
 }
 
 const daysSince = (today, d) => (d ? (new Date(today) - new Date(d)) / 864e5 : Infinity);
+export const LEARN_MAX = 50;
+/** Limpia lo caducado (descartadas > 60 días, no funcionó > 90 días) y deja como mucho 50, los más recientes. */
+export function pruneLearning(learn, today) {
+  const L = { ...learn, r: { ...learn.r } };
+  for (const [id, x] of Object.entries(L.r)) {
+    if ((x.st === 'descartada' && daysSince(today, x.d) >= 60) || (x.st === 'no-funciono' && daysSince(today, x.e) >= 90)) delete L.r[id];
+  }
+  const ids = Object.keys(L.r).sort((a, b) => String(L.r[b].e || L.r[b].d || '').localeCompare(String(L.r[a].e || L.r[a].d || '')));
+  for (const id of ids.slice(LEARN_MAX)) delete L.r[id];
+  return L;
+}
 
 // ---------- coordinador ----------
 /**

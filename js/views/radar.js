@@ -15,7 +15,7 @@ let sec = 'rent'; // 'rent' | 'ana' | 'sim'
 let range = '30d';
 let sel = null; // columna elegida en la gráfica
 let simP = { ...DEFAULTS };
-const cache = { key: '', data: null };
+const cache = { key: '', data: null, rkey: '', prof: null };
 
 const eur0 = (v) => (v === null || v === undefined ? '—' : eur(v).replace(/,00(?=\s?€)/, ''));
 const num = (v, d = 2) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('es-ES', { maximumFractionDigits: d }));
@@ -31,12 +31,11 @@ function delta(ch, costUp = false) {
 function compute() {
   const day = today();
   const learn = learningOf(S.cfg);
-  const key = cacheKey(S, day, learn) + '|' + range;
-  if (cache.key === key) return cache.data;
-  const data = { day, prof: profitability(S, day, range), ana: coordinate(S, day, learn), base: baseline(S, day), learn };
-  cache.key = key;
-  cache.data = data;
-  return data;
+  const key = cacheKey(S, day, learn);
+  // Analista y simulador no dependen del periodo elegido: solo se recalculan si cambian los datos
+  if (cache.key !== key) { cache.key = key; cache.data = { day, ana: coordinate(S, day, learn), base: baseline(S, day), learn }; cache.rkey = ''; }
+  if (cache.rkey !== range) { cache.rkey = range; cache.prof = profitability(S, day, range); }
+  return { ...cache.data, prof: cache.prof };
 }
 
 /** Comprueba en silencio las recomendaciones aplicadas (solo guarda si algo cambió). */

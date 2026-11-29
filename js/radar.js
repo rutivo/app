@@ -20,6 +20,18 @@ export const RANGES = [
 export const rangeOf = (id) => RANGES.find((r) => r.id === id) || RANGES[1];
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Ingresos y gastos por día en un solo recorrido (rápido con miles de apuntes). */
+export function dayTotals(mov) {
+  const map = new Map();
+  for (const m of mov) {
+    const d = map.get(m.f) || { inc: 0, out: 0 };
+    if (m.t === 'in') d.inc += m.i; else d.out += m.i;
+    map.set(m.f, d);
+  }
+  return map;
+}
+const dayOf = (map, d) => map.get(d) || { inc: 0, out: 0 };
 const ratio = (a, b) => (b ? r2(a / b) : null);
 const inRange = (f, from, to) => f >= from && f <= to;
 
@@ -30,7 +42,7 @@ export function cleanJornadas(jor) {
     if (!j || !DAY_RE.test(String(j.f))) continue;
     const h = hoursOf(j);
     const km = kmOf(j);
-    byDay.set(j.f, { f: j.f, h: h && h > 0 && h <= 24 ? h : null, km: km && km < 2000 ? km : null });
+    byDay.set(j.f, { f: j.f, h: h && h > 0 && h < 24 ? h : null, km: km && km < 2000 ? km : null });
   }
   return [...byDay.values()];
 }
@@ -52,20 +64,23 @@ export function metrics(state, from, to) {
   const worked = workedDays(mov, from, to);
   const jor = cleanJornadas(state.jor).filter((j) => inRange(j.f, from, to));
   // €/hora y €/km: solo con los días que tienen esas medidas (y su propio limpio)
-  const netOfDay = (d) => { const x = totalsIn(mov, d, d); return x.net; };
+  const byDay = dayTotals(mov);
+  const netOfDay = (d) => { const x = dayOf(byDay, d); return x.inc - x.out; };
   const hDays = jor.filter((j) => j.h);
   const kDays = jor.filter((j) => j.km);
   const hours = r2(hDays.reduce((a, j) => a + j.h, 0));
   const km = r2(kDays.reduce((a, j) => a + j.km, 0));
   const netH = r2(hDays.reduce((a, j) => a + netOfDay(j.f), 0));
   const netK = r2(kDays.reduce((a, j) => a + netOfDay(j.f), 0));
-  const incH = r2(hDays.reduce((a, j) => a + totalsIn(mov, j.f, j.f).inc, 0));
+  const incH = r2(hDays.reduce((a, j) => a + dayOf(byDay, j.f).inc, 0));
   const fuelList = cleanFuel(state.gas).filter((g) => inRange(g.f, from, to));
   const liters = r2(fuelList.reduce((a, g) => a + (g.l || 0), 0));
   const workedN = worked.size;
   // Consumo y gasolina por km solo si hay km en la mayoría de los días trabajados del periodo
   const kmCoverage = workedN ? Math.min(1, kDays.length / workedN) : 0;
   const reliableKm = km > 0 && kmCoverage >= 0.6;
+  // La gasolina comprada cubre todos los días; los km medidos solo una parte: se escalan
+  const kmAll = reliableKm ? km / kmCoverage : 0;
   return {
     from, to,
     inc: t.inc, out: t.out, net: t.net,
@@ -75,8 +90,8 @@ export function metrics(state, from, to) {
     workedDays: workedN,
     hours, hourDays: hDays.length, perHour: ratio(netH, hours), incPerHour: ratio(incH, hours),
     km, kmDays: kDays.length, perKm: ratio(netK, km), kmCoverage: r2(kmCoverage),
-    liters, fuelPerKm: reliableKm ? ratio(fuel, km) : null,
-    l100: reliableKm && liters ? r2((liters / km) * 100) : null,
+    liters, kmEstimated: reliableKm ? r2(kmAll) : null, fuelPerKm: reliableKm ? ratio(fuel, kmAll) : null,
+    l100: reliableKm && liters ? r2((liters / kmAll) * 100) : null,
     pricePerLiter: liters ? ratio(r2(fuelList.filter((g) => g.l).reduce((a, g) => a + g.i, 0)), liters) : null,
   };
 }
@@ -100,12 +115,21 @@ export function profitability(state, today, rangeId = '30d') {
 export function series(state, today, r) {
   const mov = cleanMovements(state.mov);
   const out = [];
-  const push = (from, to, label, long) => { const t = totalsIn(mov, from, to); out.push({ from, to, label, long, inc: t.inc, out: t.out, net: t.net }); };
+  const start = addDays(today, -(r.days - 1));
+  const byDay = dayTotals(mov);
+  const push = (fromRaw, to, label, long) => {
+    const from = fromRaw < start ? start : fromRaw; // la gráfica cubre exactamente el periodo elegido
+    let inc = 0;
+    let exp = 0;
+    for (let d = from; d <= to; d = addDays(d, 1)) { const x = dayOf(byDay, d); inc += x.inc; exp += x.out; }
+    out.push({ from, to, label, long, inc: r2(inc), out: r2(exp), net: r2(inc - exp) });
+  };
   if (r.days <= 31) {
     for (let k = r.days - 1; k >= 0; k--) { const d = addDays(today, -k); push(d, d, String(+d.slice(8)), +d.slice(8) + ' ' + MONTHS_SHORT[+d.slice(5, 7) - 1]); }
   } else if (r.days <= 120) {
     const monday = addDays(today, -weekdayOf(today));
-    for (let k = 12; k >= 0; k--) { const f = addDays(monday, -7 * k); const to = k ? addDays(f, 6) : today; push(f, to, +f.slice(8) + '/' + +f.slice(5, 7), 'Semana del ' + +f.slice(8) + ' ' + MONTHS_SHORT[+f.slice(5, 7) - 1]); }
+    const weeks = Math.ceil(daysBetween(start, monday) / 7); // las necesarias para cubrir todo el periodo
+    for (let k = weeks; k >= 0; k--) { const f = addDays(monday, -7 * k); const to = k ? addDays(f, 6) : today; push(f, to, +f.slice(8) + '/' + +f.slice(5, 7), 'Semana del ' + +f.slice(8) + ' ' + MONTHS_SHORT[+f.slice(5, 7) - 1]); }
   } else {
     const y = +today.slice(0, 4);
     const m = +today.slice(5, 7) - 1;
@@ -137,9 +161,10 @@ export function forecast(state, today) {
   const firstDay = mov.reduce((a, x) => (x.f < a ? x.f : a), today);
   const histDays = Math.max(0, daysBetween(firstDay > histFrom ? firstDay : histFrom, histTo) + 1);
   const byWd = WEEKDAYS.map(() => ({ inc: [], out: [] }));
+  const byDay = dayTotals(mov);
   for (let d = histFrom; d <= histTo; d = addDays(d, 1)) {
     if (d < firstDay) continue;
-    const t = totalsIn(mov, d, d);
+    const t = dayOf(byDay, d);
     byWd[weekdayOf(d)].inc.push(t.inc);
     byWd[weekdayOf(d)].out.push(t.out);
   }
@@ -241,7 +266,7 @@ export function dataAudit(state, today) {
   if (fuelNoCash.length) issues.push({ id: 'gascaja', level: 'aviso', area: 'Gasolina', n: fuelNoCash.length, text: fuelNoCash.length + ' repostaje(s) sin su gasto en la Caja: ese gasto no cuenta en el Radar.' });
   const noLiters = (state.gas || []).filter((g) => g && g.f >= from && Number(g.i) > 0 && !(Number(g.l) > 0)).length;
   if (noLiters) issues.push({ id: 'litros', level: 'info', area: 'Gasolina', n: noLiters, text: noLiters + ' repostaje(s) sin litros: no se puede calcular el consumo con ellos.' });
-  const badJor = (state.jor || []).filter((j) => j && j.f >= from && ((j.ki !== undefined && j.ki !== '' && j.kf !== undefined && j.kf !== '' && !(+j.kf > +j.ki)) || (j.hi && !j.hf))).length;
+  const badJor = (state.jor || []).filter((j) => j && j.f >= from && j.f < today && ((j.ki !== undefined && j.ki !== '' && j.kf !== undefined && j.kf !== '' && !(+j.kf > +j.ki)) || (j.hi && !j.hf))).length;
   if (badJor) issues.push({ id: 'jornada', level: 'info', area: 'Jornada', n: badJor, text: badJor + ' jornada(s) incompletas (sin hora de fin o km al terminar menores que al empezar).' });
   const worked = workedDays(mov, addDays(today, -89), today).size;
   const jorDays = cleanJornadas(state.jor).filter((j) => j.f >= addDays(today, -89) && (j.h || j.km)).length;
