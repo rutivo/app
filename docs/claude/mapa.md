@@ -10,6 +10,7 @@
 - Asistente: `js/asistente.js` (reglas/regex, sin LLM; `ask()` puro), acciones `js/vozAcciones.js`; voz `js/oido.js`+`oidoWorker.js`
   (Whisper small para órdenes, base para «Oye Rutivo»), `despertar.js`, `kws.js`, `microfono.js`.
 - Worker Cloudflare (`worker/`): vuelos (AeroDataBox) y avisos push. Config pública: `js/config.js`.
+- Tema Futurista (por defecto): `js/theme.js` (data-theme="elegante" + data-fx="neon"), CSS al final de `css/styles.css`, piezas `.fx-only` en `js/views/caja.js` (#fxst, anillo, gráfica).
 - Radar (Panel → Radar): `js/radar.js` (rentabilidad, previsión, auditor de datos), `js/radarAnalista.js` (6 analistas + coordinador + aprendizaje en `S.cfg.radar`),
   `js/radarSim.js` (simulador, sin escribir), vista `js/views/radar.js`. Dinero solo de `S.mov`; `S.gas` litros, `S.jor` horas/km, `S.srv` hora/proveedor.
 - Seguridad: `SEGURIDAD.md`. Aviso legal y privacidad: `legal.html`.

@@ -1400,3 +1400,120 @@ button, a, label, summary, select, input, textarea, [role="button"], .tag.pay, .
 @keyframes asisOff { 0% { transform: scale(1); } 40% { transform: scale(.84); } 100% { transform: scale(1); } }
 @keyframes asisBlink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .asis-fab, .asis-fab::before, .asis-fab::after { animation: none !important; } }
+
+/* ======================================================================
+   TEMA FUTURISTA (Cuenta → Apariencia · por defecto). Va SOBRE Elegante:
+   data-theme="elegante" + data-fx="neon". Solo aspecto: ninguna lógica.
+   ====================================================================== */
+.fx-only { display: none; }
+:root[data-fx="neon"] .fx-only { display: block; }
+:root[data-fx="neon"] {
+  --app-bg: radial-gradient(900px 520px at 85% -8%, rgba(29, 107, 255, .32), transparent 60%), radial-gradient(700px 480px at -15% 35%, rgba(34, 211, 238, .12), transparent 60%), radial-gradient(800px 500px at 50% 110%, rgba(29, 78, 216, .22), transparent 60%), #02050f;
+  --card-bg: linear-gradient(165deg, rgba(22, 52, 120, .38), rgba(6, 14, 36, .62));
+  --card-line: rgba(70, 150, 255, .28);
+  --card-shadow: 0 0 0 1px rgba(56, 189, 248, .04) inset, 0 10px 34px rgba(0, 6, 30, .55);
+  --tabs-bg: rgba(4, 10, 28, .82);
+  --field-bg: rgba(2, 8, 24, .7);
+  --field-line: rgba(70, 150, 255, .3);
+  --sec-bg: rgba(14, 34, 84, .55);
+  --tile: rgba(8, 22, 60, .62);
+  --mut: #8fa9cf;
+  --ink: #eaf3ff;
+  --grad: linear-gradient(135deg, #1f6bff 0%, #1592e6 55%, #22d3ee 100%);
+  --neon: #22d3ee;
+  --neon2: #3b82ff;
+  --in: #34e39a;
+  --out: #ff8a6b;
+  --fx-glow: 0 0 18px rgba(34, 211, 238, .35);
+}
+/* Fondo: negro azulado + rejilla tenue de «pantalla» */
+:root[data-fx="neon"] body::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image: linear-gradient(rgba(59, 130, 255, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(59, 130, 255, .07) 1px, transparent 1px);
+  background-size: 28px 28px; -webkit-mask: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 75%); mask: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 75%);
+}
+:root[data-fx="neon"] .app { position: relative; z-index: 1; }
+:root[data-fx="neon"] h1 { font-size: 28px; letter-spacing: -.01em; text-shadow: 0 0 24px rgba(59, 130, 255, .35); }
+:root[data-fx="neon"] h2 { color: #cfe3ff; }
+/* Cristal tecnológico: borde fino, brillo superior y luz al pulsar */
+:root[data-fx="neon"] .card { position: relative; border-color: var(--card-line); box-shadow: var(--card-shadow); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); transition: box-shadow .25s, border-color .25s, transform .15s; }
+:root[data-fx="neon"] .card::before { content: ''; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(125, 211, 252, .55), transparent); pointer-events: none; }
+:root[data-fx="neon"] .card:active { border-color: rgba(34, 211, 238, .55); box-shadow: var(--card-shadow), var(--fx-glow); }
+:root[data-fx="neon"] .grid div { border: 1px solid rgba(70, 150, 255, .18); }
+:root[data-fx="neon"] button:not([class]), :root[data-fx="neon"] button.mt10:not(.sec), :root[data-fx="neon"] button.small-btn:not(.sec) { box-shadow: 0 6px 22px rgba(31, 107, 255, .45), 0 0 0 1px rgba(125, 211, 252, .35) inset; }
+:root[data-fx="neon"] button { transition: transform .12s, box-shadow .2s, filter .2s; }
+:root[data-fx="neon"] button:active { transform: scale(.97); filter: brightness(1.15); }
+:root[data-fx="neon"] button.sec { border-color: rgba(70, 150, 255, .35); }
+:root[data-fx="neon"] input:focus, :root[data-fx="neon"] select:focus, :root[data-fx="neon"] textarea:focus { border-color: var(--neon) !important; box-shadow: 0 0 0 3px rgba(34, 211, 238, .15), var(--fx-glow); outline: none; }
+:root[data-fx="neon"] .seg input:checked + label { background: var(--grad); color: #fff; box-shadow: 0 0 16px rgba(34, 211, 238, .3); }
+:root[data-fx="neon"] .avatar-btn { box-shadow: 0 0 0 1px rgba(70, 150, 255, .5), 0 0 16px rgba(34, 211, 238, .25); }
+:root[data-fx="neon"] #toast { background: rgba(6, 18, 48, .95); color: #eaf3ff; border: 1px solid rgba(34, 211, 238, .45); box-shadow: var(--fx-glow); }
+
+/* Estado del día (Mi jornada) con ruta luminosa */
+:root[data-fx="neon"] #fxst { margin: 0 0 14px; }
+.fx-st { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-radius: 22px; background: var(--card-bg); border: 1px solid var(--card-line); box-shadow: var(--card-shadow); overflow: hidden; position: relative; }
+.fx-st b { display: block; font-size: 18px; margin-bottom: 2px; }
+.fx-st small { display: block; color: var(--mut); font-size: 12px; margin-top: 2px; }
+.fx-st svg { width: 46%; max-width: 170px; flex: none; overflow: visible; }
+.fx-st svg circle { fill: #7dd3fc; filter: drop-shadow(0 0 4px var(--neon)); }
+.fx-route { fill: none; stroke: var(--neon); stroke-width: 2.2; stroke-linecap: round; filter: drop-shadow(0 0 5px var(--neon)); stroke-dasharray: 1; animation: fx-draw 1.4s ease-out both; }
+.fx-pin { fill: #38bdf8; filter: drop-shadow(0 0 8px var(--neon)); animation: fx-float 3s ease-in-out infinite; }
+.fx-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: #64748b; }
+.fx-dot.on { background: #22e58b; box-shadow: 0 0 10px #22e58b; animation: fx-pulse 2.4s ease-in-out infinite; }
+.fx-dot.done { background: #60a5fa; }
+
+/* Tarjeta principal: Caja diaria en cristal con anillo, cifra y gráfica */
+:root[data-fx="neon"] #mes { background: linear-gradient(160deg, rgba(25, 70, 170, .45), rgba(4, 12, 34, .78)); border: 1px solid rgba(70, 160, 255, .55); box-shadow: 0 0 0 1px rgba(34, 211, 238, .08) inset, 0 0 30px rgba(31, 107, 255, .28), 0 18px 40px rgba(0, 4, 20, .6); color: var(--ink); }
+:root[data-fx="neon"] #mes::after { background: radial-gradient(circle, rgba(34, 211, 238, .18), transparent 70%); }
+:root[data-fx="neon"] .caja-main > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* el título va dentro de la tarjeta */
+:root[data-fx="neon"] .fx-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.fx-ttl { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; color: #fff; }
+.fx-ttl svg { color: var(--neon); filter: drop-shadow(0 0 6px var(--neon)); }
+.fx-chip { font-size: 13px; font-weight: 800; padding: 4px 11px; border-radius: 999px; border: 1px solid; }
+.fx-chip.up { color: #34e39a; border-color: rgba(52, 227, 154, .45); background: rgba(52, 227, 154, .1); }
+.fx-chip.down { color: #ffb36b; border-color: rgba(255, 179, 107, .45); background: rgba(255, 179, 107, .1); }
+:root[data-fx="neon"] .mes-top { display: flex; align-items: center; gap: 14px; }
+:root[data-fx="neon"] .fx-ringbox:empty { display: none; }
+.fx-ring { position: relative; width: 112px; height: 112px; flex: none; display: grid; place-items: center; text-align: center; border-radius: 50%; box-shadow: 0 0 26px rgba(34, 211, 238, .22), inset 0 0 18px rgba(31, 107, 255, .25); }
+.fx-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-ring circle { fill: none; }
+.fx-ring-bg { stroke: rgba(30, 64, 140, .55); stroke-width: 8; }
+.fx-ring-v { stroke: url(#fxrg); stroke-width: 8; stroke-linecap: round; animation: fx-ring 1.2s cubic-bezier(.2, .8, .2, 1) both; }
+.fx-ring-in { stroke: rgba(34, 211, 238, .35); stroke-width: .8; stroke-dasharray: 2 4; }
+.fx-ring b { display: block; font-size: 24px; color: #fff; font-variant-numeric: tabular-nums; }
+.fx-ring small { font-size: 11px; color: #9fdcff; }
+:root[data-fx="neon"] .mes-amt { min-width: 0; }
+:root[data-fx="neon"] #mes .mut { color: #a9c6ee; font-weight: 600; }
+:root[data-fx="neon"] #mes .big { font-size: clamp(32px, 10vw, 44px); background: linear-gradient(180deg, #fff 30%, #9be7ff); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 14px rgba(59, 130, 255, .45)); white-space: nowrap; }
+.fx-spark { display: block; width: 100%; height: 58px; margin: 4px 0 12px; overflow: visible; }
+.fx-spark-l { fill: none; stroke: var(--neon); stroke-width: 2.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 5px var(--neon)); stroke-dasharray: 1; animation: fx-draw 1.3s ease-out both; }
+.fx-spark-d { fill: #fff; filter: drop-shadow(0 0 6px var(--neon)); }
+/* Las 8 cifras: cristal con icono luminoso */
+:root[data-fx="neon"] #mes .grid div { position: relative; padding: 11px 10px 11px 48px; min-height: 56px; background: rgba(6, 20, 58, .72); border: 1px solid rgba(70, 150, 255, .3); color: #a9c6ee; font-size: 12px; transition: border-color .2s, box-shadow .2s; }
+:root[data-fx="neon"] #mes .grid div:active { border-color: var(--neon); box-shadow: var(--fx-glow); }
+:root[data-fx="neon"] #mes .grid b { color: #fff; font-size: 17px; font-variant-numeric: tabular-nums; }
+:root[data-fx="neon"] #mes .grid b.in { color: #34e39a !important; }
+:root[data-fx="neon"] #mes .grid b.out { color: #ff9f85 !important; }
+:root[data-fx="neon"] #mes .grid div::before { content: ''; position: absolute; left: 12px; top: 50%; width: 24px; height: 24px; margin-top: -12px; background: var(--neon); filter: drop-shadow(0 0 5px rgba(34, 211, 238, .8)); -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+:root[data-fx="neon"] #mes .grid div:nth-child(1) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='13' width='4' height='8' rx='1'/%3E%3Crect x='10' y='8' width='4' height='13' rx='1'/%3E%3Crect x='17' y='3' width='4' height='18' rx='1'/%3E%3C/svg%3E"); }
+:root[data-fx="neon"] #mes .grid div:nth-child(2) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='5' rx='8' ry='3'/%3E%3Cpath d='M4 9c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3s-8-1.3-8-3zm0 6c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3s-8-1.3-8-3z'/%3E%3C/svg%3E"); }
+:root[data-fx="neon"] #mes .grid div:nth-child(3) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 3h9v18H4zm2 2v5h5V5zm9 3 3 3v7a1.5 1.5 0 0 0 3 0V9l-3-3'/%3E%3C/svg%3E"); }
+:root[data-fx="neon"] #mes .grid div:nth-child(4) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 8h14l-3-3M20 16H6l3 3'/%3E%3C/svg%3E"); }
+:root[data-fx="neon"] #mes .grid div:nth-child(5) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='2' y='6' width='20' height='12' rx='2'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
+:root[data-fx="neon"] #mes .grid div:nth-child(6) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 5h16a2 2 0 0 1 2 2v1H2V7a2 2 0 0 1 2-2zM2 11h20v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z'/%3E%3C/svg%3E"); }
+:root[data-fx="neon"] #mes .grid div:nth-child(7) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 3h3l-1 18H4zm5 0h3l4 18h-6zm-1.5 2h1v3h-1zm0 5h1v3h-1zm0 5h1v3h-1z'/%3E%3C/svg%3E"); }
+:root[data-fx="neon"] #mes .grid div:nth-child(8) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 17a8 8 0 1 1 16 0'/%3E%3Cpath d='M12 17l4-5'/%3E%3C/svg%3E"); }
+
+/* Barra inferior flotante con luz en la pestaña activa */
+:root[data-fx="neon"] .tabs { left: 10px; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 26px; padding: 6px; border: 1px solid rgba(70, 150, 255, .38); box-shadow: 0 0 28px rgba(31, 107, 255, .25), 0 10px 30px rgba(0, 0, 0, .5); }
+:root[data-fx="neon"] .tabs button { position: relative; transition: color .2s; }
+:root[data-fx="neon"] .tabs button.on { background: linear-gradient(180deg, rgba(31, 107, 255, .32), rgba(31, 107, 255, .08)) !important; color: #7fe3ff !important; box-shadow: inset 0 0 0 1px rgba(34, 211, 238, .35), 0 0 18px rgba(31, 107, 255, .35) !important; }
+:root[data-fx="neon"] .tabs button.on::before { filter: drop-shadow(0 0 6px var(--neon)); animation: fx-pop .35s ease-out; }
+:root[data-fx="neon"] .tabs button.on::after { content: ''; position: absolute; bottom: 2px; left: 30%; right: 30%; height: 3px; border-radius: 3px; background: var(--neon); box-shadow: 0 0 10px var(--neon), 0 0 20px var(--neon2); }
+
+@keyframes fx-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes fx-ring { from { stroke-dasharray: 0 277; } }
+@keyframes fx-pulse { 50% { opacity: .45; } }
+@keyframes fx-float { 50% { transform: translateY(-2px); } }
+@keyframes fx-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { :root[data-fx="neon"] *, :root[data-fx="neon"] *::before, :root[data-fx="neon"] *::after { animation: none !important; transition: none !important; } }

@@ -5,6 +5,7 @@ import { S, save } from '../store.js';
 import { kmOf } from '../trips.js';
 import { cap, esc, eur, monthName, quarterOf, r2, sum, today, uid } from '../utils.js';
 import { sendQuarterToAccountant } from './gestor.js';
+import { summary } from '../graficas.js';
 import { renderCharts } from './graficas.js';
 import { renderJornada } from './jornada.js';
 import { renderUpcoming } from './proximos.js';
@@ -23,14 +24,74 @@ function monthStats(month) {
   };
 }
 
+// ---------- Tema Futurista: piezas solo visuales (se ocultan en los demás temas) ----------
+// Usan datos que ya existen: objetivo diario de Mi jornada, comparación del mes (Estadísticas)
+// y los apuntes del mes. No cambian ningún cálculo ni guardan nada.
+const ICO_CAJA = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="14" rx="3"/><path d="M16 13h2M2 10h20M6 6V4h12v2"/></svg>';
+
+/** Anillo: limpio de hoy frente al objetivo diario (solo si hay objetivo puesto). */
+function fxRing() {
+  const goal = +S.cfg.objDia || 0;
+  if (!goal) return '';
+  const c = cashStats(S.mov.filter((m) => m.f === today()));
+  const net = r2(c.in - c.out);
+  const pct = Math.max(0, Math.round((net / goal) * 100));
+  const len = 2 * Math.PI * 44;
+  const dash = (Math.min(100, pct) / 100) * len;
+  return '<div class="fx-ring" role="img" aria-label="Hoy llevas el ' + pct + ' % de tu objetivo diario de ' + eur(goal) + '">' +
+    '<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="fxrg" x1="0" x2="1"><stop offset="0" stop-color="#1f6bff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs>' +
+    '<circle cx="50" cy="50" r="44" class="fx-ring-bg"/><circle cx="50" cy="50" r="44" class="fx-ring-v" stroke-dasharray="' + dash.toFixed(1) + ' ' + len.toFixed(1) + '" transform="rotate(-90 50 50)"/>' +
+    '<circle cx="50" cy="50" r="36" class="fx-ring-in"/></svg><div><b>' + pct + ' %</b><small>Objetivo hoy</small></div></div>';
+}
+
+/** Línea del limpio acumulado del mes, día a día. */
+function fxSpark(month) {
+  const t = today();
+  const days = +t.slice(8, 10);
+  if (days < 2) return '';
+  let acc = 0;
+  const pts = [];
+  for (let d = 1; d <= days; d++) {
+    const f = month + '-' + String(d).padStart(2, '0');
+    for (const m of S.mov) if (m.f === f) acc += m.t === 'in' ? m.i : -m.i;
+    pts.push(acc);
+  }
+  const lo = Math.min(0, ...pts);
+  const hi = Math.max(1, ...pts);
+  const xy = pts.map((v, i) => [(i / (pts.length - 1)) * 300, 54 - ((v - lo) / (hi - lo || 1)) * 46]);
+  const line = xy.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
+  const [ex, ey] = xy[xy.length - 1];
+  return '<svg class="fx-spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Evolución del limpio del mes">' +
+    '<defs><linearGradient id="fxsp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".35"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs>' +
+    '<polygon points="0,60 ' + line + ' 300,60" fill="url(#fxsp)"/><polyline points="' + line + '" class="fx-spark-l" pathLength="1"/>' +
+    '<circle cx="' + ex.toFixed(1) + '" cy="' + ey.toFixed(1) + '" r="3.5" class="fx-spark-d"/></svg>';
+}
+
+/** Estado del día según Mi jornada: en servicio, terminada o sin empezar. */
+function fxStatus() {
+  const box = $('#fxst');
+  if (!box) return;
+  const j = (S.jor || []).find((x) => x.f === today());
+  const st = j && j.hi && !j.hf ? ['on', 'En servicio', 'desde las ' + j.hi] : j && j.hf ? ['done', 'Jornada terminada', j.hi + ' – ' + j.hf] : ['off', 'Fuera de servicio', 'Empieza tu jornada abajo'];
+  box.innerHTML = '<div class="fx-st"><div><b><span class="fx-dot ' + st[0] + '"></span>' + st[1] + '</b><small>' + esc(st[2]) + '</small></div>' +
+    '<svg viewBox="0 0 160 70" aria-hidden="true"><path class="fx-route" d="M4 58 C30 58 34 36 58 40 S88 54 104 30 S132 10 150 12" pathLength="1"/><circle cx="58" cy="40" r="3"/><circle cx="104" cy="30" r="3"/>' +
+    '<path class="fx-pin" d="M150 2c-5 0-9 4-9 9 0 7 9 15 9 15s9-8 9-15c0-5-4-9-9-9z"/><circle cx="150" cy="11" r="3" fill="#021026"/></svg></div>';
+}
+
 function renderMonths() {
   const current = today().slice(0, 7);
   const months = [...new Set([current, ...[...S.mov, ...S.srv, ...S.gas].map((x) => x.f.slice(0, 7))])].sort().reverse();
   const c = monthStats(current);
 
+  const change = summary(S.mov, today()).month.change;
+  fxStatus();
   $('#mes').innerHTML =
+    '<div class="fx-only fx-head"><span class="fx-ttl">' + ICO_CAJA + 'Caja diaria</span>' +
+    (change === null || change === undefined ? '' : '<span class="fx-chip ' + (change >= 0 ? 'up' : 'down') + '" title="Frente al mismo tramo del mes pasado">' + (change >= 0 ? '▲ +' : '▼ ') + change + ' %</span>') + '</div>' +
+    '<div class="mes-top">' + '<div class="fx-only fx-ringbox">' + fxRing() + '</div><div class="mes-amt">' +
     '<div class="mut">' + monthName(current) + ': lo que llevas</div>' +
-    '<div class="big">' + eur(c.in - c.out) + '</div>' +
+    '<div class="big">' + eur(c.in - c.out) + '</div></div></div>' +
+    '<div class="fx-only">' + fxSpark(current) + '</div>' +
     statsGrid([
       [eur(c.in), 'Ingresos', 'in'],
       [eur(c.out), 'Gastos', 'out'],

@@ -28,7 +28,7 @@ export function renderBrand() {
   const color = accentColor();
   document.documentElement.style.setProperty('--acc', color);
   const meta = document.querySelector('meta[name=theme-color]');
-  if (meta) meta.content = color;
+  if (meta) meta.content = document.documentElement.dataset.fx === 'neon' ? '#030817' : color; // tema Futurista: barra del móvil oscura
 
   $('#wl').innerHTML = S.cfg.nom
     ? ''
