@@ -95,8 +95,25 @@ export function disableBio() { const s = read(KEY); if (s) { s.bio = null; write
 // aviso está abierto y 2,5 s después (si de verdad salió, se comprueba al terminar).
 let authBusy = false;
 let graceUntil = 0;
+let sheets = 0; // otros avisos del sistema abiertos ahora (permiso del micrófono…)
 const GRACE_MS = 2500;
-const sheetUp = () => authBusy || Date.now() < graceUntil;
+const sheetUp = () => authBusy || sheets > 0 || Date.now() < graceUntil;
+
+/**
+ * Mientras `p` está pendiente puede salir un aviso del sistema (p. ej. el permiso del micrófono
+ * al activar el asistente): iOS tapa la app y eso no es «salir». Mismo trato que Face ID.
+ * Si de verdad se fue a otra app mientras tanto, se bloquea al terminar el margen.
+ */
+export async function duringSystemSheet(p) { // p: la petición (mejor como función: se protege desde antes de pedir)
+  sheets++;
+  try {
+    return await (typeof p === 'function' ? p() : p);
+  } finally {
+    sheets--;
+    graceUntil = Date.now() + GRACE_MS;
+    setTimeout(() => { if (document.visibilityState === 'hidden') onHidden(); }, GRACE_MS + 50);
+  }
+}
 
 async function bioUnlock() {
   const s = read(KEY);

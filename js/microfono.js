@@ -2,6 +2,8 @@
 // cuándo empiezas y terminas de hablar (ajustándose al ruido de fondo) y
 // devuelve el audio listo para el reconocedor (16 kHz, mono).
 
+import { duringSystemSheet } from './bloqueo.js';
+
 const RATE = 16000;
 
 /** Pasa el audio a 16 kHz (media por bloques: limpia y suficiente para voz). */
@@ -129,7 +131,7 @@ export async function acquireStream(fresh = false) {
     if (fresh) stopShared();
     if (hasLiveTrack(shared)) return shared;
     if (!pending) {
-      pending = navigator.mediaDevices.getUserMedia({ audio: micConstraints() }).finally(() => { pending = null; });
+      pending = duringSystemSheet(() => navigator.mediaDevices.getUserMedia({ audio: micConstraints() })).finally(() => { pending = null; });
     }
     shared = await pending;
     // Solo se marca después de que getUserMedia haya concedido el acceso.

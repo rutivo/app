@@ -5,6 +5,7 @@ import { ask, normalize, trimChatter, weatherText } from '../asistente.js';
 import { findCommand, manageIntent, planSteps, swarmIntent, teachIntent, triggerProblem, usedCommand, withCommand, withoutCommand } from '../enjambreComandos.js';
 import { openSwarm, swarmAnswer } from './enjambre.js';
 import { bottomSheet, readFlag, writeFlag } from '../dom.js';
+import { duringSystemSheet } from '../bloqueo.js';
 import { cachedStatus, etaLine, openFlight } from '../flight.js';
 import { initWake, pauseWake, resumeWake, toggleWake, wakeIsOn } from '../despertar.js';
 import { audioNeedsReset, audioRunning, createMic, markAudioBroken, resetAudio, stopSharedMic } from '../microfono.js';
@@ -737,6 +738,11 @@ function listen() {
   };
   setState('listening');
   try {
+    // El permiso de voz del sistema puede tapar la app un momento: no es «salir» (no bloquea)
+    duringSystemSheet(new Promise((ok) => {
+      for (const ev of ['audiostart', 'error', 'end']) r.addEventListener(ev, ok, { once: true });
+      setTimeout(ok, 30000);
+    }));
     r.start();
   } catch {
     rec = null;
