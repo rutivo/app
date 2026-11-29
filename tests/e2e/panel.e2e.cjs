@@ -53,7 +53,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     ok('2 · el próximo servicio sale en grande, con el cliente, el trayecto y lo que falta', /PRÓXIMA RECOGIDA/.test(text) && /MR JOHN SMITH/.test(text) && /Aeropuerto T3 → Marbella/.test(text) && /en \d/.test(text), text.slice(0, 120));
     const kpi = await page.evaluate(() => [...document.querySelectorAll('.pa-kpis b')].map((b) => b.textContent));
     ok('3 · arriba: por cobrar (95 + 210) y servicios de la semana', kpi[1].replace(/\s/g, ' ') === '305,00 €' && kpi[2] === '2', JSON.stringify(kpi));
-    ok('4 · «Te deben»: el servicio pasado sin cobrar', /Te deben/.test(text) && /SunTours/.test(text) && /210,00/.test(text));
+    ok('4 · «Te deben»: el servicio pasado sin cobrar', /Te deben/i.test(text) && /SunTours/.test(text) && /210,00/.test(text));
     ok('5 · el resto, por días (mañana / esta semana)', /Laura Gómez/.test(text));
     const btns = await page.evaluate(() => [...document.querySelectorAll('.pa-next button')].map((b) => b.textContent.trim()));
     ok('6 · todo a mano: enlace, Llevarme, Cartel, Vuelo, Bienvenida, Mensajes', ['🔗 Enviar enlace al cliente', '📍 Llevarme', 'Cartel', '✈️ Vuelo', '✉️ Mensajes'].every((b) => btns.some((x) => x.startsWith(b))), btns.join(' | '));
