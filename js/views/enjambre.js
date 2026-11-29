@@ -73,6 +73,8 @@ function paintMini() {
   else {
     for (const a of AGENTS) { const n = b.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + sw.agents[a.id].state); }
     const l = b.querySelector('.enj-line'); if (l) l.textContent = swarmLine(sw);
+    const live = b.querySelector('.enj-live');
+    if (live) { live.classList.toggle('on', busy); live.textContent = busy ? 'trabajando' : sw.runs ? 'listo' : '…'; }
   }
 }
 
