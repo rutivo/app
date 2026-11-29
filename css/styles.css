@@ -1384,3 +1384,19 @@ button, a, label, summary, select, input, textarea, [role="button"], .tag.pay, .
 @keyframes rd-sweep { to { transform: rotate(360deg); } }
 @media (min-width: 560px) { .rd-kpis { grid-template-columns: repeat(4, 1fr); } .rd-two { grid-template-columns: 1fr 1fr; } .rd-bands { grid-template-columns: repeat(4, 1fr); } .rd-base { grid-template-columns: repeat(3, 1fr); } .rd-agents { grid-template-columns: repeat(7, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .rd, .rd *, .rd *::before { animation: none !important; transition: none !important; } }
+/* Logo del asistente = interruptor ON/OFF (apagado: discreto, sin micro · encendido: iluminado y con pulso) */
+.asis-fab { transition: opacity .3s, filter .3s, box-shadow .3s; }
+.asis-fab[data-wake="off"], .asis-fab[data-wake="denied"], .asis-fab[data-wake="unsupported"], .asis-fab[data-wake="error"] {
+  opacity: .5; filter: saturate(.2) brightness(.85); box-shadow: none; animation: none; }
+.asis-fab[data-wake="off"]::before, .asis-fab[data-wake="denied"]::before, .asis-fab[data-wake="unsupported"]::before, .asis-fab[data-wake="error"]::before { animation-play-state: paused; }
+.asis-fab[data-wake="starting"], .asis-fab[data-wake="listening"], .asis-fab[data-wake="paused"], .asis-fab[data-wake="tap"] {
+  opacity: 1; filter: none; box-shadow: 0 0 0 2px rgba(88, 217, 255, .6), 0 0 24px rgba(88, 217, 255, .7), 0 6px 16px rgba(47, 116, 255, .5); }
+.asis-fab[data-wake="starting"] { animation: wakePulse 1s ease-out infinite; }
+.asis-fab::after { content: ''; position: absolute; right: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #35e07a; box-shadow: 0 0 8px #35e07a; opacity: 0; transition: opacity .2s; }
+.asis-fab[data-wake="listening"]::after { opacity: 1; animation: asisBlink 1.6s ease-in-out infinite; }
+.asis-fab[data-anim="on"] { animation: asisOn .55s cubic-bezier(.2, .9, .3, 1.3); }
+.asis-fab[data-anim="off"] { animation: asisOff .45s ease-out; }
+@keyframes asisOn { 0% { transform: scale(.82); } 55% { transform: scale(1.2); } 100% { transform: scale(1); } }
+@keyframes asisOff { 0% { transform: scale(1); } 40% { transform: scale(.84); } 100% { transform: scale(1); } }
+@keyframes asisBlink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .asis-fab, .asis-fab::before, .asis-fab::after { animation: none !important; } }

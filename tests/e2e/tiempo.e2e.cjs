@@ -4,6 +4,7 @@
 const { chromium } = require('playwright');
 const { serveApp } = require('./firebase-falso.cjs');
 
+const abrirPanel = async (p) => { await p.dispatchEvent('#asisbtn', 'pointerdown'); await p.waitForTimeout(800); await p.click('[data-sorb]').catch(() => {}); }; // el logo: tocar = encender/apagar; mantener = abrir la conversación; el orbe = escuchar
 const res = [];
 const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (extra ? ' — ' + extra : '')); };
 const METEO = { current: { temperature_2m: 9.4, weather_code: 3, wind_speed_10m: 8 }, daily: { weather_code: [3, 61], temperature_2m_min: [4, 5], temperature_2m_max: [13, 12], precipitation_probability_max: [10, 70] } };
@@ -28,7 +29,7 @@ async function run(browser, app, { geo, perm }) {
   });
   await page.goto(app.url);
   await page.waitForTimeout(800);
-  await page.click('#asisbtn');
+  await abrirPanel(page);
   await page.waitForSelector('.siri .siri-orb');
   // El teclado es voluntario: desde que se quitó el dictado automático,
   // las pruebas de consultas escritas deben pulsar el botón ⌨️ explícitamente.

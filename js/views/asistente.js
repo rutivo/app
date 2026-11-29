@@ -4,7 +4,7 @@
 import { ask, trimChatter, weatherText } from '../asistente.js';
 import { bottomSheet, readFlag, writeFlag } from '../dom.js';
 import { cachedStatus, etaLine, openFlight } from '../flight.js';
-import { initWake, pauseWake, resumeWake, wakeEnabled } from '../despertar.js';
+import { initWake, pauseWake, resumeWake, toggleWake, wakeIsOn } from '../despertar.js';
 import { audioNeedsReset, audioRunning, createMic, markAudioBroken, resetAudio, stopSharedMic } from '../microfono.js';
 import { currentPosition } from '../ruta.js';
 import { cancelHandsFree, handsFree, initHandsFree } from './manosLibres.js';
@@ -648,7 +648,7 @@ function listen() {
  * Abre el asistente. `cmd` (texto): viene de «Oye Rutivo»; si trae orden
  * («Oye Rutivo, apúntame 20 €») la hace; si no, pregunta «¿Sí?» y escucha.
  */
-export function openAssistant(cmd) {
+export function openAssistant(cmd, textOnly = false) {
   const fromWake = typeof cmd === 'string';
   pauseWake(); // el asistente usa su propio micro
   if (!fromWake) unlockVoice();
@@ -664,7 +664,6 @@ export function openAssistant(cmd) {
     '<div class="siri-sug">' + SUGGEST.map((q) => '<button type="button" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
     '<form class="siri-form" hidden><input autocomplete="off" enterkeyhint="send" placeholder="Escribe o dicta con el 🎤 del teclado"><button aria-label="Enviar">➤</button></form>' +
     '<div class="siri-status"></div>' +
-    '<button type="button" class="siri-wake" data-swake></button>' +
     '<div class="siri-bottom"><button type="button" class="siri-kb" data-skb aria-label="Escribir">⌨️</button>' +
     '<button type="button" class="siri-orb" data-sorb aria-label="Hablar"><i></i><i></i><i></i><span class="siri-wave" aria-hidden="true">' + '<b></b>'.repeat(9) + '</span></button>' +
     '<button type="button" class="siri-kb siri-stop" data-sstop aria-label="Parar">⏹</button></div>';
@@ -673,18 +672,10 @@ export function openAssistant(cmd) {
     form: root.querySelector('.siri-form'), input: root.querySelector('.siri-form input'), voz: root.querySelector('[data-svoz]') };
   const paintVoz = () => { ui.voz.textContent = voiceOn() ? '🔊' : '🔇'; ui.voz.title = voiceOn() ? 'Voz activada' : 'Sin voz'; };
   paintVoz();
-  const wakeBtn = root.querySelector('[data-swake]');
-  const paintWake = () => { wakeBtn.textContent = wakeEnabled() ? '👂 «Oye Rutivo» activado' : '👂 Activar «Oye Rutivo»'; wakeBtn.classList.toggle('on', wakeEnabled()); };
-  paintWake();
   root.addEventListener('click', (e) => {
     const el = e.target.closest('button');
     if (!el) return;
     if (el.matches('[data-sx]')) return closeAssistant();
-    if (el.matches('[data-swake]')) {
-      writeFlag('oyeRutivo', wakeEnabled() ? '0' : '1');
-      paintWake();
-      return setState('idle', wakeEnabled() ? 'Listo: con la app abierta, di «Oye Rutivo» y te escucho.' : '«Oye Rutivo» desactivado. Toca el icono para hablar.');
-    }
     if (el.matches('[data-sstop]')) return stopAll();
     if (el.matches('[data-sclear]')) { history.length = 0; ctx = {}; paint(); return setState('idle', 'Conversación borrada.'); }
     if (el.matches('[data-svoz]')) { writeFlag(VOICE_KEY, voiceOn() ? '0' : '1'); paintVoz(); try { speechSynthesis.cancel(); } catch { /* */ } return setState('idle'); }
@@ -722,6 +713,7 @@ export function openAssistant(cmd) {
   setState('idle');
   if (fromWake && cmd) { convo = true; handle(cmd); } // «Oye Rutivo, apúntame…»: la orden directamente
   else if (fromWake && useEar()) { convo = true; speak('Dime, ¿en qué puedo ayudarte?'); } // contesta y se queda escuchando
+  else if (textOnly) { /* conversación por texto: NO abre el micrófono (el teclado ⌨️ y el orbe son explícitos) */ }
   else listen(); // al abrir ya escucha (el toque en el botón cuenta como permiso)
 }
 
@@ -753,10 +745,35 @@ export function initAssistant(rerender) {
   b.type = 'button';
   b.id = 'asisbtn';
   b.className = 'asis-fab';
-  b.setAttribute('aria-label', 'Hablar con Rutivo');
+  b.setAttribute('aria-label', 'Asistente de voz: apagado. Toca para activarlo');
+  b.setAttribute('aria-pressed', 'false');
+  b.dataset.wake = 'off';
   b.innerHTML = '<i></i>';
-  b.onclick = () => { cancelHandsFree(); openAssistant(); };
   document.body.appendChild(b);
+  // Un mensaje corto junto al logo (se quita solo)
+  let note = null;
+  let noteTimer = 0;
+  const say = (text) => {
+    if (!note) { note = document.createElement('div'); note.className = 'ear-dl'; note.setAttribute('role', 'status'); document.body.appendChild(note); }
+    note.textContent = text;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { if (note) { note.remove(); note = null; } }, 4200);
+  };
+  // UN toque = activar, OTRO toque = desactivar. Mantener pulsado = abrir la conversación por texto.
+  let pressTimer = 0;
+  let long = false;
+  b.addEventListener('pointerdown', () => { long = false; clearTimeout(pressTimer); pressTimer = setTimeout(() => { long = true; cancelHandsFree(); openAssistant(undefined, true); }, 650); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(pressTimer));
+  b.onclick = async () => {
+    if (long) { long = false; return; }
+    cancelHandsFree();
+    const wasOn = wakeIsOn();
+    b.dataset.anim = wasOn ? 'off' : 'on';
+    setTimeout(() => { delete b.dataset.anim; }, 700);
+    const ok = await toggleWake();
+    if (wasOn) say('Asistente desactivado. El micrófono está apagado.');
+    else if (ok) say('Asistente activado: di «Oye Rutivo». Toca el logo para apagarlo.');
+  };
   // «Oye Rutivo»: el icono enseña si está escuchando (anillo) o si necesita un toque
   // Manos libres: «Oye Rutivo» habla contigo sin abrir esta pantalla
   initHandsFree(rerender, (text) => openAssistant(text));
@@ -776,6 +793,10 @@ export function initAssistant(rerender) {
   let hint = null;
   initWake((rest) => handsFree(rest), (state) => {
     b.dataset.wake = state;
+    const on = ['starting', 'listening', 'paused', 'tap'].includes(state);
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Asistente de voz: activado. Toca para apagarlo' : 'Asistente de voz: apagado. Toca para activarlo');
+    b.title = on ? 'Asistente activado · toca para apagarlo' : 'Asistente apagado · toca para activarlo';
     // Si el iPhone necesita un toque para dejar escuchar, se dice (antes no se veía nada)
     if (state === 'tap' && !hint && !pill) {
       hint = document.createElement('div');
@@ -783,7 +804,9 @@ export function initAssistant(rerender) {
       hint.textContent = '👆 Toca la pantalla para que «Oye Rutivo» te escuche';
       document.body.appendChild(hint);
     } else if (state !== 'tap' && hint) { hint.remove(); hint = null; }
-    b.title = state === 'listening' ? 'Di «Oye Rutivo»' : state === 'tap' ? 'Toca para hablar (y activar «Oye Rutivo»)' : 'Hablar con Rutivo';
+    if (state === 'denied') say('Sin permiso para el micrófono. Actívalo en Ajustes del móvil y toca el logo otra vez.');
+    else if (state === 'unsupported') say('Este navegador no deja usar el micrófono de Rutivo.');
+    else if (state === 'error') say('No he podido abrir el micrófono. Inténtalo otra vez.');
   }, progress);
   if (window.speechSynthesis) try { speechSynthesis.getVoices(); } catch { /* */ }
 }

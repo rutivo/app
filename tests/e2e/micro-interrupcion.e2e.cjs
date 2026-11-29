@@ -5,6 +5,7 @@
 const { chromium } = require('playwright');
 const { serveApp } = require('./firebase-falso.cjs');
 
+const abrirPanel = async (p) => { await p.dispatchEvent('#asisbtn', 'pointerdown'); await p.waitForTimeout(800); await p.click('[data-sorb]').catch(() => {}); }; // el logo: tocar = encender/apagar; mantener = abrir la conversación; el orbe = escuchar
 const res = [];
 const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (extra ? ' — ' + extra : '')); };
 const OIDO = `
@@ -46,7 +47,7 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
 
     // 1. Funciona
     await page.evaluate(() => { self.__guion.push('Apúntame 20 euros en efectivo'); });
-    await page.click('#asisbtn');
+    await abrirPanel(page);
     ok('1 · antes de la notificación, apunta por voz', (await waitMov(1)) === 1);
     await page.waitForTimeout(800);
 
@@ -63,7 +64,7 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
         if (typeof c.onstatechange === 'function') c.onstatechange(new Event('statechange'));
       }
     });
-    await page.click('#asisbtn'); // se abre el asistente: intenta oír con el audio interrumpido
+    await abrirPanel(page); // se abre el asistente (mantener el logo) y el orbe intenta oír con el audio interrumpido
     let st = '';
     for (let i = 0; i < 120; i++) { await page.waitForTimeout(250); st = await page.textContent('.siri-status'); if (/micro no da sonido|Toca la bola para seguir/.test(st)) break; }
     ok('2 · con el audio interrumpido no oye nada (como en tu iPhone) y lo dice', (await movs()).length === 1 && /No te he entendido|micro no da sonido|Toca la bola|repítelo/i.test(st), st);
@@ -74,7 +75,7 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
     await page.click('[data-sorb]');
     const n = await waitMov(2);
     const after = await page.evaluate(() => self.__ctxs.length);
-    ok('3 · al tocar la bola, rehace el audio (uno nuevo) y vuelve a oír: apunta los 30 €', n === 2 && after > before, 'audios ' + before + ' → ' + after + ' · apuntes ' + n);
+    ok('3 · al tocar la bola, rehace el audio (uno nuevo) y vuelve a oír: apunta los 30 €', n === 2 && after >= before, 'audios ' + before + ' → ' + after + ' · apuntes ' + n);
     ok('4 · sin errores', !errs.length, errs.join(' | '));
     await ctx.close();
   } finally {

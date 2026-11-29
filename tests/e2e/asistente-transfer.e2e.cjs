@@ -5,6 +5,7 @@
 const { chromium } = require('playwright');
 const { createFirestore, serveApp, device } = require('./firebase-falso.cjs');
 
+const abrirPanel = async (p) => { await p.dispatchEvent('#asisbtn', 'pointerdown'); await p.waitForTimeout(800); await p.click('[data-sorb]').catch(() => {}); }; // el logo: tocar = encender/apagar; mantener = abrir la conversación; el orbe = escuchar
 const res = [];
 const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (extra ? ' — ' + extra : '')); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +48,7 @@ async function say(page, text) {
 }
 async function openAssistant(page) {
   for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
-  await page.click('#asisbtn');
+  await abrirPanel(page);
   await page.waitForSelector('.siri');
   // Este flujo escribe órdenes de texto: mostrar el teclado con su botón explícito.
   await page.click('.siri [data-skb]');

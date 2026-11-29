@@ -255,3 +255,13 @@ test('rápido con muchos datos: 10.000 apuntes en menos de 1,5 s (todo el Radar)
   const ms = performance.now() - t0;
   assert.ok(ms < 1500, Math.round(ms) + ' ms');
 });
+
+test('las propinas cuentan como ingreso pero no como servicio (igual que Mi jornada)', () => {
+  const s = linkedState();
+  s.mov.push({ id: 'p1', f: TODAY, t: 'in', p: 'efectivo', i: 5, c: 'Propina' });
+  const m = metrics(s, TODAY, TODAY);
+  assert.equal(m.inc, 135);
+  assert.equal(m.services, 2);
+  assert.equal(m.tips, 5);
+  assert.equal(m.perService, 32.5); // 65 € limpio / 2 servicios
+});

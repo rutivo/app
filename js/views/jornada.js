@@ -1,6 +1,6 @@
 // "Mi jornada": km y horas del día, objetivo diario y cierre del día con imagen.
 import { $, bottomSheet, downloadBlob, saveFile, toast } from '../dom.js';
-import { compareDay, dayStats, formatHours } from '../jornada.js';
+import { compareDay, dayStats, formatHours, shiftReport, splitDay } from '../jornada.js';
 import { accentColor } from '../logo.js';
 import { S, save } from '../store.js';
 import { eur, fd, today, uid } from '../utils.js';
@@ -40,6 +40,24 @@ function statsGrid(st) {
   );
 }
 
+/** Reparto con el titular (solo si has puesto tu % pactado en «Objetivo diario»). */
+function splitHtml(st) {
+  const sp = splitDay(st, S.cfg.repChofer);
+  if (!sp) return '';
+  return '<div class="card mt10"><b>🤝 Reparto del día (' + sp.pct + ' %)</b>' +
+    '<div class="grid mt8">' + cell(eur(sp.driverTotal), 'Para ti' + (sp.tips ? ' (con propinas)' : ''), 'in') + cell(eur(sp.owner), 'Para el titular') + '</div>' +
+    '<div class="mut mt8">Sobre ' + eur(st.takings) + ' de recaudación menos ' + eur(st.out) + ' de gastos.</div></div>';
+}
+
+/** «Parte de turno»: el resumen del día para mandarlo por WhatsApp (o copiarlo). */
+async function sendReport(d) {
+  const text = shiftReport(dayStats(S.mov, d, inputs()), { hi: $('#jhi').value, hf: $('#jhf').value }, S.mov, S.cfg.repChofer || 0);
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Parte copiado. Pégalo en WhatsApp.'); } catch { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); }
+}
+
 /** Cifras de la jornada (se recalculan al escribir, sin esperar a guardar). */
 function renderStats() {
   const st = dayStats(S.mov, day(), inputs());
@@ -53,6 +71,8 @@ function renderStats() {
         (st.ben >= goal ? ' · ¡Conseguido! 🎉' : ' · te faltan ' + eur(goal - st.ben)) + '</div>' +
         '<div class="progress"><div style="width:' + pct + '%"></div></div>'
       : '') +
+    (st.tips ? '<div class="mut mt8">🙌 Propinas: <b>' + eur(st.tips) + '</b> · son tuyas y no cuentan para el reparto</div>' : '') +
+    splitHtml(st) +
     (!st.km ? '<div class="mut mt8">Apunta los km de inicio y fin para ver lo que ganas por km.</div>' : '');
 }
 
@@ -64,7 +84,7 @@ export function renderJornada() {
   // Mismo día ya dibujado: solo se actualizan valores y cifras. Rehacer las
   // casillas haría perder lo que se está escribiendo al pasar de una a otra.
   if (box.dataset.day === d && box.querySelector('#jki')) {
-    const values = { jki: j.ki ?? '', jkf: j.kf ?? '', jhi: j.hi || '', jhf: j.hf || '', jobj: S.cfg.objDia || '' };
+    const values = { jki: j.ki ?? '', jkf: j.kf ?? '', jhi: j.hi || '', jhf: j.hf || '', jobj: S.cfg.objDia || '', jrep: S.cfg.repChofer || '' };
     for (const [id, v] of Object.entries(values)) {
       const el = $('#' + id);
       if (el !== document.activeElement && el.value !== String(v)) el.value = v;
@@ -83,8 +103,10 @@ export function renderJornada() {
     '<div><label class="f" for="jhf">Terminé</label><div class="tm"><input id="jhf" type="time" value="' + (j.hf || '') + '"><button type="button" class="sec" id="jhfn">Ahora</button></div></div></div>' +
     '<div id="jst" class="mt12"></div>' +
     '<button type="button" id="jclose">🏁 Cerrar el día</button>' +
+    '<button type="button" class="sec mt8" id="jparte">📤 Parte para WhatsApp</button>' +
     '<details class="mt10"><summary class="mut">🎯 Objetivo diario</summary>' +
-    '<label class="f" for="jobj">Quiero ganar limpio al día (€)</label><input id="jobj" type="number" min="0" step="1" inputmode="decimal" value="' + (S.cfg.objDia || '') + '"></details>';
+    '<label class="f" for="jobj">Quiero ganar limpio al día (€)</label><input id="jobj" type="number" min="0" step="1" inputmode="decimal" value="' + (S.cfg.objDia || '') + '">' +
+    '<label class="f" for="jrep">Mi parte pactada con el titular (%) · vacío si trabajas por tu cuenta</label><input id="jrep" type="number" min="0" max="100" step="1" inputmode="decimal" value="' + (S.cfg.repChofer || '') + '"></details>';
 
   const store = () => {
     const v = inputs();
@@ -115,6 +137,12 @@ export function renderJornada() {
     save();
     renderStats();
   };
+  $('#jrep').onchange = () => {
+    S.cfg.repChofer = Math.max(0, Math.min(100, +$('#jrep').value || 0));
+    save();
+    renderStats();
+  };
+  $('#jparte').onclick = () => sendReport(d);
   $('#jclose').onclick = () => closeDay(d);
   renderStats();
 }

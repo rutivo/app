@@ -7,7 +7,7 @@
 // gasolinera; S.srv solo aporta hora, proveedor y ruta; S.jor aporta horas y km.
 // Los importes del taxímetro se leen tal cual: aquí no se cambia ningún precio.
 import { addDays, categoryOf, cleanMovements, daysBetween, MONTHS_SHORT, pct, totalsIn, weekdayOf, WEEKDAYS, workedDays } from './graficas.js';
-import { hoursOf } from './jornada.js';
+import { hoursOf, isTip } from './jornada.js';
 import { kmOf } from './trips.js';
 import { r2 } from './utils.js';
 
@@ -61,6 +61,9 @@ export function metrics(state, from, to) {
   for (const m of mov) if (m.t === 'out' && categoryOf(m.c) === 'gasolina') fuel += m.i;
   fuel = r2(fuel);
   const opex = r2(t.out - fuel);
+  // Las propinas son ingreso, pero no un servicio (igual que en Mi jornada)
+  const services = mov.filter((m) => m.t === 'in' && !isTip(m)).length;
+  const tips = r2(mov.filter((m) => m.t === 'in' && isTip(m)).reduce((a, m) => a + m.i, 0));
   const worked = workedDays(mov, from, to);
   const jor = cleanJornadas(state.jor).filter((j) => inRange(j.f, from, to));
   // €/hora y €/km: solo con los días que tienen esas medidas (y su propio limpio)
@@ -84,9 +87,9 @@ export function metrics(state, from, to) {
   return {
     from, to,
     inc: t.inc, out: t.out, net: t.net,
-    services: t.count, fuel, opex,
-    perService: t.count ? r2(t.net / t.count) : null,
-    incPerService: t.count ? r2(t.inc / t.count) : null,
+    services, tips, fuel, opex,
+    perService: services ? r2(t.net / services) : null,
+    incPerService: services ? r2(t.inc / services) : null,
     workedDays: workedN,
     hours, hourDays: hDays.length, perHour: ratio(netH, hours), incPerHour: ratio(incH, hours),
     km, kmDays: kDays.length, perKm: ratio(netK, km), kmCoverage: r2(kmCoverage),

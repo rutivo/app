@@ -1,6 +1,6 @@
 // Jornada diaria: km, horas y beneficio del día. Funciones puras.
 import { kmOf } from './trips.js';
-import { r2, sum } from './utils.js';
+import { eur, fd, r2, sum } from './utils.js';
 
 /** Horas trabajadas entre "HH:MM" y "HH:MM" (si termina de madrugada, cruza la medianoche). */
 export function hoursOf(j) {
@@ -18,6 +18,37 @@ export const formatHours = (h) => {
   return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
 };
 
+/** Una propina: ingreso cuyo concepto dice «propina». */
+export const isTip = (m) => m.t === 'in' && /propina/i.test(m.c || '');
+
+/**
+ * Reparto con el titular: sobre la recaudación SIN propinas se descuentan los gastos y el conductor se
+ * queda su % pactado; las propinas son suyas aparte. `pct` 0 = sin reparto.
+ */
+export function splitDay(st, pct) {
+  const p = Math.max(0, Math.min(100, +pct || 0));
+  if (!p) return null;
+  const base = Math.max(0, r2(st.takings - st.out));
+  const driver = r2((base * p) / 100);
+  return { pct: p, base, driver, owner: r2(base - driver), tips: st.tips, driverTotal: r2(driver + st.tips) };
+}
+
+/** Texto del «parte de turno» listo para pegar en WhatsApp. */
+export function shiftReport(st, jornada, movements, pct = 0) {
+  const day = movements.filter((m) => m.f === st.day && m.t === 'in' && !isTip(m));
+  const by = (p) => r2(sum(day.filter((m) => m.p === p), (m) => m.i));
+  const L = ['🚖 Parte de turno · ' + fd(st.day)];
+  if (jornada && jornada.hi && jornada.hf) L.push('🕖 ' + jornada.hi + ' – ' + jornada.hf + (st.h ? ' (' + formatHours(st.h) + ')' : ''));
+  if (st.km) L.push('🛣️ ' + st.km.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km');
+  L.push('💶 Recaudación: ' + eur(st.takings) + ' (' + st.count + ' carreras · efectivo ' + eur(by('efectivo')) + ' · tarjeta ' + eur(by('tarjeta')) + ')');
+  L.push('⛽ Gastos: ' + eur(st.out));
+  if (st.tips) L.push('🙌 Propinas: ' + eur(st.tips));
+  L.push('💰 Balance del día: ' + eur(st.ben));
+  const sp = splitDay(st, pct);
+  if (sp) L.push('🤝 Reparto ' + sp.pct + ' %: conductor ' + eur(sp.driverTotal) + (sp.tips ? ' (incluye propinas)' : '') + ' · titular ' + eur(sp.owner));
+  return L.join('\n');
+}
+
 /** Resumen de un día: ingresos y gastos de TODA la caja, km y horas de la jornada. */
 export function dayStats(movements, day, jornada) {
   const list = movements.filter((m) => m.f === day);
@@ -26,11 +57,13 @@ export function dayStats(movements, day, jornada) {
   const ben = r2(inc - out);
   const km = jornada ? kmOf(jornada) : null;
   const h = hoursOf(jornada);
+  // Las propinas son del conductor: no cuentan como recaudación para repartir con el titular
+  const tips = r2(sum(list.filter(isTip), (m) => m.i));
   return {
-    day, inc, out, ben, km, h,
+    day, inc, out, ben, km, h, tips, takings: r2(inc - tips),
     perKm: km ? r2(ben / km) : null,
     perH: h ? r2(ben / h) : null,
-    count: list.filter((m) => m.t === 'in').length,
+    count: list.filter((m) => m.t === 'in' && !isTip(m)).length, // una propina no es una carrera
   };
 }
 

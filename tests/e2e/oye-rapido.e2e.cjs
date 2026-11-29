@@ -110,12 +110,13 @@ async function context(browser) {
       const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); if (!self.__micAt) self.__micAt = performance.now(); return s; };
       self.__dicho = [];
-      const fake = { speaking: false, getVoices: () => [], cancel() {},
+      const fake = { speaking: false, getVoices: () => [], cancel() {}, resume() {},
         speak(u) { if (u.text.trim()) self.__dicho.push({ t: performance.now(), text: u.text }); setTimeout(() => { if (u.onstart) u.onstart(); setTimeout(() => u.onend && u.onend(), 200); }, 20); } };
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
       window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
     }, model);
     await page.goto(app.url);
+    await page.waitForTimeout(800); await page.click('#asisbtn'); // «Oye Rutivo» ya no se enciende solo: se toca el logo
     const t0 = Date.now();
     while (Date.now() - t0 < 15000 && !(await page.evaluate(() => self.__dicho.length))) await page.waitForTimeout(100);
     const r = await page.evaluate(() => ({ micAt: self.__micAt, dicho: self.__dicho, whisper: self.__whisper || 0 }));
@@ -178,12 +179,13 @@ async function context(browser) {
         const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); if (!self.__micAt) { self.__micAt = performance.now(); self.__desde = self.__micAt + p1 * 1000; } return s; };
         self.__dicho = [];
-        const fake = { speaking: false, getVoices: () => [], cancel() {},
+        const fake = { speaking: false, getVoices: () => [], cancel() {}, resume() {},
           speak(u) { if (u.text.trim()) self.__dicho.push({ t: performance.now(), text: u.text }); setTimeout(() => { if (u.onstart) u.onstart(); setTimeout(() => u.onend && u.onend(), 200); }, 20); } };
         Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
         window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
       }, { model: modelS, p1: P1 / 16000 });
       await page.goto(app.url);
+      await page.waitForTimeout(800); await page.click('#asisbtn'); // «Oye Rutivo» ya no se enciende solo: se toca el logo
       const end2 = (P2 + v2.length) / 16000;
       const tB = Date.now();
       while (Date.now() - tB < 50000) {

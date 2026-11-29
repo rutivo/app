@@ -4,11 +4,12 @@
 // aprendizaje del Analista (S.cfg.radar) cuando el usuario marca un consejo o
 // se comprueba uno aplicado. El simulador no escribe nada. Sin librerías ni IA de pago.
 import { $, confirmTapTimed, onClick, toast } from '../dom.js';
+import { splitDay } from '../jornada.js';
 import { profitability, rangeOf, RANGES } from '../radar.js';
 import { AGENTS, cacheKey, coordinate, evaluateLearning, learningOf, markRecommendation, metricValue } from '../radarAnalista.js';
 import { baseline, DEFAULTS, simulate } from '../radarSim.js';
 import { save, S } from '../store.js';
-import { esc, eur, fd, today } from '../utils.js';
+import { esc, eur, fd, r2, today } from '../utils.js';
 
 let view = 'srv'; // 'srv' (Panel Transfer) | 'radar'
 let sec = 'rent'; // 'rent' | 'ana' | 'sim'
@@ -87,6 +88,11 @@ function rentabilidad(d) {
     kpi('Por km', c.perKm === null ? '—' : num(c.perKm) + ' €/km', c.perKm === null ? undefined : p.change.perKm, c.kmDays ? num(c.km, 0) + ' km' : 'Sin km en Jornada') +
     kpi('Combustible', eur0(c.fuel), p.change.fuel, c.l100 ? c.l100 + ' l/100 km' : c.pricePerLiter ? c.pricePerLiter.toFixed(3) + ' €/l' : '', { cost: true }) +
     kpi('Gastos operativos', eur0(c.opex), p.change.opex, 'Sin gasolina', { cost: true }) + '</div>';
+  // Conductor con reparto pactado (Mi jornada): su parte, con la misma regla que el parte de turno
+  const sp = splitDay({ takings: r2(c.inc - c.tips), out: c.out, tips: c.tips }, S.cfg.repChofer);
+  if (sp) h += '<div class="rd-card"><div class="rd-h"><h3>🤝 Tu parte con el reparto del ' + sp.pct + ' %</h3><span class="rd-mut">misma regla que el parte de turno</span></div>' +
+    '<div class="rd-base"><span>Tu parte <b class="rd-pos">' + eur0(sp.driverTotal) + '</b></span><span>Titular <b>' + eur0(sp.owner) + '</b></span>' + (sp.tips ? '<span>Propinas (tuyas) <b>' + eur0(sp.tips) + '</b></span>' : '') + '</div>' +
+    '<div class="rd-mut">Cálculo del periodo entero (recaudación sin propinas − gastos, × ' + sp.pct + ' %). El beneficio de arriba es el del coche completo.</div></div>';
   h += '<div class="rd-card"><div class="rd-h"><h3>Evolución</h3><span class="rd-mut">frente al periodo anterior (' + fd(p.prev.from) + ' – ' + fd(p.prev.to) + ')</span></div>' + chart(p.series) + '</div>';
   h += '<div class="rd-card rd-fc"><div class="rd-h"><h3>Previsión de cierre del mes</h3>' + (f.confidence ? '<span class="rd-pill ' + f.confidence + '">confianza ' + f.confidence + '</span>' : '') + '</div>' +
     (f.available

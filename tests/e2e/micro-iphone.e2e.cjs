@@ -6,6 +6,7 @@
 const { chromium } = require('playwright');
 const { serveApp } = require('./firebase-falso.cjs');
 
+const abrirPanel = async (p) => { await p.dispatchEvent('#asisbtn', 'pointerdown'); await p.waitForTimeout(800); await p.click('[data-sorb]').catch(() => {}); }; // el logo: tocar = encender/apagar; mantener = abrir la conversación; el orbe = escuchar
 const res = [];
 const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FAIL ') + n + (extra ? ' — ' + extra : '')); };
 
@@ -66,7 +67,7 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
     });
     await page.goto(app.url);
     await page.waitForTimeout(800);
-    await page.click('#asisbtn');
+    await abrirPanel(page);
     const said = () => page.evaluate(() => self.__dicho.slice());
     for (let i = 0; i < 80 && !(await said()).some((t) => /ayudarte/.test(t)); i++) await page.waitForTimeout(250);
     let d = await said();
@@ -88,7 +89,7 @@ export async function transcribe() { return (self.__guion || []).shift() || ''; 
     // El teclado es una alternativa manual: no debe abrirse automáticamente
     // ni pedir un segundo permiso de micro. El usuario lo abre con ⌨️.
     await page.click('.siri-x');
-    await page.click('#asisbtn');
+    await abrirPanel(page);
     // Abrir el asistente inicia su micrófono; medimos después de esa acción
     // para comprobar que el botón de teclado, por sí solo, no pide otro permiso.
     // Medir dentro del mismo turno síncrono del clic: al reabrir el asistente

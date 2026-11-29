@@ -55,13 +55,14 @@ async function run(browser, app, guion, lento = 0) {
     // Lo que dice Rutivo en voz alta
     self.__dicho = [];
     const fake = {
-      speaking: false, getVoices: () => [], cancel() {},
+      speaking: false, getVoices: () => [], cancel() {}, resume() {},
       speak(u) { self.__dicho.push(u.text); setTimeout(() => { if (u.onstart) u.onstart(); setTimeout(() => u.onend && u.onend(), 200); }, 20); },
     };
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
     window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
   }, { guion, lento });
   await page.goto(app.url);
+  await page.waitForTimeout(800); await page.click('#asisbtn'); // «Oye Rutivo» ya no se enciende solo: se toca el logo
   await page.waitForTimeout(800);
   return { ctx, page };
 }
@@ -79,7 +80,7 @@ const waitFor = async (page, fn, ms = 40000) => { const t = Date.now(); while (D
     await page.mouse.click(200, 300); // un toque cualquiera en la pantalla principal
     await waitFor(page, async () => (await said(page)).some((t) => /ayudarte/.test(t)));
     let d = await said(page);
-    ok('1 · al decir «Oye Rutivo» en la pantalla principal contesta «Dime, ¿en qué puedo ayudarte?»', d[0] === 'Dime, ¿en qué puedo ayudarte?', JSON.stringify(d));
+    ok('1 · al decir «Oye Rutivo» en la pantalla principal contesta «Hola, ¿en qué puedo ayudarte?»', d[0] === 'Hola, ¿en qué puedo ayudarte?', JSON.stringify(d));
     ok('2 · sin abrir el asistente (solo el globo pequeño)', !(await page.$('.siri')) && !!(await page.$('.hf')));
     await waitFor(page, async () => (await movs(page)).length > 0);
     let m = await movs(page);
