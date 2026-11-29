@@ -4,7 +4,7 @@
 // Las bolitas de luz solo viajan cuando un agente manda de verdad un mensaje a otro.
 import { $, confirmTapTimed, onClick, toast } from '../dom.js';
 import { AGENTS, createSwarm, swarmLine } from '../enjambre.js';
-import { withoutCommand } from '../enjambreComandos.js';
+import { findCommand, planSteps, triggerProblem, withCommand, withoutCommand } from '../enjambreComandos.js';
 import { save, S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
 import { renderRadar } from './radar.js';
@@ -26,6 +26,10 @@ const sw = engine.sw;
 let tab = 'equipo';
 let lastLogLen = 0;
 let timer = null;
+// Comando que se está escribiendo en «Comandos» (se conserva al cambiar de pestaña o al repintar)
+const draft = { trig: '', instr: '' };
+let proposal = null;
+const IDEAS = ['cuánto llevo hoy', 'cuánto llevo esta semana', 'mis servicios más rentables', 'dónde pierdo dinero', 'cómo ahorrar en gasolina', 'cuánto me deben', 'qué servicios tengo mañana', 'analiza todo', 'qué tiempo hace'];
 
 // ---------- dibujo del enjambre ----------
 // Cada agente es un mini robot: el mismo modelo, con su color de identificación (pecho y antena).
@@ -148,11 +152,40 @@ function opsIncidencias() {
     '<div class="en-mut">El enjambre solo señala: nunca cambia ni borra tus datos.</div>';
 }
 
-function opsComandos() {
+function cmdList() {
   const cmds = S.cfg.cmds || [];
-  return '<div class="en-mut">Enséñale al asistente (mantén pulsado su icono para escribir, o dilo con «Oye Rutivo»):<br><b>«Aprende: cuando diga “resumen del turno”, dime cuánto llevo hoy y luego mis servicios más rentables»</b><br>Siempre te pide confirmación antes de guardarlo. Solo puede consultar y analizar: nunca apuntar ni borrar.</div>' +
-    (cmds.length ? '<ul class="en-cmds">' + cmds.map((c) => '<li><div><b>«' + esc(c.o || c.t) + '»</b><small>' + c.s.map(esc).join(' → ') + '</small><small>' + (c.n ? 'usado ' + c.n + ' vez/veces' : 'sin usar todavía') + ' · desde ' + fd(c.c) + '</small></div><button type="button" class="sec small-btn" data-encmd="' + esc(c.t) + '">Olvidar</button></li>').join('') + '</ul>'
-      : '<div class="en-box">Todavía no le has enseñado ningún comando.</div>');
+  return cmds.length ? '<ul class="en-cmds">' + cmds.map((c) => '<li><div><b>«' + esc(c.o || c.t) + '»</b><small>' + c.s.map(esc).join(' → ') + '</small><small>' + (c.n ? 'usado ' + c.n + ' vez/veces' : 'sin usar todavía') + ' · desde ' + fd(c.c) + '</small></div><button type="button" class="sec small-btn" data-encmd="' + esc(c.t) + '">Olvidar</button></li>').join('') + '</ul>'
+    : '<div class="en-box">Todavía no le has enseñado ningún comando.</div>';
+}
+
+function cmdProposal() {
+  if (!proposal) return '';
+  if (proposal.error) return '<div class="en-prop bad">🚫 ' + esc(proposal.error) + '</div>';
+  return '<div class="en-prop">📝 ' + (proposal.replace ? 'Sustituye al que ya tenías. ' : '') + 'Cuando digas <b>«' + esc(proposal.trigger) + '»</b> haré:<ol>' + proposal.steps.map((x) => '<li>' + esc(x.text) + '</li>').join('') + '</ol>' +
+    (proposal.problems.length ? '<small>No incluyo: ' + proposal.problems.map(esc).join('; ') + '</small>' : '') +
+    '<div class="en-prop-b"><button type="button" id="encsave">✅ Sí, guárdalo</button><button type="button" class="sec" id="encno">Cancelar</button></div></div>';
+}
+
+function opsComandos() {
+  return '<form class="en-form" id="encform" autocomplete="off"><b>✍️ Enseñar un comando nuevo</b>' +
+    '<label>Cuando diga…<input id="enctrig" maxlength="60" placeholder="resumen del turno" value="' + esc(draft.trig) + '"></label>' +
+    '<label>…haz esto (en orden, separado por «y luego»):<textarea id="encinstr" rows="3" maxlength="300" placeholder="cuánto llevo hoy y luego mis servicios más rentables">' + esc(draft.instr) + '</textarea></label>' +
+    '<div class="en-ideas" aria-label="Ideas: toca para añadir">' + IDEAS.map((t) => '<button type="button" data-encidea="' + esc(t) + '">+ ' + esc(t) + '</button>').join('') + '</div>' +
+    '<button type="submit" id="encreview">Revisar el comando</button><div id="encprop">' + cmdProposal() + '</div></form>' +
+    '<div class="en-mut">También puedes decírselo con «Oye Rutivo»: «Aprende: cuando diga “cierre”, analiza todo». Siempre te pide confirmación antes de guardarlo. Solo puede consultar y analizar: nunca apuntar ni borrar.</div>' +
+    '<div id="encmdlist">' + cmdList() + '</div>';
+}
+
+function reviewCommand() {
+  const trig = draft.trig.trim();
+  const instr = draft.instr.trim();
+  if (!trig || !instr) { proposal = { error: !trig ? 'Escribe qué dirás para lanzar el comando' : 'Escribe qué tiene que hacer (o toca una idea)' }; return; }
+  const bad = triggerProblem(trig, S);
+  if (bad) { proposal = { error: bad }; return; }
+  const exists = findCommand(trig, S.cfg.cmds);
+  const plan = planSteps(instr, S, (S.cfg.cmds || []).filter((c) => c !== exists));
+  if (!plan.steps.length) { proposal = { error: 'No puedo convertirlo en un comando: ' + plan.problems.join('; ') }; return; }
+  proposal = { trigger: trig, steps: plan.steps, problems: plan.problems, replace: !!exists };
 }
 
 function paintOps() {
@@ -168,6 +201,9 @@ function paintOps() {
   if (tab === 'analisis') {
     if (!body.querySelector('#radar')) body.innerHTML = '<div id="radar"></div>';
     renderRadar();
+  } else if (tab === 'comandos' && body.querySelector('#encform')) {
+    // El formulario no se repinta: así no se pierde lo que estás escribiendo
+    body.querySelector('#encmdlist').innerHTML = cmdList();
   } else body.innerHTML = tab === 'equipo' ? opsEquipo() : tab === 'actividad' ? opsActividad() : tab === 'incidencias' ? opsIncidencias() : opsComandos();
 }
 
@@ -290,6 +326,41 @@ export function initSwarm() {
   onClick('#enjops [data-close]', () => closeSwarm());
   onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
   onClick('#enrun', () => { engine.run(() => S, today(), { reason: 'pedido desde el panel', force: true }); });
+  const paintProp = () => { const b = $('#encprop'); if (b) b.innerHTML = cmdProposal(); };
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'enctrig' || e.target.id === 'encinstr') {
+      draft[e.target.id === 'enctrig' ? 'trig' : 'instr'] = e.target.value;
+      if (proposal) { proposal = null; paintProp(); } // lo revisado ya no vale: hay que revisarlo otra vez
+    }
+  });
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'encform') return;
+    e.preventDefault();
+    reviewCommand();
+    paintProp();
+  });
+  onClick('[data-encidea]', (el) => {
+    const ta = $('#encinstr');
+    if (!ta) return;
+    const add = el.dataset.encidea;
+    draft.instr = draft.instr.trim() ? draft.instr.trim().replace(/[.,;]+$/, '') + ' y luego ' + add : add;
+    ta.value = draft.instr;
+    proposal = null;
+    paintProp();
+  });
+  onClick('#encno', () => { proposal = null; paintProp(); });
+  onClick('#encsave', () => {
+    const p = proposal;
+    if (!p || p.error) return;
+    S.cfg.cmds = withCommand(S.cfg.cmds, p.trigger, p.steps, today());
+    if (!save()) { toast('⚠️ No he podido guardarlo (falta espacio). No lo he aprendido.'); return; }
+    toast((p.replace ? 'Comando actualizado' : 'Comando aprendido') + ': «' + p.trigger + '»');
+    proposal = null;
+    draft.trig = '';
+    draft.instr = '';
+    const b = $('#enjops .en-body');
+    if (b) b.innerHTML = opsComandos();
+  });
   onClick('[data-encmd]', (el) => {
     if (!confirmTapTimed(el, '¿Seguro?', 'Toca otra vez para olvidar el comando')) return;
     S.cfg.cmds = withoutCommand(S.cfg.cmds, el.dataset.encmd);

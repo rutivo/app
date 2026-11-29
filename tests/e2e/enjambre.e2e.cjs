@@ -103,6 +103,30 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.click('#enj');
     await page.click('[data-entab="comandos"]');
     ok('15 · tras recargar, el comando sigue en Enjambre → Comandos', /resumen del turno/.test(await page.textContent('#enjops .en-body')));
+
+    // 15b · Enseñar escribiendo en Comandos: revisar, confirmar y guardar (y lo peligroso no se guarda)
+    await page.fill('#enctrig', 'cierre del día');
+    await page.click('[data-encidea="cuánto llevo hoy"]');
+    await page.click('[data-encidea="dónde pierdo dinero"]');
+    ok('15b · las ideas se añaden en orden', (await page.inputValue('#encinstr')) === 'cuánto llevo hoy y luego dónde pierdo dinero');
+    await page.click('#encreview');
+    let prop = await page.textContent('#encprop');
+    cmds = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).cfg.cmds || []);
+    ok('15c · enseña la propuesta y no guarda sin confirmar', /cierre del día/.test(prop) && /dónde pierdo dinero/.test(prop) && cmds.length === 1);
+    await page.click('#encsave');
+    await page.waitForTimeout(300);
+    cmds = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).cfg.cmds || []);
+    const nuevo = cmds.find((c) => c.o === 'cierre del día');
+    ok('15d · tras «Sí, guárdalo» queda guardado con sus dos pasos y aparece en la lista', nuevo && nuevo.s.length === 2 && /cierre del día/.test(await page.textContent('#encmdlist')) && (await page.inputValue('#enctrig')) === '');
+    await page.fill('#enctrig', 'gasolina rápida');
+    await page.fill('#encinstr', 'apunta 20 euros de gasolina');
+    await page.click('#encreview');
+    prop = await page.textContent('#encprop');
+    ok('15e · escrito tampoco aprende algo que apuntaría dinero', /cambiaría datos/.test(prop) && !(await page.$('#encsave')));
+    await page.click('[data-entab="equipo"]');
+    await page.click('[data-entab="comandos"]');
+    ok('15f · lo escrito se conserva al cambiar de pestaña', (await page.inputValue('#enctrig')) === 'gasolina rápida');
+    ok('15g · Caja intacta tras enseñar escribiendo', (await data()) === before);
     await page.click('#enjops [data-close]');
 
     // 16 · El icono del asistente sigue ahí y no escucha si no se activa
