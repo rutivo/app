@@ -8,6 +8,7 @@ import { findCommand, planSteps, triggerProblem, withCommand, withoutCommand } f
 import { save, S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
 import { renderRadar } from './radar.js';
+import { bestJourney, homeSummary } from '../mejorJornada.js';
 import { afterZones, cachedGeo, initZonas, leaveZonas, paintZonas, zonasHTML, zonesAnswer } from './zonas.js';
 import { currentPosition, lastPosition, trafficFactor } from '../ruta.js';
 
@@ -109,19 +110,35 @@ function flashDone() {
   }
 }
 
-// ---------- mini-enjambre (pantalla principal) ----------
+// ---------- Rutivo Predict en la pantalla principal (en el hueco del mini-enjambre) ----------
+const eur0 = (v) => (Math.round(v * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' €';
+function predictBody() {
+  const sum = homeSummary(S, today());
+  const ph = sw.results && sw.results.rentabilidad ? sw.results.rentabilidad.p.cur.perHour : null;
+  const top = (sw.approved || [])[0];
+  const rec = top ? '<div class="enj-rec"><b>💡 ' + esc(top.text) + '</b><small>' + esc(top.why || '') + ' · confianza ' + esc(top.conf) + '</small></div>'
+    : '<div class="enj-rec"><b>' + (sw.runs ? '💡 Aún no hay una recomendación fiable' : 'Analizando tus datos…') + '</b><small>' + (sw.runs ? 'Con más días apuntados el equipo podrá recomendarte.' : '') + '</small></div>';
+  const ch = sum.weekChange;
+  return rec +
+    '<div class="enj-kpi"><span><small>Hoy (beneficio)</small><b>' + eur0(sum.today.net) + '</b></span>' +
+    '<span><small>Semana</small><b>' + eur0(sum.week.net) + '</b>' + (ch === null ? '' : '<em class="' + (ch >= 0 ? 'up' : 'down') + '">' + (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + ' %</em>') + '</span>' +
+    '<span><small>€/hora (30 d)</small><b>' + (ph ? eur0(ph) : '—') + '</b></span></div>' +
+    '<div class="enj-go"><button type="button" class="sec small-btn" data-enjgo="zonas">🗺️ Mapa de zonas</button><button type="button" class="sec small-btn" data-enjgo="equipo">Ver análisis</button></div>';
+}
 function paintMini() {
   const b = $('#enj');
   if (!b) return;
   const busy = AGENTS.some((a) => sw.agents[a.id].state === 'trabajando');
-  const html = '<div class="enj-h"><b>ENJAMBRE</b><span class="enj-live' + (busy ? ' on' : '') + '">' + (busy ? 'trabajando' : sw.runs ? 'listo' : '…') + '</span></div>' + graph(false) + '<div class="enj-line">' + esc(swarmLine(sw)) + '</div>';
+  const live = busy ? 'analizando' : swarmPaused() ? 'en pausa' : sw.runs ? 'al día' : '…';
+  const html = '<div class="enj-h"><b>RUTIVO PREDICT</b><span class="enj-live' + (busy ? ' on' : '') + '">' + live + '</span></div>' + graph(false) + '<div class="enj-line">' + esc(swarmLine(sw)) + '</div><div class="enj-body">' + predictBody() + '</div>';
   // Solo se repinta el dibujo si no hay bolitas en vuelo (para no cortarlas)
   if (!b.querySelector('.en-p')) b.innerHTML = html;
   else {
     syncGraph(b);
     const l = b.querySelector('.enj-line'); if (l) l.textContent = swarmLine(sw);
-    const live = b.querySelector('.enj-live');
-    if (live) { live.classList.toggle('on', busy); live.textContent = busy ? 'trabajando' : sw.runs ? 'listo' : '…'; }
+    const lv = b.querySelector('.enj-live');
+    if (lv) { lv.classList.toggle('on', busy); lv.textContent = live; }
+    const body = b.querySelector('.enj-body'); if (body) body.innerHTML = predictBody();
   }
 }
 
@@ -311,6 +328,24 @@ const recLine = (r) => '• ' + r.title + (r.impact && r.impact.eur ? ' (≈ ' +
  */
 export async function swarmAnswer(intent, said) {
   if (intent.id === 'zonas') return zonesAnswer();
+  if (intent.id === 'semana') {
+    const h = homeSummary(S, today());
+    const ch = h.weekChange;
+    return { text: '📅 **Esta semana** (desde el lunes): facturación ' + eur(h.week.inc) + ' · gastos ' + eur(h.week.out) + ' · **beneficio ' + eur(h.week.net) + '**' + (ch === null ? '' : '\n' + (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + ' % frente al mismo tramo de la semana pasada (' + eur(h.prevWeek.net) + ').'),
+      speech: 'Esta semana llevas ' + Math.round(h.week.net) + ' euros de beneficio' + (ch === null ? '.' : ', un ' + Math.abs(ch) + ' por ciento ' + (ch >= 0 ? 'más' : 'menos') + ' que la semana pasada a estas alturas.') };
+  }
+  if (intent.id === 'dia') {
+    const b = bestJourney(S, today());
+    if (!b.enough || !b.best) return { text: '📅 Todavía no hay información suficiente para saber tu mejor día (hacen falta al menos 7 días trabajados y 2 de cada día de la semana).', speech: 'Todavía no tengo datos suficientes para saber tu mejor día.' };
+    return { text: '📅 **Tu día más rentable: ' + b.best.name.toLowerCase() + '** · beneficio medio ' + eur(b.best.net) + ' (facturación ' + eur(b.best.inc) + ', ' + b.best.n + ' días)' + (b.worst ? '\nEl más flojo: ' + b.worst.name.toLowerCase() + ' (' + eur(b.worst.net) + ').' : '') + '\nÚltimos 90 días, datos de tu Caja.',
+      speech: 'Tu día más rentable es el ' + b.best.name.toLowerCase() + ', con ' + Math.round(b.best.net) + ' euros de beneficio de media.', open: 'analisis' };
+  }
+  if (intent.id === 'recomendacion') {
+    if (!sw.runs || !sw.approved) await runSwarmNow({ force: false, reason: 'orden del conductor' });
+    const a = sw.approved || [];
+    if (!a.length) return { text: '💡 Ahora mismo no tengo ninguna recomendación fiable: con más días apuntados podré darte alguna.', speech: 'Ahora mismo no tengo ninguna recomendación fiable.' };
+    return { text: '💡 **Lo que recomienda Rutivo Predict:**\n' + a.map((c) => '• ' + c.text + ' (confianza ' + c.conf + ')').join('\n'), speech: a[0].text + '.', open: 'equipo' };
+  }
   if (intent.id === 'abrir') { openSwarm(); return { text: '🧭 Te abro el centro de operaciones del enjambre.', speech: 'Te abro el enjambre.' }; }
   if (intent.id === 'auto') {
     return { text: '✅ Ya lo hago siempre: cada vez que guardas algo (gasolina, cobros, gastos, jornada), el enjambre vuelve a analizar tus datos y actualiza las estadísticas y los consejos. No hace falta guardar ningún comando.', speech: 'Ya lo hago siempre: cada vez que guardas algo, el enjambre vuelve a analizar tus datos.' };
@@ -365,7 +400,7 @@ export async function swarmAnswer(intent, said) {
 
 export function initSwarm() {
   initZonas();
-  onClick('#enj', () => openSwarm('equipo'));
+  onClick('#enj', (el, e) => { const go = e.target.closest('[data-enjgo]'); openSwarm(go ? go.dataset.enjgo : 'equipo'); });
   onClick('#enjops [data-close]', () => closeSwarm());
   onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
   document.addEventListener('change', (e) => {

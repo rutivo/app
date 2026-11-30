@@ -17,6 +17,10 @@ export function swarmIntent(input) {
   const t = normalize(input);
   if (!t) return null;
   if (/^(cuando|cada vez que|siempre que) (registre|apunte|guarde|meta|anada|reposte)/.test(t) && /(actualiza|recalcula|revisa|analiza|estadistica)/.test(t)) return { id: 'auto', agent: 'coordinador' };
+  if (/\b(que|cual|cuales) (dia|dias)\b.*\b(rentable|rentables|mejor|mejores|mas gano|mas dinero|mas saco)\b|\bmi mejor (dia|jornada)\b|\bmejor dia de la semana\b/.test(t)) return { id: 'dia', agent: 'rentabilidad' };
+  if (/\b(que|como) (va|llevo|voy|vamos)( con)? (mi |la |esta )?semana\b|\bresumen de (la|mi) semana\b/.test(t)) return { id: 'semana', agent: 'rentabilidad' };
+  if (/\b(que )?(me )?(recomienda|recomiendas|aconsejas)\b|\bpredict\b|\b(tu|tus|el|un) (consejo|consejos|recomendacion|recomendaciones)\b|\bque me sugieres\b/.test(t)) return { id: 'recomendacion', agent: 'coordinador' };
+  if (/\bzonas?\b.*\b(oportunidad|oportunidades|mejores|mas trabajo)\b/.test(t)) return { id: 'zonas', agent: 'coordinador' };
   if (/\b(donde|en que zona|que zona)\b.*\b(me conviene|trabajo|trabajar|me pongo|me coloco|hay mas trabajo|hay trabajo)\b|\bme muevo o (espero|me quedo)\b|\bzonas? (calientes?|buenas?|con mas trabajo)\b|\bmapa de (calor|zonas)\b/.test(t)) return { id: 'zonas', agent: 'coordinador' };
   if (/\b(abre|abreme|ensename|muestrame|ver)\b.*\b(enjambre|agentes|centro de operaciones|radar)\b|^(enjambre|radar|centro de operaciones)$/.test(t)) return { id: 'abrir', agent: 'coordinador' };
   if (/(donde|en que|en que cosas|por donde)\b.*\b(pierdo|perdiendo|se me va|se va el dinero)|\bpoco rentable|\bno (me )?(son|es) rentable|\bme sale caro/.test(t)) return { id: 'perdidas', agent: 'aprendizaje' };

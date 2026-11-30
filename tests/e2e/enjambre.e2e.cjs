@@ -39,8 +39,11 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
 
     // 1 · Mini-enjambre en la pantalla principal, con el resultado del análisis real
     await page.waitForFunction(() => /consejo/.test((document.querySelector('#enj .enj-line') || {}).textContent || ''), null, { timeout: 15000 });
-    const mini = await page.evaluate(() => { const r = document.querySelector('#enj').getBoundingClientRect(); return { h: r.height, nodes: document.querySelectorAll('#enj .en-n').length }; });
-    ok('1 · mini-enjambre en la Caja: 8 agentes, pequeño, con su resultado', mini.nodes === 8 && mini.h < 140, JSON.stringify(mini));
+    const mini = await page.evaluate(() => { const r = document.querySelector('#enj').getBoundingClientRect(); return { h: r.height, nodes: document.querySelectorAll('#enj .en-n').length, title: document.querySelector('#enj .enj-h b').textContent, kpis: document.querySelectorAll('#enj .enj-kpi span').length, go: document.querySelectorAll('#enj [data-enjgo]').length, rec: (document.querySelector('#enj .enj-rec') || {}).textContent || '' }; });
+    ok('1 · inicio: Rutivo Predict compacto con 8 agentes, recomendación, 3 cifras y 2 accesos', mini.nodes === 8 && mini.title === 'RUTIVO PREDICT' && mini.kpis === 3 && mini.go === 2 && mini.rec.length > 5 && mini.h < 340, JSON.stringify(mini));
+    await page.click('#enj [data-enjgo="zonas"]');
+    ok('1b · «Mapa de zonas» abre directamente la pestaña Zonas', !!(await page.waitForSelector('#znask', { timeout: 5000 }).catch(() => null)));
+    await page.click('#enjops [data-close]');
 
     // 2 · Centro de operaciones: estados y trabajo reales
     await page.click('#enj');
@@ -74,6 +77,13 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     ok('7 · «servicios más rentables» → agente de Servicios con datos reales', /SunTours/.test(txt) && /Hotel Riu/.test(txt) && /importe medio/.test(txt));
     txt = await say('Revisa mis servicios y dime dónde estoy perdiendo dinero', 'escapa dinero|pérdidas claras');
     ok('8 · «dónde pierdo dinero» → consejos del equipo', /escapa dinero|pérdidas claras/.test(txt));
+
+    txt = await say('¿Cómo va mi semana?', 'Esta semana');
+    ok('8b · «¿Cómo va mi semana?» → facturación, gastos y beneficio', /Esta semana/.test(txt) && /beneficio/.test(txt));
+    txt = await say('¿Qué día me resulta más rentable?', 'día más rentable|información suficiente');
+    ok('8c · «¿Qué día me resulta más rentable?» → su mejor día con datos', /Tu día más rentable: (lunes|martes|miércoles|jueves|viernes|sábado|domingo)/.test(txt));
+    txt = await say('¿Qué me recomiendas?', 'recomienda Rutivo Predict|recomendación fiable');
+    ok('8d · «¿Qué me recomiendas?» → lo que aprobó el coordinador', /recomienda Rutivo Predict/.test(txt));
 
     // 9 · Enseñar un comando: propuesta → confirmación → guardado en la cuenta
     txt = await say('Aprende: cuando diga "resumen del turno", dime cuánto llevo hoy y luego mis servicios más rentables', 'Te propongo');

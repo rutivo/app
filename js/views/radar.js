@@ -10,6 +10,7 @@ import { AGENTS, cacheKey, coordinate, evaluateLearning, learningOf, markRecomme
 import { baseline, DEFAULTS, simulate } from '../radarSim.js';
 import { save, S } from '../store.js';
 import { esc, eur, fd, r2, today } from '../utils.js';
+import { bestJourney } from '../mejorJornada.js';
 
 let sec = 'rent'; // 'rent' | 'ana' | 'sim'
 let range = '30d';
@@ -192,17 +193,46 @@ function simulador(d) {
 /** Pinta el Panel en su vista elegida (Servicios o Radar). */
 // El Radar ya no es una sección del Panel: vive en la pestaña «Análisis» del centro de operaciones
 // del enjambre (views/enjambre.js), que le da un hueco #radar cuando está a la vista.
+// ---------- Mi mejor jornada ----------
+const barTxt = (v) => (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + 'k' : String(Math.round(v))) + ' €';
+const bars = (rows, key, fmt = barTxt) => {
+  const max = Math.max(1, ...rows.map((r) => Math.abs(r[key] || 0)));
+  return '<div class="mj-bars">' + rows.map((r) => '<div class="mj-b' + (r.top ? ' top' : '') + (r[key] < 0 ? ' neg' : '') + '"><i style="height:' + Math.max(3, Math.round((Math.abs(r[key] || 0) / max) * 100)) + '%"></i><b>' + (r[key] === null ? '—' : fmt(r[key])) + '</b><small>' + esc(r.label) + '</small></div>').join('') + '</div>';
+};
+function mejorJornada(d) {
+  const b = bestJourney(S, d.day);
+  if (!b.enough) return '<div class="rd-card"><h3>🏆 Mi mejor jornada</h3><p class="rd-mut">Todavía no hay información suficiente: llevas ' + b.worked + ' día(s) trabajados en 90 días y hacen falta al menos ' + b.need + '. Sigue apuntando en la Caja.</p></div>';
+  const goalNow = +S.cfg.objDia || 0;
+  let h = '<div class="rd-card"><div class="rd-h"><h3>🏆 Tu día tipo</h3><span class="rd-mut">media por día trabajado · ' + b.worked + ' días (90)</span></div>' +
+    '<div class="mj-kpis"><div><small>Facturación</small><b>' + eur(b.avgDay.inc) + '</b></div><div><small>Gastos</small><b>' + eur(b.avgDay.out) + '</b><em>' + (b.avgDay.fuel ? 'gasolina ' + eur(b.avgDay.fuel) : '') + '</em></div><div class="ok"><small>Beneficio</small><b>' + eur(b.avgDay.net) + '</b></div></div>' +
+    '<small class="rd-mut">Facturación = lo que cobras. Beneficio = facturación − gastos (lo que de verdad ganas). Datos de tu Caja.</small></div>';
+  h += '<div class="rd-card"><div class="rd-h"><h3>📅 Tus mejores días</h3>' + (b.best ? '<span class="rd-pill alta">mejor: ' + esc(b.best.name.toLowerCase()) + '</span>' : '') + '</div>' +
+    bars(b.weekdays.map((w) => ({ label: w.name.slice(0, 2), net: w.n >= 2 ? w.net : null, top: b.best && w.name === b.best.name })), 'net') +
+    '<small class="rd-mut">Beneficio medio por día trabajado' + (b.best && b.worst ? ' · ' + esc(b.best.name) + ' ' + eur(b.best.net) + ' frente a ' + esc(b.worst.name.toLowerCase()) + ' ' + eur(b.worst.net) : '') + '. Días con menos de 2 jornadas: —.</small></div>';
+  h += '<div class="rd-card"><div class="rd-h"><h3>🕒 Tus mejores horas</h3></div>' + (b.hours.length ? '<ul class="mj-list">' + b.hours.map((x, i) => '<li>' + (i ? '' : '⭐ ') + '<b>' + esc(x.label) + '</b> · ' + eur(x.perDay) + ' por día (' + x.days + ' días)</li>').join('') + '</ul>' : '<p class="rd-mut">Aún no hay cobros con hora. Se guarda al activar «Guardar zona y hora de mis cobros» en Zonas.</p>') + '</div>';
+  h += '<div class="rd-card"><div class="rd-h"><h3>📈 Evolución del beneficio</h3><span class="rd-mut">últimas 8 semanas</span></div>' +
+    bars(b.weeks.map((w, i) => ({ label: i === 7 ? 'esta' : fd(w.from).slice(0, 5), net: w.net, top: i === 7 })), 'net') +
+    '<small class="rd-mut">Beneficio por semana (lunes a domingo). La de esta semana va hasta hoy.</small></div>';
+  h += '<div class="rd-card"><div class="rd-h"><h3>⚠️ Jornadas menos rentables</h3></div><ul class="mj-list">' + b.weakest.map((x) => '<li>' + fd(x.f) + ' · beneficio ' + eur(x.net) + (x.ph !== null ? ' en ' + x.h + ' h (' + eur(x.ph) + '/h)' : '') + ' · facturación ' + eur(x.inc) + '</li>').join('') + '</ul>' +
+    '<small class="rd-mut">' + (b.perHourDays >= 5 ? 'Ordenadas por beneficio por hora (Jornada).' : 'Ordenadas por beneficio: apunta horas en Jornada para compararlas por hora.') + '</small></div>';
+  if (b.goal) {
+    h += '<div class="rd-card"><div class="rd-h"><h3>🎯 Objetivo alcanzable</h3></div><p><b>' + eur(b.goal.eur) + ' de beneficio al día</b>: lo superaste ' + b.goal.hit + ' de ' + b.goal.of + ' días. Es exigente pero realista con tus datos.</p>' +
+      (goalNow === b.goal.eur ? '<p class="rd-mut">✔ Ya es tu objetivo diario.</p>' : '<button type="button" class="sec" data-mjgoal="' + b.goal.eur + '">Usarlo como objetivo diario' + (goalNow ? ' (ahora ' + eur(goalNow) + ')' : '') + '</button>') + '</div>';
+  }
+  return h;
+}
+
 export function renderRadar() {
   const box = $('#radar');
   if (!box || !box.isConnected || box.hidden) return;
   const d = compute();
   checkLearning(d.day);
-  const tabs = [['rent', '📊 Rentabilidad'], ['ana', '🧠 Analista'], ['sim', '🎛️ Simulador']];
+  const tabs = [['mejor', '🏆 Mi mejor jornada'], ['rent', '📊 Rentabilidad'], ['ana', '🧠 Analista'], ['sim', '🎛️ Simulador']];
   box.innerHTML = '<div class="rd">' +
     '<div class="rd-top"><div class="rd-radar" aria-hidden="true"><i></i></div><div><b>Análisis del enjambre</b><small>Datos de tu cuenta · calculado en el móvil · ' + fd(d.day) + '</small></div></div>' +
     '<div class="rd-tabs" role="tablist">' + tabs.map(([k, l]) => '<button type="button" role="tab" data-rdsec="' + k + '" aria-selected="' + (sec === k) + '" class="' + (sec === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
     (sec === 'rent' ? '<div class="rd-ranges">' + RANGES.map((r) => '<button type="button" data-rdrange="' + r.id + '" class="' + (range === r.id ? 'on' : '') + '" aria-pressed="' + (range === r.id) + '">' + r.label + '</button>').join('') + '</div>' : '') +
-    '<div class="rd-body">' + (sec === 'rent' ? rentabilidad(d) : sec === 'ana' ? analista(d) : simulador(d)) + '</div></div>';
+    '<div class="rd-body">' + (sec === 'mejor' ? mejorJornada(d) : sec === 'rent' ? rentabilidad(d) : sec === 'ana' ? analista(d) : simulador(d)) + '</div></div>';
 }
 
 function saveLearning(learn) {
@@ -228,6 +258,12 @@ export function initRadar() {
   onClick('#rdforget', (el) => {
     if (!confirmTapTimed(el, '¿Seguro? Toca otra vez', 'Se borra solo lo aprendido por el Radar; tus datos no se tocan.')) return;
     saveLearning({ v: 1, on: learningOf(S.cfg).on !== false, r: {} });
+  });
+  onClick('[data-mjgoal]', (el) => {
+    S.cfg.objDia = +el.dataset.mjgoal;
+    save();
+    toast('🎯 Objetivo diario: ' + eur(S.cfg.objDia));
+    renderRadar();
   });
   onClick('#rdsimreset', () => { simP = { ...DEFAULTS }; renderRadar(); });
   document.addEventListener('change', (e) => {

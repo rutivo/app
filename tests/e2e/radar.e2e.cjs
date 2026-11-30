@@ -74,7 +74,12 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
     await page.click('#enj');
     await page.click('[data-entab="analisis"]');
     await page.waitForSelector('.rd-kpis');
-    ok('2 · Enjambre → Análisis: el Radar completo (tres apartados y cuatro periodos)', /Análisis del enjambre/.test(await page.textContent('#radar')) && (await page.$$('[data-rdsec]')).length === 3 && (await page.$$('[data-rdrange]')).length === 4);
+    ok('2 · Enjambre → Análisis: el Radar completo (cuatro apartados con Mi mejor jornada, y cuatro periodos)', /Análisis del enjambre/.test(await page.textContent('#radar')) && (await page.$$('[data-rdsec]')).length === 4 && (await page.$$('[data-rdrange]')).length === 4);
+    await page.click('[data-rdsec="mejor"]');
+    const mj = await page.textContent('#radar .rd-body');
+    ok('2b · Mi mejor jornada: facturación, gastos y beneficio separados, mejores días y evolución', /Facturación/.test(mj) && /Gastos/.test(mj) && /Beneficio/.test(mj) && /Tus mejores días/.test(mj) && /Evolución del beneficio/.test(mj) && /mejor: (sábado|viernes)/.test(mj), mj.slice(0, 160));
+    await page.click('[data-rdsec="rent"]');
+    await page.waitForSelector('.rd-kpis');
 
     // 3 · Cifras = las de la Caja (30 días), sin contar dos veces gasolina ni servicios
     const expected = await page.evaluate(() => {
