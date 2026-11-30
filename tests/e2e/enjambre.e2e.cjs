@@ -39,8 +39,8 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
 
     // 1 · Mini-enjambre en la pantalla principal, con el resultado del análisis real
     await page.waitForFunction(() => /consejo/.test((document.querySelector('#enj .enj-line') || {}).textContent || ''), null, { timeout: 15000 });
-    const mini = await page.evaluate(() => { const r = document.querySelector('#enj').getBoundingClientRect(); return { h: r.height, nodes: document.querySelectorAll('#enj .en-n').length, title: document.querySelector('#enj .enj-h b').textContent, kpis: document.querySelectorAll('#enj .enj-kpi span').length, go: document.querySelectorAll('#enj [data-enjgo]').length, rec: (document.querySelector('#enj .enj-rec') || {}).textContent || '' }; });
-    ok('1 · inicio: Rutivo Predict compacto con 8 agentes, recomendación, 3 cifras y 2 accesos', mini.nodes === 8 && mini.title === 'RUTIVO PREDICT' && mini.kpis === 3 && mini.go === 2 && mini.rec.length > 5 && mini.h < 340, JSON.stringify(mini));
+    const mini = await page.evaluate(() => { const r = document.querySelector('#enj').getBoundingClientRect(); return { h: r.height, nodes: document.querySelectorAll('#enj .cp-ring i').length, ruti: !!document.querySelector('#enj .enj-face .cp-face'), title: document.querySelector('#enj .enj-h b').textContent, kpis: document.querySelectorAll('#enj .enj-kpi span').length, go: document.querySelectorAll('#enj [data-enjgo]').length, rec: (document.querySelector('#enj .enj-rec') || {}).textContent || '' }; });
+    ok('1 · inicio: Rutivo Predict compacto con Ruti y sus 8 agentes, recomendación, 2 cifras y 2 accesos', mini.ruti && mini.nodes === 8 && mini.title === 'RUTIVO PREDICT' && mini.kpis === 2 && mini.go === 2 && mini.rec.length > 5 && mini.h < 340, JSON.stringify(mini));
     await page.click('#enj [data-enjgo="zonas"]');
     ok('1b · «Mapa de zonas» abre directamente la pestaña Zonas', !!(await page.waitForSelector('#znask', { timeout: 5000 }).catch(() => null)));
     await page.click('#enjops [data-close]');

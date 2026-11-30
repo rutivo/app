@@ -1,9 +1,9 @@
-// «Oye Rutivo» en la pantalla principal → «Dime, ¿en qué puedo ayudarte?» →
-// «Apúntame 20 como gasto con tarjeta» → lo apunta y lo confirma en voz alta.
+// «Oye Ruti» (o «Oye Rutivo») con la app abierta → se abre Ruti y contesta «Dime, ¿en qué puedo ayudarte?» →
+// «Apúntame 20 como gasto con tarjeta» → lo apunta y lo confirma en voz alta. (Sustituye al antiguo manos libres.)
 // Navegador real con micro simulado y la regla de audio del iPhone (solo arranca
 // dentro de un toque). El reconocedor de voz se sustituye por uno que «oye» un
 // guion fijo (el de verdad pesa 77 MB y no hace falta para probar el flujo).
-// Uso: node tests/e2e/manoslibres.e2e.cjs
+// Uso: node tests/e2e/oye-ruti.e2e.cjs
 const { chromium } = require('playwright');
 const { serveApp } = require('./firebase-falso.cjs');
 
@@ -80,8 +80,8 @@ const waitFor = async (page, fn, ms = 40000) => { const t = Date.now(); while (D
     await page.mouse.click(200, 300); // un toque cualquiera en la pantalla principal
     await waitFor(page, async () => (await said(page)).some((t) => /ayudarte/.test(t)));
     let d = await said(page);
-    ok('1 · al decir «Oye Rutivo» en la pantalla principal contesta «Hola, ¿en qué puedo ayudarte?»', d[0] === 'Hola, ¿en qué puedo ayudarte?', JSON.stringify(d));
-    ok('2 · sin abrir el asistente (solo el globo pequeño)', !(await page.$('.siri')) && !!(await page.$('.hf')));
+    ok('1 · al decir «Oye Rutivo» con la app abierta contesta «Dime, ¿en qué puedo ayudarte?»', d[0] === 'Dime, ¿en qué puedo ayudarte?', JSON.stringify(d));
+    ok('2 · se abre Ruti (su cara) y se queda escuchando', !!(await page.$('.siri.cp-mode .cp-stage .cp-face')));
     await waitFor(page, async () => (await movs(page)).length > 0);
     let m = await movs(page);
     ok('3 · «Apúntame 20 como gasto con tarjeta» → gasto de 20 € con tarjeta', m.length === 1 && m[0].t === 'out' && m[0].i === 20 && m[0].p === 'tarjeta', JSON.stringify(m));

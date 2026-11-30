@@ -49,8 +49,8 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.click('#enj');
     await page.click('[data-entab="zonas"]');
     await page.waitForSelector('#znask');
-    const one = await page.evaluate(() => ({ strip: !!document.querySelector('#znag'), nodes: document.querySelectorAll('#enjops .en-graph .cp-ring i').length }));
-    ok('1 · un solo enjambre: Zonas no repite robots; arriba Ruti con los 8 agentes', !one.strip && one.nodes === 8, JSON.stringify(one));
+    const one = await page.evaluate(() => ({ strip: !!document.querySelector('#znag'), nodes: document.querySelectorAll('#enjops .en-graph .en-n').length }));
+    ok('1 · un solo enjambre: Zonas no repite robots; arriba los 8 robots del equipo', !one.strip && one.nodes === 8, JSON.stringify(one));
     ok('2 · interruptor de privacidad apagado por defecto', !(await page.isChecked('#znon')));
 
     // 3 · ¿Dónde me conviene trabajar?

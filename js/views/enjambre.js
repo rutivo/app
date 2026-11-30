@@ -8,7 +8,7 @@ import { findCommand, planSteps, triggerProblem, withCommand, withoutCommand } f
 import { save, S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
 import { renderRadar } from './radar.js';
-import { dockHTML, faceSVG, ringHTML, setPrefs, syncDock } from './companero.js';
+import { faceSVG, ringHTML } from './companero.js';
 import { prefs } from '../companero.js';
 import { openAssistant } from './asistente.js';
 import { bestJourney, homeSummary } from '../mejorJornada.js';
@@ -30,7 +30,6 @@ const engine = createSwarm({
   tick,
 });
 let lastPos = null;
-let dockMin = false; // Ruti minimizado (solo en esta sesión)
 /** Pausado = el conductor ha desactivado el análisis automático (sigue pudiendo pedirlo). */
 export const swarmPaused = () => !!(S.cfg.enj && S.cfg.enj.auto === false);
 const shown = (id) => { const st = sw.agents[id].state; return swarmPaused() && (st === 'disponible' || st === 'terminado') ? 'pausado' : st; };
@@ -244,14 +243,9 @@ function paintOps() {
   const box = $('#enjops');
   if (!box) return;
   const head = box.querySelector('.en-graph');
-  const busy = AGENTS.some((a) => sw.agents[a.id].state === 'trabajando');
-  if (head && !prefs(S.cfg).hidden) {
-    // Ruti, la cara del enjambre: se pinta una vez y luego solo se actualiza (no corta sus animaciones)
-    if (head.dataset.mode !== 'cp' + (dockMin ? 'm' : '') || !syncDock(head, sw, busy, swarmLine(sw))) { head.innerHTML = dockHTML(sw, busy, swarmLine(sw), dockMin); head.dataset.mode = 'cp' + (dockMin ? 'm' : ''); }
-  } else if (head) {
-    if (head.dataset.mode !== 'robots' || !head.querySelector('.en-g')) { head.innerHTML = graph(true) + '<button type="button" class="small-btn sec cp-show" data-cpshow>Mostrar a ' + esc(prefs(S.cfg).name) + '</button>'; head.dataset.mode = 'robots'; }
-    else if (!head.querySelector('.en-p')) { head.querySelector('.en-g').outerHTML = graph(true); } else syncGraph(head);
-  }
+  // El enjambre: los 8 agentes (Ruti vive en el Inicio; aquí se ve el equipo trabajando)
+  if (head && !head.querySelector('.en-p')) head.innerHTML = graph(true);
+  else if (head) syncGraph(head);
   const st = box.querySelector('.en-status');
   if (st) st.textContent = sw.running ? 'Analizando…' : sw.lastRun ? 'Último análisis: ' + hm(sw.lastRun) : 'Preparando…';
   for (const b of box.querySelectorAll('[data-entab]')) b.classList.toggle('on', b.dataset.entab === tab);
@@ -440,9 +434,6 @@ export function initSwarm() {
   onClick('#enjops [data-close]', () => closeSwarm());
   document.addEventListener('rutivo-companero', () => { if ($('#enjops')) paintOps(); });
   onClick('[data-cptalk]', () => openAssistant(undefined, false, { companion: true }));
-  onClick('[data-cpmin]', () => { dockMin = !dockMin; paintOps(); });
-  onClick('[data-cphide]', () => { setPrefs({ hidden: true }); paintOps(); });
-  onClick('[data-cpshow]', () => { setPrefs({ hidden: false }); paintOps(); });
   onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
   document.addEventListener('change', (e) => {
     if (e.target.id !== 'enauto') return;

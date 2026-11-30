@@ -85,3 +85,39 @@ test('«Cuéntame algo»: un dato real de su trabajo o una frase ligera, sin rep
   for (let i = 0; i < 12; i++) seen.add(companionReply('Cuéntame algo', data(), NOW, mem).text);
   assert.ok([...seen].some((x) => /Un dato tuyo/.test(x)), 'a veces cuenta un dato real suyo');
 });
+
+test('frases nuevas de Ruti con datos reales: horas, mejor hora, ¿paro?, ayer, ánimo, me voy a casa y qué sabe hacer', () => {
+  // Horas y € por hora (jornada desde las 06:00, 120 € de beneficio)
+  const h = companionReply('¿Cuántas horas llevo?', data(), NOW);
+  assert.match(h.text, /Llevas 7 h de jornada, a 17,14 € por hora/);
+  assert.match(companionReply('¿Cuántas horas llevo?', { ...data(), jor: [] }, NOW).text, /Empezar jornada/, 'sin jornada no inventa');
+  // Mejor hora: cobros con hora en varios días
+  const mov = [];
+  for (let k = 1; k <= 5; k++) mov.push({ id: 'a' + k, f: addDays(TODAY, -k), t: 'in', p: 'efectivo', i: 50, c: 'Taxímetro', h: '18:30' }, { id: 'b' + k, f: addDays(TODAY, -k), t: 'in', p: 'efectivo', i: 10, c: 'Taxímetro', h: '09:10' });
+  const best = companionReply('¿Cuál es mi mejor hora?', { mov, jor: [], cfg: {} }, NOW);
+  assert.match(best.text, /Tu mejor franja es de 18–20 h \(50,00 €/);
+  assert.match(best.text, /después, 08–10 h/);
+  assert.match(companionReply('¿A qué hora gano más?', { mov: [], jor: [], cfg: {} }, NOW).text, /Aún no sé tus mejores horas/);
+  // ¿Debería parar?
+  const p1 = companionReply('¿Debería parar?', data(), NOW);
+  assert.match(p1.text, /Te faltan 30,00 € para tu objetivo/);
+  assert.match(p1.text, /Tú decides/);
+  const p2 = companionReply('¿Sigo o paro?', { ...data(), jor: [{ f: TODAY, hi: '02:00' }] }, NOW);
+  assert.match(p2.text, /Llevas 11 h: por seguridad, yo pararía/);
+  const p3 = companionReply('¿Me compensa seguir?', { ...data(), cfg: { objDia: 100 } }, NOW);
+  assert.match(p3.text, /Objetivo cumplido/);
+  const p4 = companionReply('¿Debería parar?', { mov: data().mov.concat(mov), jor: [], cfg: {} }, NOW);
+  assert.match(p4.text, /Tu franja buena de 18–20 h aún está por llegar/);
+  // Ayer (domingo): 140 € de beneficio, igual que un domingo normal
+  assert.match(companionReply('¿Qué tal fue ayer?', data(), NOW).text, /Ayer: 140,00 € de beneficio \(160,00 € de ingresos\), como un domingo normal/);
+  assert.match(companionReply('¿Cómo fue ayer?', { mov: [], jor: [], cfg: {} }, NOW).text, /no apuntaste nada/);
+  // Ánimo, me voy a casa, qué sabes hacer
+  assert.match(companionReply('Anímame', data(), NOW).text, /Hoy ya llevas 120,00 €/);
+  const casa = companionReply('Me voy a casa', data(), NOW);
+  assert.match(casa.text, /Hoy: 120,00 € de ingresos, 0,00 € de gastos y 120,00 € de beneficio en 7 h/);
+  assert.match(casa.text, /Terminar jornada/, 'recuerda cerrar la jornada abierta');
+  assert.match(companionReply('¿Qué sabes hacer?', data(), NOW).text, /¿Cuántas horas llevo\?/);
+  // Lo que no es suyo sigue yendo al asistente de siempre
+  assert.equal(companionReply('¿Me compensa un servicio de 60 euros a Marbella?', data(), NOW), null);
+  assert.equal(companionReply('¿Cuánto gané ayer?', data(), NOW), null);
+});

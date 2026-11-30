@@ -37,25 +37,21 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     const money = () => page.evaluate(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); return JSON.stringify([d.mov, d.srv, d.gas, d.jor, d.fac]); });
     const before = await money();
 
-    ok('1 · Ruti no aparece en la pantalla principal', !(await page.$('#v-hoy .cp-face')));
-    await page.click('#enj');
-    await page.waitForSelector('#enjops .cp-dock');
-    const dock = await page.evaluate(() => ({ face: !!document.querySelector('#enjops .cp-dock .cp-face'), dots: document.querySelectorAll('#enjops .cp-ring i').length, name: document.querySelector('#enjops .cp-side b').textContent, robots: !!document.querySelector('#enjops .en-graph .en-g') }));
-    ok('2 · en el centro de operaciones: cara de Ruti con el anillo de los 8 agentes (sin los robots)', dock.face && dock.dots === 8 && dock.name === 'Ruti' && !dock.robots, JSON.stringify(dock));
-    await page.waitForFunction(() => !document.querySelector('#enjops .cp-ring i.trabajando'), null, { timeout: 8000 }).catch(() => {});
-    const ring = await page.$$eval('#enjops .cp-ring i', (els) => els.map((e) => e.className));
-    ok('3 · los puntos del anillo muestran estados reales (completado / esperando)', ring.every((c) => /terminado|esperando/.test(c)), ring.join(','));
-    await page.click('[data-cpmin]');
-    ok('4 · se minimiza', !!(await page.$('#enjops .cp-dock.min')));
-    await page.click('[data-cpmin]');
-    ok('5 · y se amplía', !!(await page.$('#enjops .cp-dock:not(.min)')));
-    await page.click('[data-cphide]');
-    ok('6 · se oculta (vuelven los robots y un botón para mostrarlo)', !(await page.$('#enjops .cp-dock')) && !!(await page.$('#enjops .en-graph .en-g')) && !!(await page.$('[data-cpshow]')));
-    await page.click('[data-cpshow]');
-    ok('7 · se vuelve a mostrar', !!(await page.$('#enjops .cp-dock')));
+    // 1-3 · Ruti vive en el Inicio (tarjeta Rutivo Predict) y los robots en el centro de operaciones
+    await page.waitForSelector('#enj .enj-face .cp-face');
+    const home = await page.evaluate(() => ({ face: !!document.querySelector('#v-in #enj .enj-face .cp-face'), dots: document.querySelectorAll('#enj .cp-ring i').length, line: document.querySelector('#enj .enj-line').textContent }));
+    ok('1 · en el Inicio: cara de Ruti con el anillo de los 8 agentes', home.face && home.dots === 8 && /^Ruti · /.test(home.line), JSON.stringify(home));
+    await page.waitForFunction(() => !document.querySelector('#enj .cp-ring i.trabajando'), null, { timeout: 8000 }).catch(() => {});
+    const ring = await page.$$eval('#enj .cp-ring i', (els) => els.map((e) => e.className));
+    ok('2 · los puntos del anillo muestran estados reales (completado / esperando)', ring.every((c) => /terminado|esperando/.test(c)), ring.join(','));
+    await page.click('#enj .enj-h');
+    await page.waitForSelector('#enjops .en-graph');
+    const ops = await page.evaluate(() => ({ robots: document.querySelectorAll('#enjops .en-graph .en-n').length, dock: !!document.querySelector('#enjops .cp-dock') }));
+    ok('3 · en el centro de operaciones: los 8 robots del enjambre trabajando (sin Ruti)', ops.robots === 8 && !ops.dock, JSON.stringify(ops));
+    await page.click('#enjops [data-close]');
 
     // Conversación (aquí escrita: en el móvil es por voz con el mismo asistente)
-    await page.click('#enjops .cp-btns [data-cptalk]');
+    await page.click('#enj [data-cptalk]');
     await page.waitForSelector('.siri.cp-mode .cp-stage .cp-face');
     const open = await page.evaluate(() => ({ title: document.querySelector('.siri-top b').firstChild.textContent.trim(), state: document.querySelector('.siri').dataset.state, hello: document.querySelector('.siri-chat').innerText }));
     ok('8 · al hablar con Ruti: su cara en el centro, su nombre, saludo y estado real del asistente', open.title === 'Ruti' && /listening|idle|thinking/.test(open.state) && open.hello.length > 3, JSON.stringify(open));
@@ -92,7 +88,8 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     ok('13c · y en un iPhone pequeño', f.sugInside && f.bottomVisible && f.sugH >= 30, JSON.stringify(f));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.click('.siri [data-sx]');
-    ok('14 · «minimizar» vuelve al centro de operaciones con Ruti', !(await page.$('.siri')) && !!(await page.$('#enjops .cp-dock')) && (await page.textContent('#enjops .cp-side b')) === 'Max');
+    await page.waitForFunction(() => /^Max · /.test(document.querySelector('#enj .enj-line').textContent), null, { timeout: 5000 }).catch(() => {});
+    ok('14 · «minimizar» vuelve al Inicio con Ruti (ya llamado Max)', !(await page.$('.siri')) && !!(await page.$('#v-in.on #enj .enj-face')) && /^Max · /.test(await page.textContent('#enj .enj-line')));
 
     ok('15 · la Caja y los demás datos no han cambiado', (await money()) === before);
     ok('16 · sin errores en la página', errs.length === 0, errs.join(' | '));

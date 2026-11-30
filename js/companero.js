@@ -13,6 +13,7 @@ import { addDays, cleanMovements, weekdayOf, WEEKDAYS } from './graficas.js';
 import { hoursOf } from './jornada.js';
 import { bestJourney } from './mejorJornada.js';
 import { r2 } from './utils.js';
+import { bestHours } from './zonas.js';
 
 export const DEFAULT_NAME = 'Ruti';
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[¿?¡!.,;:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -60,6 +61,8 @@ const P = {
   cansado: ['Si puedes, busca un sitio seguro y descansa un rato.{h}', 'Para un momento en un lugar seguro, aunque sean diez minutos.{h}', 'Descansar también es trabajar bien. Busca dónde parar con seguridad.{h}'],
   quien: ['Soy {name}, tu compañero en Rutivo. Me sé tu caja, tus servicios y cómo va tu jornada.', 'Me llamo {name}. Llevo tus números y te aviso de lo importante.'],
   vivo: ['No, no tengo conciencia: soy un programa que usa tus datos y algo de memoria que tú autorizas. Pero aquí estoy para ayudarte.'],
+  animo: ['Ánimo{n}: los días flojos también pasan. Tú sigue, que yo llevo las cuentas.', 'Venga{n}, que lo estás haciendo bien. Una carrera buena cambia el día.', 'Cada carrera suma. Respira, bebe agua y a por la siguiente.'],
+  casa: ['Buen trabajo hoy{n}. Descansa, que mañana seguimos.', 'Hasta mañana{n}. Conduce con cuidado hasta casa.', 'A descansar{n}, que te lo has ganado.'],
   solo: ['No vas solo: yo estoy pendiente de tus números y de tu jornada. ¿Te cuento cómo vamos?', 'Aquí estamos los dos. ¿Repasamos cómo va el día?'],
 };
 const fill = (s, o) => s.replace('{n}', o.driver ? ', ' + o.driver : '').replace('{name}', o.name).replace('{h}', o.hours ? ' Llevas ' + o.hours + ' horas de jornada.' : '');
@@ -97,6 +100,74 @@ export function companionReply(input, state, now = new Date(), mem = { last: {} 
     const d = dayStatus(state, now);
     const s = fill(vary(P.cansado, 'cansado', mem), { ...o, hours: d.hours && d.hours >= 1 ? String(Math.round(d.hours * 10) / 10).replace('.', ',') : null });
     return { text: '😴 ' + s, speech: s, mood: 'tranquilo' };
+  }
+  const hTxt = (h) => String(Math.round(h * 10) / 10).replace('.', ',');
+  // ¿Cuántas horas llevo?
+  if (/\b(cuantas horas (llevo|voy|he hecho|he trabajado|tengo)|cuanto (tiempo|rato) llevo( trabajando| currando| de jornada)?)\b/.test(t)) {
+    const d = dayStatus(state, now);
+    if (d.hours === null) { const s = 'No tengo tu jornada de hoy: dale a «Empezar jornada» y te llevo la cuenta de las horas.'; return { text: s, speech: s, mood: 'tranquilo' }; }
+    const ph = d.hours >= 0.5 && d.hasData ? r2(d.net / d.hours) : null;
+    const text = '⏱️ Llevas ' + hTxt(d.hours) + ' h de jornada' + (ph !== null ? ', a ' + eurTxt(ph) + ' por hora' : '') + '.' + (d.hours >= 10 ? ' Ya es mucho: piensa en descansar.' : '');
+    return { text, speech: 'Llevas ' + hTxt(d.hours) + ' horas' + (ph !== null ? ', a ' + eurVoz(ph) + ' la hora' : '') + '.' + (d.hours >= 10 ? ' Piensa en descansar.' : ''), mood: 'tranquilo' };
+  }
+  // ¿Cuál es mi mejor hora?
+  if (/\b(mejor(es)? (hora|horas|franja|franjas|horario)|a que hora (gano|se gana|saco|facturo) mas|cuando (gano|saco|facturo) mas)\b/.test(t)) {
+    const hs = bestHours({ mov: (state.mov || []).filter((x) => x && x.f >= addDays(isoDay(now), -90)) }).filter((b) => b.days >= 3).slice(0, 2);
+    if (!hs.length) { const s = 'Aún no sé tus mejores horas: necesito cobros con su hora de al menos tres días distintos. Con unos días más te lo digo.'; return { text: s, speech: s, mood: 'tranquilo' }; }
+    const text = '🕒 Tu mejor franja es de ' + hs[0].label + ' (' + eurTxt(hs[0].perDay) + ' de media cada día que trabajas a esa hora)' + (hs[1] ? '; después, ' + hs[1].label + ' (' + eurTxt(hs[1].perDay) + ')' : '') + '.';
+    return { text, speech: 'Tu mejor franja es de ' + hs[0].label.replace('–', ' a ').replace(' h', ' horas') + '.', mood: 'feliz' };
+  }
+  // ¿Debería parar? / ¿Me compensa seguir? / ¿Sigo o paro?
+  if (/\b(deberia (parar|irme|dejarlo)|paro ya|sigo o (paro|lo dejo)|me compensa seguir|merece la pena seguir|vale la pena seguir|lo dejo por hoy)\b/.test(t)) {
+    const d = dayStatus(state, now);
+    const out = [];
+    let speech;
+    if (d.hours !== null && d.hours >= 10) { out.push('Llevas ' + hTxt(d.hours) + ' h: por seguridad, yo pararía.'); speech = 'Llevas ' + hTxt(d.hours) + ' horas. Por seguridad, yo pararía.'; }
+    else if (d.goal && d.left <= 0) { out.push('🎯 Objetivo cumplido (' + eurTxt(d.net) + ' de beneficio). Puedes irte tranquilo; si sigues, todo es extra.'); speech = 'Objetivo cumplido. Puedes irte tranquilo, y si sigues, todo es extra.'; }
+    else if (d.goal && d.hasData) { out.push('Te faltan ' + eurTxt(d.left) + ' para tu objetivo de ' + eurTxt(d.goal) + '.'); speech = 'Te faltan ' + eurVoz(d.left) + ' para el objetivo.'; }
+    else if (d.hasData) { out.push('Llevas ' + eurTxt(d.net) + ' de beneficio hoy' + (d.usual ? ' (un ' + d.weekday.toLowerCase() + ' normal: ' + eurTxt(d.usual) + ')' : '') + '.'); speech = 'Llevas ' + eurVoz(d.net) + ' de beneficio.'; }
+    else { out.push('Hoy aún no hay nada apuntado.'); speech = 'Hoy aún no hay nada apuntado.'; }
+    if (!(d.hours >= 10)) {
+      const hr = now.getHours();
+      const next = bestHours({ mov: (state.mov || []).filter((x) => x && x.f >= addDays(isoDay(now), -90)) }).filter((b) => b.days >= 3).slice(0, 3).find((b) => +b.label.slice(0, 2) + 2 > hr);
+      if (next) out.push('Tu franja buena de ' + next.label + ' ' + (+next.label.slice(0, 2) <= hr ? 'es ahora.' : 'aún está por llegar.'));
+      out.push('Tú decides: si estás cansado, descansar siempre es buena opción.');
+    }
+    return { text: out.join(' '), speech, mood: 'tranquilo' };
+  }
+  // ¿Cómo fue ayer?
+  if (/^(que tal|como) (fue|me fue|estuvo|salio|nos fue) (el dia de )?ayer$|^que tal ayer$/.test(t)) {
+    const y = addDays(isoDay(now), -1);
+    const mov = cleanMovements(state.mov).filter((x) => x.f === y);
+    if (!mov.length) { const s = 'Ayer no apuntaste nada: ¿día de descanso?'; return { text: s, speech: s, mood: 'tranquilo' }; }
+    const inc = r2(mov.filter((x) => x.t === 'in').reduce((a, x) => a + x.i, 0));
+    const net = r2(inc - mov.filter((x) => x.t === 'out').reduce((a, x) => a + x.i, 0));
+    const bj = bestJourney(state, addDays(y, -1));
+    const wd = WEEKDAYS[weekdayOf(y)];
+    const usual = bj.enough ? (bj.weekdays.find((w) => w.name === wd) || {}).net : null;
+    const cmp = usual ? (net >= usual * 1.1 ? ', mejor que un ' + wd.toLowerCase() + ' normal (' + eurTxt(usual) + ')' : net >= usual * 0.9 ? ', como un ' + wd.toLowerCase() + ' normal' : ', por debajo de un ' + wd.toLowerCase() + ' normal (' + eurTxt(usual) + ')') : '';
+    return { text: 'Ayer: ' + eurTxt(net) + ' de beneficio (' + eurTxt(inc) + ' de ingresos)' + cmp + '.', speech: 'Ayer hiciste ' + eurVoz(net) + ' de beneficio' + (usual ? (net >= usual * 0.9 ? ', un buen día.' : ', algo flojo.') : '.'), mood: usual && net >= usual ? 'feliz' : 'tranquilo' };
+  }
+  // Anímame
+  if (/\b(animame|dame (animos|fuerzas?)|necesito (animos|motivacion)|motivame|estoy (de bajon|desanimad[oa]|harto|harta)|vaya (dia|mierda de dia))\b/.test(t)) {
+    const d = dayStatus(state, now);
+    const bj = bestJourney(state, addDays(isoDay(now), -1));
+    const extra = d.hasData && d.net > 0 ? ' Hoy ya llevas ' + eurTxt(d.net) + '.' : bj.enough && bj.best ? ' Recuerda: tu mejor día, el ' + bj.best.name.toLowerCase() + ', te deja ' + eurTxt(bj.best.net) + ' de media.' : '';
+    const s = fill(vary(P.animo, 'animo', mem), o);
+    return { text: '💪 ' + s + extra, speech: s, mood: 'feliz' };
+  }
+  // Me voy a casa / Termino por hoy: resumen del día
+  if (/\b(me voy (a casa|para casa|ya)|termino (ya|por hoy)|he terminado|hemos terminado|me retiro|cierro (el dia|por hoy)|hasta manana|me piro)\b/.test(t)) {
+    const d = dayStatus(state, now);
+    const sum = d.hasData ? ' Hoy: ' + eurTxt(d.inc) + ' de ingresos, ' + eurTxt(d.out) + ' de gastos y ' + eurTxt(d.net) + ' de beneficio' + (d.hours ? ' en ' + hTxt(d.hours) + ' h' : '') + '.' + (d.goal ? (d.left <= 0 ? ' 🎯 Objetivo cumplido.' : '') : '') : '';
+    const tip = (state.jor || []).some((x) => x && x.f === isoDay(now) && x.hi && !x.hf) ? ' No olvides darle a «Terminar jornada».' : '';
+    const s = fill(vary(P.casa, 'casa', mem), o);
+    return { text: '🏠 ' + s + sum + tip, speech: s + (d.hasData ? ' Hoy llevas ' + eurVoz(d.net) + ' de beneficio.' : ''), mood: 'feliz' };
+  }
+  // ¿Qué sabes hacer? (charla de Ruti; lo demás lo explica el asistente)
+  if (/^(que (sabes|puedes) hacer|que me puedes decir|en que me (puedes )?ayudas?|que te puedo (preguntar|decir))( ruti| tu)?$/.test(t)) {
+    const text = 'Pregúntame lo que quieras de tu día: **«¿Qué tal vamos?»**, **«¿Cuántas horas llevo?»**, **«¿Cuál es mi mejor hora?»**, **«¿Debería parar?»**, **«¿Cómo fue ayer?»**, **«Anímame»** o **«Me voy a casa»**. Y también todo lo de siempre: apuntar cobros, servicios, vuelos, zonas…';
+    return { text, speech: 'Pregúntame cómo vamos, cuántas horas llevas, tu mejor hora, si deberías parar, cómo fue ayer, o dime que te vas a casa. Y todo lo de siempre, como apuntar cobros.', mood: 'feliz' };
   }
   // ¿Qué tal vamos hoy? / ¿Cómo voy? / ¿Cómo va el día?
   if (/^(que tal|como) (vamos|voy|va (el dia|la jornada|hoy)|llevo el dia|vamos hoy|voy hoy)( hoy)?$|^que tal (el dia|la jornada|hoy)$/.test(t)) {

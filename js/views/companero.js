@@ -34,39 +34,6 @@ export function ringHTML(sw) {
   }).join('') + '</div>';
 }
 
-/** Bloque de Ruti en el centro de operaciones (en lugar de los robots; se puede minimizar u ocultar). */
-export function dockHTML(sw, busy, line, min = false) {
-  const p = prefs(S.cfg);
-  const mood = busy ? 'thinking' : 'idle';
-  return '<div class="cp-dock' + (min ? ' min' : '') + '" data-state="' + mood + '">' +
-    '<button type="button" class="cp-who" data-cptalk aria-label="Hablar con ' + esc(p.name) + '">' + faceSVG() + ringHTML(sw) + '</button>' +
-    '<div class="cp-side"><b>' + esc(p.name) + '</b><small class="cp-line">' + esc(line) + '</small>' +
-    '<div class="cp-btns"><button type="button" class="small-btn" data-cptalk>🎙️ Hablar con ' + esc(p.name) + '</button>' +
-    '<button type="button" class="small-btn sec" data-cpmin aria-label="' + (min ? 'Ampliar' : 'Minimizar') + '">' + (min ? '⤢' : '⤡') + '</button>' +
-    '<button type="button" class="small-btn sec" data-cphide aria-label="Ocultar a ' + esc(p.name) + '">Ocultar</button></div></div></div>';
-}
-
-/** Actualiza estado y anillo de un bloque ya pintado (sin rehacer la cara: no corta animaciones). */
-export function syncDock(root, sw, busy, line) {
-  const d = root && root.querySelector('.cp-dock');
-  if (!d) return false;
-  d.dataset.state = busy ? 'thinking' : 'idle';
-  const ring = d.querySelector('.cp-ring');
-  if (ring) AGENTS.forEach((a, i) => { const el = ring.children[i]; if (el) el.className = sw.agents[a.id].state; });
-  const l = d.querySelector('.cp-line');
-  if (l) l.textContent = line;
-  // El nombre puede haber cambiado hablando con él («te voy a llamar…»)
-  const name = prefs(S.cfg).name;
-  const b = d.querySelector('.cp-side > b');
-  if (b && b.textContent !== name) {
-    b.textContent = name;
-    const talk = d.querySelector('.cp-btns [data-cptalk]');
-    if (talk) talk.textContent = '🎙️ Hablar con ' + name;
-    for (const el of d.querySelectorAll('[data-cptalk]')) el.setAttribute('aria-label', 'Hablar con ' + name);
-  }
-  return true;
-}
-
 // ---------- iniciativa ----------
 let lastNudge = 0;
 /** Un aviso útil (o nada). Lo anota para no repetirlo hoy; conserva solo los avisos de hoy. */
