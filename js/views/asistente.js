@@ -10,7 +10,6 @@ import { cachedStatus, etaLine, openFlight } from '../flight.js';
 import { initWake, pauseWake, resumeWake, toggleWake, wakeIsOn } from '../despertar.js';
 import { audioNeedsReset, audioRunning, createMic, markAudioBroken, resetAudio, stopSharedMic } from '../microfono.js';
 import { currentPosition } from '../ruta.js';
-import { cancelHandsFree, handsFree, initHandsFree } from './manosLibres.js';
 import { leavePlanOf, scheduleReminders } from '../reminders.js';
 import { leaveBody, leaveLine } from '../salida.js';
 import { mapsUrl, serviceTime } from '../trips.js';
@@ -922,11 +921,10 @@ export function initAssistant(rerender) {
   // UN toque = activar, OTRO toque = desactivar. Mantener pulsado = abrir la conversación por texto.
   let pressTimer = 0;
   let long = false;
-  b.addEventListener('pointerdown', () => { long = false; clearTimeout(pressTimer); pressTimer = setTimeout(() => { long = true; cancelHandsFree(); openAssistant(undefined, true); }, 650); });
+  b.addEventListener('pointerdown', () => { long = false; clearTimeout(pressTimer); pressTimer = setTimeout(() => { long = true; openAssistant(undefined, true); }, 650); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(pressTimer));
   b.onclick = async () => {
     if (long) { long = false; return; }
-    cancelHandsFree();
     const wasOn = wakeIsOn();
     b.dataset.anim = wasOn ? 'off' : 'on';
     setTimeout(() => { delete b.dataset.anim; }, 700);
@@ -936,7 +934,6 @@ export function initAssistant(rerender) {
   };
   // «Oye Rutivo»: el icono enseña si está escuchando (anillo) o si necesita un toque
   // Manos libres: «Oye Rutivo» habla contigo sin abrir esta pantalla
-  initHandsFree(rerender, (text) => openAssistant(text));
   // Mientras se descarga el reconocedor de voz (la primera vez, ~240 MB), se ve cuánto falta
   const files = new Map();
   let pill = null;
@@ -951,7 +948,8 @@ export function initAssistant(rerender) {
     pill.textContent = '⬇️ Preparando la voz de Rutivo… ' + Math.floor((got / all) * 100) + '% (solo la primera vez; mejor con WiFi)';
   };
   let hint = null;
-  initWake((rest) => handsFree(rest), (state) => {
+  // «Oye Ruti» (o «Oye Rutivo»): se abre Ruti, contesta y te escucha (con la orden seguida, la hace ya)
+  initWake((rest) => openAssistant(rest, false, { companion: true }), (state) => {
     b.dataset.wake = state;
     const on = ['starting', 'listening', 'paused', 'tap'].includes(state);
     b.setAttribute('aria-pressed', String(on));

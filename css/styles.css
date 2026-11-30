@@ -1927,3 +1927,10 @@ body.en-open { overflow: hidden; }
 .mas-list button span { grid-row: 1 / 3; font-size: 22px; text-align: center; } .mas-list button b { font-size: 15.5px; } .mas-list button small { color: var(--mut, #9db7dc); font-size: 12.5px; }
 :root[data-fx="neon"] #v-hoy > .segnav { order: 0; }
 .v > .segnav:first-child { margin-right: 52px; } /* deja sitio al botón de la cuenta (arriba a la derecha) */
+/* Ruti en la tarjeta Rutivo Predict del Inicio (en lugar de los robots) */
+.enj-ruti { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; margin: 8px 0 4px; }
+.enj-face.cp-who { width: 92px; height: 92px; --r: 48px; }
+.enj-face.cp-who .cp-face { width: 80px; height: 80px; margin: 6px; }
+.enj-face .cp-ring i { width: 7px; height: 7px; margin: -3.5px; }
+.enj-ruti .enj-rec { margin: 0; }
+.enj-kpi { grid-template-columns: 1fr 1fr; }

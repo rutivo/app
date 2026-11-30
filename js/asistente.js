@@ -676,10 +676,10 @@ function answer(t, state, now, helpers) {
   if (/\bhuchas?\b|^ahorra(me)? /.test(t)) {
     return reply('🐷 La Hucha ya no está en Rutivo. Lo que tenías apuntado sigue guardado en tu cuenta.', 'La hucha ya no está en Rutivo.');
   }
-  // --- Manos libres ---
+  // --- «Oye Ruti» (antes, manos libres) ---
   if (/manos libres|modo (coche|conduccion|conducir)/.test(t)) {
-    return reply('🚗 El manos libres es decir **«Oye Rutivo»** con la app abierta: te contesto «Dime» y me dices la orden (o todo seguido: «Oye Rutivo, apúntame 20 en efectivo»). Para que funcione, la app tiene que estar en pantalla.',
-      'Di Oye Rutivo con la app abierta y te escucho. También todo seguido: Oye Rutivo, apúntame 20 en efectivo.');
+    return reply('🚗 Con la app abierta, di **«Oye Ruti»**: se abre Ruti, te contesta y te escucha. También todo seguido: «Oye Ruti, apúntame 20 en efectivo». Para que funcione, la app tiene que estar en pantalla y el asistente activado (su icono).',
+      'Di Oye Ruti con la app abierta y te escucho. También todo seguido: Oye Ruti, apúntame 20 en efectivo.');
   }
 
   // --- Órdenes: apuntar ---
@@ -829,7 +829,7 @@ function answer(t, state, now, helpers) {
 
   // --- Ayuda ---
   if (/ayuda|que (puedo|se puede) (preguntar|decir|hacer)|que puedes hacer|que sabes( hacer)?|como funcionas|para que sirves|que haces/.test(t)) {
-    return reply('🚗 **Conduciendo (manos libres):** di «Oye Rutivo» → te digo «Dime, ¿en qué puedo ayudarte?» → «Apúntame [importe] de [ingreso o gasto] de [concepto], [efectivo o tarjeta]».\nEjemplos: «Apúntame 15 euros de ingreso de primera carrera, efectivo» · «Apúntame 5 euros de gasto de peaje, tarjeta». También de un tirón: «Oye Rutivo, apúntame…». «Borra lo último» lo deshace.\n\nPuedes preguntarme o pedirme cosas como:\n• Hola, ¿qué tal?\n• ¿Qué tiempo hace? / ¿Va a llover mañana?\n• ¿Cuánto llevo hoy?\n• ¿Cuánto gané el mes pasado?\n• ¿Cuánto me debe Charly?\n• ¿Qué tengo mañana?\n• ¿Cuándo llevé a Richard?\n• ¿Cuánto gasto en gasolina?\n• ¿Cuánto IVA pago este trimestre?\n• ¿Cuántos kilómetros llevo este mes?\n• Dame el resumen del día\n• ¿Cuántas carreras llevo?\n• ¿Qué he apuntado hoy?\n• Apúntame 12 € en tarjeta\n• Ingrésame 15 con 50 en efectivo\n• Pagué 7 euros de parking\n• He echado 50 de gasoil\n• Mete 5 de propina\n• Borra lo último\n\n🚖 **Transfers:**\n• Apunta un transfer mañana a las 10 del aeropuerto a Marbella por 95 euros\n• ¿A qué hora es la recogida de John? / ¿Cómo va el vuelo de John?\n• Mándale el enlace a John\n• Dile a John que llego en 10 minutos\n• Llama a John\n• Llévame a la recogida / Llévame al aeropuerto\n• SunTours me ha pagado en efectivo\n• ¿Qué servicios tengo mañana?',
+    return reply('🚗 **Conduciendo:** di «Oye Ruti» → se abre Ruti y te dice «Dime, ¿en qué puedo ayudarte?» → «Apúntame [importe] de [ingreso o gasto] de [concepto], [efectivo o tarjeta]».\nEjemplos: «Apúntame 15 euros de ingreso de primera carrera, efectivo» · «Apúntame 5 euros de gasto de peaje, tarjeta». También de un tirón: «Oye Rutivo, apúntame…». «Borra lo último» lo deshace.\n\nPuedes preguntarme o pedirme cosas como:\n• Hola, ¿qué tal?\n• ¿Qué tiempo hace? / ¿Va a llover mañana?\n• ¿Cuánto llevo hoy?\n• ¿Cuánto gané el mes pasado?\n• ¿Cuánto me debe Charly?\n• ¿Qué tengo mañana?\n• ¿Cuándo llevé a Richard?\n• ¿Cuánto gasto en gasolina?\n• ¿Cuánto IVA pago este trimestre?\n• ¿Cuántos kilómetros llevo este mes?\n• Dame el resumen del día\n• ¿Cuántas carreras llevo?\n• ¿Qué he apuntado hoy?\n• Apúntame 12 € en tarjeta\n• Ingrésame 15 con 50 en efectivo\n• Pagué 7 euros de parking\n• He echado 50 de gasoil\n• Mete 5 de propina\n• Borra lo último\n\n🚖 **Transfers:**\n• Apunta un transfer mañana a las 10 del aeropuerto a Marbella por 95 euros\n• ¿A qué hora es la recogida de John? / ¿Cómo va el vuelo de John?\n• Mándale el enlace a John\n• Dile a John que llego en 10 minutos\n• Llama a John\n• Llévame a la recogida / Llévame al aeropuerto\n• SunTours me ha pagado en efectivo\n• ¿Qué servicios tengo mañana?',
       'Puedes preguntarme cuánto llevas, quién te debe o qué servicios tienes; pedirme que apunte una carrera, un gasto o un transfer; o que mande el enlace o un mensaje a tu cliente.');
   }
 

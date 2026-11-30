@@ -9,7 +9,6 @@ import { initI18n, initLangChoice } from './i18n.js';
 import { initTheme, renderThemeChoice } from './theme.js';
 import { initLock, isLocked, renderLockSettings } from './bloqueo.js';
 import { pauseWake, resumeWake } from './despertar.js';
-import { cancelHandsFree } from './views/manosLibres.js';
 import { initCaja, renderCaja } from './views/caja.js';
 import { initCharts } from './views/graficas.js';
 import { accountsEnabled, initAccount, renderAccount, signOutForgotPin } from './views/cuenta.js';
@@ -114,7 +113,7 @@ function drawFavicon() {
 
 // Bloqueo con PIN: lo primero, para que no se vea nada antes de desbloquear
 initLock({
-  onLock: () => { cancelHandsFree(); closeAssistant(); closeSwarm(); pauseWake(); },
+  onLock: () => { closeAssistant(); closeSwarm(); pauseWake(); },
   onUnlock: () => resumeWake(),
   onForgot: (before) => signOutForgotPin(before),
 });

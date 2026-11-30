@@ -8,7 +8,7 @@ import { findCommand, planSteps, triggerProblem, withCommand, withoutCommand } f
 import { save, S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
 import { renderRadar } from './radar.js';
-import { dockHTML, setPrefs, syncDock } from './companero.js';
+import { dockHTML, faceSVG, ringHTML, setPrefs, syncDock } from './companero.js';
 import { prefs } from '../companero.js';
 import { openAssistant } from './asistente.js';
 import { bestJourney, homeSummary } from '../mejorJornada.js';
@@ -116,34 +116,46 @@ function flashDone() {
 
 // ---------- Rutivo Predict en la pantalla principal (en el hueco del mini-enjambre) ----------
 const eur0 = (v) => (Math.round(v * 100) / 100).toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' €';
-function predictBody() {
+function recHTML() {
+  const top = (sw.approved || [])[0];
+  return top ? '<b>💡 ' + esc(top.text) + '</b><small>' + esc(top.why || '') + ' · confianza ' + esc(top.conf) + '</small>'
+    : '<b>' + (sw.runs ? '💡 Aún no hay una recomendación fiable' : 'Analizando tus datos…') + '</b><small>' + (sw.runs ? 'Con más días apuntados el equipo podrá recomendarte.' : '') + '</small>';
+}
+function kpiHTML() {
+  // El beneficio de hoy ya está en la tarjeta «Hoy» de arriba: aquí, la semana y el €/hora
   const sum = homeSummary(S, today());
   const ph = sw.results && sw.results.rentabilidad ? sw.results.rentabilidad.p.cur.perHour : null;
-  const top = (sw.approved || [])[0];
-  const rec = top ? '<div class="enj-rec"><b>💡 ' + esc(top.text) + '</b><small>' + esc(top.why || '') + ' · confianza ' + esc(top.conf) + '</small></div>'
-    : '<div class="enj-rec"><b>' + (sw.runs ? '💡 Aún no hay una recomendación fiable' : 'Analizando tus datos…') + '</b><small>' + (sw.runs ? 'Con más días apuntados el equipo podrá recomendarte.' : '') + '</small></div>';
   const ch = sum.weekChange;
-  return rec +
-    '<div class="enj-kpi"><span><small>Hoy (beneficio)</small><b>' + eur0(sum.today.net) + '</b></span>' +
-    '<span><small>Semana</small><b>' + eur0(sum.week.net) + '</b>' + (ch === null ? '' : '<em class="' + (ch >= 0 ? 'up' : 'down') + '">' + (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + ' %</em>') + '</span>' +
-    '<span><small>€/hora (30 d)</small><b>' + (ph ? eur0(ph) : '—') + '</b></span></div>' +
-    '<div class="enj-go"><button type="button" class="sec small-btn" data-enjgo="zonas">🗺️ Mapa de zonas</button><button type="button" class="sec small-btn" data-enjgo="equipo">Ver análisis</button></div>';
+  return '<span><small>Semana (beneficio)</small><b>' + eur0(sum.week.net) + '</b>' + (ch === null ? '' : '<em class="' + (ch >= 0 ? 'up' : 'down') + '">' + (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + ' % frente a la anterior</em>') + '</span>' +
+    '<span><small>€/hora (30 días)</small><b>' + (ph ? eur0(ph) : '—') + '</b></span>';
 }
+/** Rutivo Predict en el Inicio, con Ruti (su cara y el anillo de agentes) en lugar de los robots. */
 function paintMini() {
   const b = $('#enj');
   if (!b) return;
   const busy = AGENTS.some((a) => sw.agents[a.id].state === 'trabajando');
   const live = busy ? 'analizando' : swarmPaused() ? 'en pausa' : sw.runs ? 'al día' : '…';
-  const html = '<div class="enj-h"><b>RUTIVO PREDICT</b><span class="enj-live' + (busy ? ' on' : '') + '">' + live + '</span></div>' + graph(false) + '<div class="enj-line">' + esc(swarmLine(sw)) + '</div><div class="enj-body">' + predictBody() + '</div>';
-  // Solo se repinta el dibujo si no hay bolitas en vuelo (para no cortarlas)
-  if (!b.querySelector('.en-p')) b.innerHTML = html;
-  else {
-    syncGraph(b);
-    const l = b.querySelector('.enj-line'); if (l) l.textContent = swarmLine(sw);
-    const lv = b.querySelector('.enj-live');
-    if (lv) { lv.classList.toggle('on', busy); lv.textContent = live; }
-    const body = b.querySelector('.enj-body'); if (body) body.innerHTML = predictBody();
+  const name = prefs(S.cfg).name;
+  if (b.dataset.built !== 'ruti') {
+    // Se pinta una vez (para no cortar las animaciones de la cara) y luego solo se actualiza
+    b.innerHTML = '<div class="enj-h"><b>RUTIVO PREDICT</b><span class="enj-live"></span></div>' +
+      '<div class="enj-ruti"><button type="button" class="cp-who enj-face" data-cptalk aria-label="Hablar con ' + esc(name) + '">' + faceSVG() + ringHTML(sw) + '</button>' +
+      '<div class="enj-rec"></div></div><div class="enj-line"></div>' +
+      '<div class="enj-kpi"></div>' +
+      '<div class="enj-go"><button type="button" class="sec small-btn" data-enjgo="zonas">🗺️ Mapa de zonas</button><button type="button" class="sec small-btn" data-enjgo="equipo">Ver análisis</button></div>';
+    b.dataset.built = 'ruti';
   }
+  const lv = b.querySelector('.enj-live');
+  lv.classList.toggle('on', busy);
+  lv.textContent = live;
+  const face = b.querySelector('.enj-face');
+  face.dataset.state = busy ? 'thinking' : 'idle';
+  face.setAttribute('aria-label', 'Hablar con ' + name);
+  const ring = face.querySelector('.cp-ring');
+  if (ring) AGENTS.forEach((a, i) => { if (ring.children[i]) ring.children[i].className = sw.agents[a.id].state; });
+  b.querySelector('.enj-rec').innerHTML = recHTML();
+  b.querySelector('.enj-line').textContent = name + ' · ' + swarmLine(sw);
+  b.querySelector('.enj-kpi').innerHTML = kpiHTML();
 }
 
 // ---------- centro de operaciones ----------
@@ -424,7 +436,7 @@ export async function swarmAnswer(intent, said) {
 
 export function initSwarm() {
   initZonas();
-  onClick('#enj', (el, e) => { const go = e.target.closest('[data-enjgo]'); openSwarm(go ? go.dataset.enjgo : 'equipo'); });
+  onClick('#enj', (el, e) => { if (e.target.closest('[data-cptalk]')) return; const go = e.target.closest('[data-enjgo]'); openSwarm(go ? go.dataset.enjgo : 'equipo'); });
   onClick('#enjops [data-close]', () => closeSwarm());
   document.addEventListener('rutivo-companero', () => { if ($('#enjops')) paintOps(); });
   onClick('[data-cptalk]', () => openAssistant(undefined, false, { companion: true }));

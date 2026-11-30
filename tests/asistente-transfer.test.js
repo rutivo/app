@@ -110,7 +110,7 @@ test('cobrar un servicio de palabra: pregunta la forma de pago y confirma antes'
 test('callarse, ayuda, manos libres, objetivo y clientes', () => {
   for (const w of ['para', 'silencio', 'calla', 'cállate', 'basta', 'cancela']) assert.equal(q(w).kind, 'stop', w);
   assert.match(q('¿Qué puedes hacer?').text, /Transfers/);
-  assert.match(q('pon el modo manos libres').text, /Oye Rutivo/);
+  assert.match(q('pon el modo manos libres').text, /Oye Ruti»/);
   assert.match(q('¿Cuánto me queda para el objetivo?').text, /Aún no tienes un objetivo/);
   assert.match(ask('¿cuánto me falta para el objetivo?', { ...state, cfg: { ...state.cfg, objDia: 200 } }, NOW).text, /te faltan \*\*80,00\s€/);
   assert.match(q('¿Cuántos clientes tengo?').text, /pasajeros/);
