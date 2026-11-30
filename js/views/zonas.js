@@ -176,7 +176,7 @@ function paintMap(res) {
   const zones = res ? res.zones.filter((z) => z.score > 0) : [];
   const max = Math.max(0.01, ...zones.map((z) => z.score));
   for (const z of zones) {
-    L.circle([z.lat, z.lon], { radius: 260, stroke: false, fillColor: COLORS[z.level], fillOpacity: 0.25 + 0.4 * (z.score / max) }).bindTooltip(z.name + ' · ' + z.n + ' trabajo(s) parecidos · ' + eur(z.avg) + ' de media').addTo(layer);
+    L.circle([z.lat, z.lon], { radius: 260, stroke: false, fillColor: COLORS[z.level], fillOpacity: 0.25 + 0.4 * (z.score / max) }).bindTooltip(esc(z.name) + ' · ' + z.n + ' trabajo(s) parecidos · ' + eur(z.avg) + ' de media').addTo(layer);
     pts.push([z.lat, z.lon]);
   }
   const t = res && res.final && res.final.target;
