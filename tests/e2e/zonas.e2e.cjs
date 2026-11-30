@@ -19,9 +19,7 @@ for (let k = 1; k <= 30; k++) {
   STATE.mov.push({ id: 'o' + k, f, t: 'out', p: 'tarjeta', i: 6, c: 'Gasolina' });
   STATE.jor.push({ f, ki: 1000 * k, kf: 1000 * k + 120 });
 }
-let llegadas = 0;
-const ARR = { ok: true, airport: 'AGP', at: new Date(now).toISOString(), total: 9, slots: [{ from: new Date(now).toISOString(), n: 4 }, { from: new Date(now + 18e5).toISOString(), n: 2 }, { from: new Date(now + 36e5).toISOString(), n: 2 }, { from: new Date(now + 54e5).toISOString(), n: 1 }], flights: [{ n: 'FR8304', from: 'Londres', at: new Date(now + 6e5).toISOString(), t: '3' }] };
-const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';export const FLIGHT_API='https://rutivo-vuelos.pokeboostmlg.workers.dev';export const PUSH_PUBLIC_KEY='';export const APP_CHECK_SITE_KEY='';export const ASSISTANT_ENABLED=true;";
+const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';export const FLIGHT_API='';export const PUSH_PUBLIC_KEY='';export const APP_CHECK_SITE_KEY='';export const ASSISTANT_ENABLED=true;";
 
 (async () => {
   const app = await serveApp();
@@ -31,7 +29,6 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await ctx.route('**/*', (r) => {
       const u = new URL(r.request().url());
       if (u.pathname.endsWith('/js/config.js')) return r.fulfill({ contentType: 'text/javascript', body: CONFIG });
-      if (u.hostname === 'rutivo-vuelos.pokeboostmlg.workers.dev' && u.pathname === '/llegadas') { llegadas += 1; return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(ARR) }); }
       return u.hostname === '127.0.0.1' ? r.continue() : r.abort();
     });
     const page = await ctx.newPage();
@@ -62,17 +59,11 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     const fin = await page.textContent('#znfinal');
     ok('3 · recomendación real: estación María Zambrano, con distancia, confianza y alternativa', /Zona recomendada: Estación María Zambrano/.test(fin) && /Distancia: [\d,]+ km/.test(fin) && /confianza (alta|media)/.test(fin) && /Alternativa/.test(fin), fin.slice(0, 200));
     const st = await page.$$eval('#znag .zn-st li', (els) => Object.fromEntries(els.map((e) => [e.querySelector('b').textContent, e.className])));
-    ok('4 · estados reales: Eventos con llegadas reales y todos con recomendación lista', st.Eventos === 'lista' && st.Coordinador === 'lista' && st.Zonas === 'lista', JSON.stringify(st));
+    ok('4 · estados reales: Eventos espera datos (no inventa), el resto con recomendación lista', st.Eventos === 'esperando' && st.Coordinador === 'lista' && st.Zonas === 'lista', JSON.stringify(st));
     await page.waitForSelector('#znmap path.leaflet-interactive', { timeout: 8000 }).catch(() => {});
     const shapes = await page.$$eval('#znmap path.leaflet-interactive', (els) => els.length);
     ok('5 · mapa con la zona caliente, tu posición y la recomendada', shapes >= 3, shapes + ' figuras');
-    const hexes = await page.$$eval('#znmap .zn-hexlbl', (els) => els.map((e) => e.textContent));
-    ok('5b · mapa tipo demanda: hexágonos con lo que deja cada zona', hexes.length >= 1 && hexes.every((t) => /€/.test(t)), hexes.join(' | '));
-    ok('5c · llegadas reales al aeropuerto en el mapa y en Eventos', /✈️ 9/.test(await page.textContent('#znmap')) && /9 vuelo\(s\) aterrizan/.test(await page.textContent('#znfinal')));
-    await page.click('#znask');
-    await page.waitForTimeout(600);
-    ok('5d · repetir el análisis no vuelve a pedir llegadas (guardadas 30 min)', llegadas === 1, llegadas + ' consultas');
-    ok('6 · aprendizaje verificable guardado (predicciones comprobadas) y recomendación anotada', await page.evaluate(() => { const z = JSON.parse(localStorage.getItem('cajaTransfer')).cfg.zon; return !!(z && z.ml && z.ml.tested > 0 && z.recs && z.recs.length === 2); }));
+    ok('6 · aprendizaje verificable guardado (predicciones comprobadas) y recomendación anotada', await page.evaluate(() => { const z = JSON.parse(localStorage.getItem('cajaTransfer')).cfg.zon; return !!(z && z.ml && z.ml.tested > 0 && z.recs && z.recs.length === 1); }));
     await page.click('[data-znsec="mover"] summary');
     const mover = await page.textContent('[data-znsec="mover"]');
     ok('7 · ¿Me muevo o espero? con km, minutos y coste', /Km/.test(mover) && /€/.test(mover), mover.slice(0, 120));
@@ -92,19 +83,6 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.waitForFunction(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); const m = d.mov.find((x) => x.c === 'Carrera'); return m && m.z; }, null, { timeout: 8000 }).catch(() => {});
     const m = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).mov.find((x) => x.c === 'Carrera'));
     ok('11 · el cobro guarda hora y zona aproximada; importe intacto', m && /^\d\d:\d\d$/.test(m.h) && m.z === '36.720,-4.422' && m.i === 12.5, JSON.stringify(m));
-
-    // 11b · Cobro rápido en la Caja: importes repetidos, un toque, y se puede deshacer
-    const chips = await page.$$eval('#qc [data-qc]', (els) => els.map((e) => e.dataset.qc));
-    ok('11b · cobro rápido con tus importes repetidos', JSON.stringify(chips) === JSON.stringify(['18', '22']), JSON.stringify(chips));
-    await page.click('label[for="p2"]');
-    await page.click('#qc [data-qc="22"]');
-    await page.waitForTimeout(300);
-    let quick = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).mov.filter((x) => x.f === x.f && x.i === 22 && x.p === 'tarjeta'));
-    ok('11c · un toque apunta 22 € con tarjeta (forma de pago elegida) y hora', quick.length === 1 && /^\d\d:\d\d$/.test(quick[0].h));
-    await page.click('#qc [data-qcundo]');
-    await page.waitForTimeout(300);
-    quick = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).mov.filter((x) => x.i === 22 && x.p === 'tarjeta'));
-    ok('11d · «Deshacer» lo quita', quick.length === 0);
 
     // 12 · El asistente
     await page.evaluate(async () => (await import('/js/views/asistente.js')).openAssistant(undefined, true));

@@ -1740,11 +1740,8 @@ body.en-open { overflow: hidden; }
 .zn-mapw { display: grid; gap: 6px; }
 .zn-map.leaflet-container, .zn-map { background: #0b1430; }
 .zn-map .leaflet-bar a { background: rgba(10, 24, 60, .92); color: #cfe1ff; border-color: rgba(70, 150, 255, .35); }
-.zn-map.leaflet-container .leaflet-control-attribution { background: rgba(4, 12, 34, .7); color: #8fa9cf; } .zn-map .leaflet-control-attribution a { color: #9db7dc; }
+.zn-map .leaflet-control-attribution { background: rgba(4, 12, 34, .7); color: #8fa9cf; } .zn-map .leaflet-control-attribution a { color: #9db7dc; }
 .zn-map { height: 280px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(70, 150, 255, .35); background: #0b1430; }
-.leaflet-tooltip.zn-hexlbl { background: rgba(4, 12, 34, .78); color: #fff; border: 0; box-shadow: none; font: 800 11px Manrope, system-ui, sans-serif; padding: 1px 5px; border-radius: 8px; }
-.leaflet-tooltip.zn-hexlbl::before { display: none; }
-.zn-plane { display: flex !important; align-items: center; justify-content: center; background: rgba(10, 24, 60, .9); color: #fff; border: 1px solid #38bdf8; border-radius: 999px; font: 800 12px Manrope, system-ui, sans-serif; box-shadow: 0 0 10px rgba(56, 189, 248, .6); }
 .zn-tiles { filter: invert(1) hue-rotate(185deg) brightness(.8) contrast(.95) saturate(.5); }
 .zn-off { padding: 16px; }
 .zn-leg { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: #9db7dc; }
@@ -1826,10 +1823,3 @@ body.en-open { overflow: hidden; }
 @keyframes en-scanbar { from { transform: translateX(-3.8px); } to { transform: translateX(3.8px); } }
 @keyframes en-tipblink { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .en-n .rb-eyes, .en-n.trabajando .rb-scan, .en-n.trabajando .rb-tip { animation: none !important; } }
-
-/* Cobro rápido (Caja) */
-.qc { margin-bottom: 12px; }
-.qc-h { display: grid; gap: 2px; margin-bottom: 8px; } .qc-h small { color: var(--mut, #8fa9cf); font-size: 12px; }
-.qc-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
-.qc-row button { margin: 0; min-height: 52px; font-size: 17px; font-weight: 800; }
-.qc-undo { width: 100%; margin: 0; }

@@ -190,38 +190,3 @@ test('el asistente entiende «¿dónde me conviene trabajar?» y se puede usar e
   const S = { mov: [], srv: [], gas: [], jor: [], fac: [], prv: [], huc: [], cli: {}, cfg: {} };
   assert.equal(planSteps('dónde me conviene trabajar', S).steps.length, 1);
 });
-
-test('llegadas a Málaga: resumen real por media hora, sin cancelados ni repetidos, y lo que aporta al enjambre', async () => {
-  const { simplifyArrivals, madridLocal } = await import('../worker/vuelos.js');
-  const { eventsOf, hexagon } = await import('../js/zonas.js');
-  const now = Date.parse('2026-11-30T09:00:00Z');
-  const mk = (n, utc, status = 'Expected', extra = {}) => ({ number: n, status, movement: { airport: { municipalityName: 'London' }, scheduledTime: { utc: utc + 'Z' }, terminal: '3' }, ...extra });
-  const data = { arrivals: [mk('FR 1', '2026-11-30 09:10'), mk('FR 1', '2026-11-30 09:10'), mk('U2 2', '2026-11-30 09:40'), mk('IB 3', '2026-11-30 09:45', 'Canceled'), mk('VY 4', '2026-11-30 12:30'), mk('LS 5', '2026-11-30 10:50')] };
-  const a = simplifyArrivals(data, now);
-  assert.equal(a.total, 3, 'sin repetidos, sin cancelados y solo las próximas 2 h');
-  assert.deepEqual(a.slots.map((s) => s.n), [1, 1, 0, 1]);
-  assert.equal(a.flights[0].n, 'FR1');
-  assert.equal(madridLocal(now), '2026-11-30T10:00');
-  const e = eventsOf(a);
-  assert.equal(e.available, true);
-  assert.match(e.note, /3 vuelo\(s\) aterrizan en Málaga/);
-  assert.match(e.note, /no dice cuántos pasajeros/);
-  assert.equal(eventsOf(null).available, false);
-  assert.equal(eventsOf({ error: 'sin conexión' }).error, true);
-  assert.equal(eventsOf({ night: true, total: null }).total, null);
-  const h = hexagon(36.72, -4.42);
-  assert.equal(h.length, 6);
-  assert.ok(h.every(([la, lo]) => Math.abs(la - 36.72) < 0.003 && Math.abs(lo + 4.42) < 0.004));
-});
-
-test('motor: con llegadas, Eventos trabaja con el dato real; si falla, error de conexión y lo demás sigue', async () => {
-  const S = data();
-  const { it, run } = createIntel({ now: () => NOW });
-  const r = await run({ state: S, pos: CENTRO, geo: GEO, arrivals: async () => ({ ok: true, total: 7, slots: [{ from: NOW.toISOString(), n: 4 }], flights: [] }) });
-  assert.equal(it.agents.eventos.state, 'lista');
-  assert.ok(r.final.notes.some((n) => /7 vuelo/.test(n)));
-  const { it: it2, run: run2 } = createIntel({ now: () => NOW });
-  const r2 = await run2({ state: S, pos: CENTRO, geo: GEO, arrivals: async () => ({ error: 'sin conexión' }) });
-  assert.equal(it2.agents.eventos.state, 'error');
-  assert.equal(r2.final.headline, 'Zona recomendada: Estación María Zambrano');
-});

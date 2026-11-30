@@ -306,7 +306,7 @@ export function coordinate({ cov, zones, predictions, move, cost, events }) {
   const notes = [];
   if (cov.level === 'sin datos' || cov.level === 'baja') notes.push('Pocos datos todavía (' + cov.obs + ' trabajos con lugar y hora): las recomendaciones son orientativas.');
   if (!cost.real) notes.push('Coste por km de referencia (0,10 €/km): apunta km en Jornada para usar el tuyo.');
-  if (events && events.note) notes.push(events.note);
+  if (events && !events.available) notes.push(events.note);
   const p60 = predictions.find((p) => p.minutes === 60);
   const target = move.best || (zones[0] && zones[0].score > 0 ? zones[0] : null);
   if (target && p60 && p60.zones.length && !p60.zones.some((z) => z.k === target.k)) notes.push('Ojo: en la próxima hora ' + target.name + ' pierde fuerza; sube ' + p60.zones[0].name + '.');
@@ -341,32 +341,4 @@ export function dailyReport(recs, obs, day) {
     const there = after.filter((o) => cellOf(o.lat, o.lon).k === r.k);
     return { ...r, worked: after.length, there: there.length, eur: r2(there.reduce((a, o) => a + o.i, 0)) };
   });
-}
-
-// ---------- agente Eventos: llegadas de vuelos al aeropuerto (dato real, AeroDataBox) ----------
-const hmIso = (iso) => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-/**
- * Lo que aportan las llegadas a Málaga. `arr` = respuesta del servicio de vuelos, o null si no hay servicio,
- * o {error} si falló. Nunca se inventa: sin datos, lo dice. Conciertos, partidos y ferias: sin fuente aún.
- */
-export function eventsOf(arr) {
-  const others = 'Conciertos, partidos y ferias: sin fuente conectada todavía (no los invento).';
-  if (!arr) return { available: false, note: 'Eventos: sin fuente pública conectada todavía (no invento conciertos ni partidos).' };
-  if (arr.error) return { available: false, error: true, note: 'Vuelos: no he podido consultar las llegadas (' + arr.error + '). ' + others };
-  if (arr.night || arr.total === null) return { available: true, total: null, note: 'Vuelos: de 0:00 a 6:00 no se consultan llegadas. ' + others };
-  const peak = (arr.slots || []).reduce((a, s) => (s.n > (a ? a.n : -1) ? s : a), null);
-  return {
-    available: true,
-    total: arr.total,
-    peak: peak && peak.n ? { at: hmIso(peak.from), n: peak.n } : null,
-    flights: (arr.flights || []).slice(0, 8),
-    at: arr.at,
-    note: '✈️ ' + arr.total + ' vuelo(s) aterrizan en Málaga en las próximas 2 h' + (peak && peak.n ? ' (más a partir de las ' + hmIso(peak.from) + ': ' + peak.n + ' en media hora)' : '') + '. Dato real de llegadas; no dice cuántos pasajeros cogerán taxi.',
-  };
-}
-
-/** Hexágono (estilo mapa de demanda) alrededor del centro de una zona: 6 puntos [lat, lon]. */
-export function hexagon(lat, lon, r = CELL * 0.62) {
-  const k = 1 / Math.cos((lat * Math.PI) / 180);
-  return Array.from({ length: 6 }, (_, i) => { const a = (Math.PI / 3) * i + Math.PI / 6; return [r2c(lat + r * Math.sin(a)), r2c(lon + r * k * Math.cos(a))]; });
 }

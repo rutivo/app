@@ -9,10 +9,6 @@
 // Con el avión en el aire, la app pide  GET /pos?hex=4ca7b3  para moverlo en
 // el mapa: sale de redes ADS-B gratuitas (adsb.lol y, si falla, airplanes.live),
 // así que no gasta consultas de AeroDataBox.
-//
-// Para el mapa de zonas, la app pide  GET /llegadas  : aviones que aterrizan en
-// Málaga (AGP) en las próximas 2 horas. Se guarda 30 minutos en caché para TODOS
-// los conductores y solo se consulta de 6:00 a 24:00: como mucho 36 consultas al día.
 
 import { validSubscription } from './push.js';
 
@@ -21,7 +17,6 @@ const CACHE_SECONDS = 300;
 const POS_SECONDS = 30;
 const ADSB = ['https://api.adsb.lol/v2/hex/', 'https://api.airplanes.live/v2/hex/'];
 const ADB = 'https://aerodatabox.p.rapidapi.com';
-const ARR_SECONDS = 1800;
 
 const SECURITY = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'cross-origin',
@@ -32,7 +27,7 @@ const json = (body, status, headers) =>
   new Response(JSON.stringify(body), { status, headers: { ...SECURITY, ...headers, 'content-type': 'application/json; charset=utf-8' } });
 
 // Límite por persona (IP) y hora de consultas que salen fuera de la caché.
-const LIMITS = { flight: 40, pos: 400, avisos: 120, flightAll: 250, llegadas: 60, llegadasAll: 3 };
+const LIMITS = { flight: 40, pos: 400, avisos: 120, flightAll: 250 };
 const GLOBAL = { headers: new Headers({ 'CF-Connecting-IP': 'todos' }) };
 /** true si esta IP aún puede hacer otra consulta de tipo `kind` esta hora. */
 async function allowed(cache, request, kind, ctx) {
@@ -94,55 +89,6 @@ export function simplify(list, day = '') {
     model: f.aircraft ? f.aircraft.model || '' : '',
     pos: location(f.location),
   };
-}
-
-/** Hora local de Madrid «AAAA-MM-DDTHH:mm» (AeroDataBox pide horas locales del aeropuerto). */
-export function madridLocal(ms) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute;
-}
-
-/**
- * Resume las llegadas a AGP: cuántos aviones aterrizan, por media hora y por terminal.
- * Solo pasajeros (sin cancelados, sin carga, sin códigos compartidos repetidos).
- */
-export function simplifyArrivals(data, nowMs = Date.now()) {
-  const list = (data && Array.isArray(data.arrivals) ? data.arrivals : []).filter((f) => f && !/Canceled|CanceledUncertain|Diverted/i.test(f.status || '') && !f.isCargo);
-  const flights = [];
-  const seen = new Set();
-  for (const f of list) {
-    const m = f.movement || f.arrival || {};
-    const t = iso(m.revisedTime) || iso(m.predictedTime) || iso(m.scheduledTime);
-    const ms = t ? Date.parse(t) : NaN;
-    if (!Number.isFinite(ms) || ms < nowMs - 10 * 6e4 || ms > nowMs + 2 * 36e5) continue;
-    const key = (f.number || '') + '|' + ms;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    flights.push({ n: String(f.number || '').replace(/\s/g, ''), from: m.airport ? m.airport.municipalityName || m.airport.shortName || m.airport.name || '' : '', at: new Date(ms).toISOString(), t: m.terminal || '' });
-  }
-  flights.sort((a, b) => a.at.localeCompare(b.at));
-  const slots = [0, 1, 2, 3].map((i) => ({ from: new Date(nowMs + i * 18e5).toISOString(), n: flights.filter((x) => { const d = Date.parse(x.at) - nowMs; return d >= i * 18e5 - (i ? 0 : 6e5) && d < (i + 1) * 18e5; }).length }));
-  return { ok: true, airport: 'AGP', at: new Date(nowMs).toISOString(), total: flights.length, slots, flights: flights.slice(0, 40) };
-}
-
-/** Llegadas a AGP de las próximas 2 h (con caché compartida de 30 min). null si no se puede. */
-export async function arrivalsFor(env, cache, nowMs = Date.now()) {
-  const bucket = Math.floor(nowMs / (ARR_SECONDS * 1000));
-  const key = new Request('https://cache.rutivo/llegadas/AGP/' + bucket);
-  const hit = await cache.match(key);
-  if (hit) return hit.json();
-  const h = +madridLocal(nowMs).slice(11, 13);
-  if (h < 6) return { ok: true, airport: 'AGP', at: new Date(nowMs).toISOString(), total: null, slots: [], flights: [], night: true };
-  const from = madridLocal(nowMs - 10 * 6e4);
-  const to = madridLocal(nowMs + 2 * 36e5);
-  const res = await fetch(ADB + '/flights/airports/iata/AGP/' + from + '/' + to + '?withLeg=false&direction=Arrival&withCancelled=false&withCodeshared=false&withCargo=false&withPrivate=false&withLocation=false', {
-    headers: { 'X-RapidAPI-Key': String(env.RAPIDAPI_KEY || '').trim(), 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' },
-  });
-  if (!res.ok && res.status !== 204) return null;
-  const body = simplifyArrivals(res.status === 204 ? {} : await res.json(), nowMs);
-  await cache.put(key, new Response(JSON.stringify(body), { headers: { 'cache-control': 'max-age=' + ARR_SECONDS } }));
-  return body;
 }
 
 /** Posición en directo por el código del transpondedor (gratis). */
@@ -299,17 +245,6 @@ export default {
       if (!p) return json({ error: 'upstream' }, 502, cors);
       ctx.waitUntil(cache.put(key, new Response(JSON.stringify(p), { headers: { 'cache-control': 'max-age=' + POS_SECONDS } })));
       return json(p, 200, { ...cors, 'x-cache': 'miss' });
-    }
-    if (url.pathname === '/llegadas') {
-      if (!(await allowed(cache, request, 'llegadas', ctx))) return json({ error: 'too_many' }, 429, cors);
-      const key = new Request('https://cache.rutivo/llegadas/AGP/' + Math.floor(Date.now() / (ARR_SECONDS * 1000)));
-      const got = await cache.match(key);
-      if (got) return json(await got.json(), 200, { ...cors, 'x-cache': 'hit' });
-      // Tope global: como mucho 3 consultas por hora a AeroDataBox, las pidan los conductores que las pidan
-      if (!(await allowed(cache, GLOBAL, 'llegadasAll', ctx))) return json({ error: 'busy' }, 503, cors);
-      const body = await arrivalsFor(env, cache);
-      if (!body) return json({ error: 'upstream' }, 502, cors);
-      return json(body, 200, { ...cors, 'x-cache': 'miss' });
     }
     if (url.pathname !== '/flight') return json({ error: 'not_found' }, 404, cors);
     const n = (url.searchParams.get('n') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
