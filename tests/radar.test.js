@@ -131,7 +131,7 @@ test('analista: cada consejo trae qué detectó, datos, acción y confianza; nun
     assert.doesNotMatch((r.title + r.action).toLowerCase(), /sube (el|los) precio|subir (el|los|tus) precio|cambia(r)? (la|las) tarifa/);
   }
   assert.ok(out.recommendations.some((r) => r.id === 'gasto-lavados'));
-  assert.equal(out.agents.length, 6);
+  assert.equal(out.agents.length, 9);
 });
 
 test('combustible: ahorro por gasolinera calculado con tus litros reales', () => {

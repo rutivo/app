@@ -11,8 +11,11 @@
   (Whisper small para órdenes, base para «Oye Rutivo»), `despertar.js`, `kws.js`, `microfono.js`.
 - Worker Cloudflare (`worker/`): vuelos (AeroDataBox) y avisos push. Config pública: `js/config.js`.
 - Tema Futurista (por defecto): `js/theme.js` (data-theme="elegante" + data-fx="neon"), CSS al final de `css/styles.css`, piezas `.fx-only` en `js/views/caja.js` (#fxst, anillo, gráfica).
-- Enjambre: motor `js/enjambre.js` (7 agentes reales, historial, onLearn → S.cfg.radar), comandos aprendidos `js/enjambreComandos.js` (S.cfg.cmds, solo consultas,
-  confirmación), vista `js/views/enjambre.js` (#enj en la Caja + centro de operaciones; pestaña Análisis = Radar). Gancho en `views/asistente.js` → swarmTurn().
+- Enjambre (un solo motor): `js/enjambre.js` (8 agentes: coordinador, datos, zonas, predictor, rentabilidad, eventos, aprendizaje, supervisión;
+  estados terminado/esperando/error, «pausado» si `S.cfg.enj.auto === false`; `approve()` = máx. 3 conclusiones, una por tema; memoria
+  `onLearn` → S.cfg.radar y `onMemory` → S.cfg.zon {ml, pred}). Zonas `js/zonas.js` (+ `zonasCaptura.js`: `h`/`z` en cobros si S.cfg.zon.on),
+  calendario/festivos `js/calendario.js`. Comandos `js/enjambreComandos.js` (S.cfg.cmds). Vista `js/views/enjambre.js` (+ pestaña Zonas
+  `js/views/zonas.js`, mapa Leaflet de vendor/). Gancho en `views/asistente.js` → swarmTurn().
 - Radar (ahora dentro del enjambre → Análisis): `js/radar.js` (rentabilidad, previsión, auditor de datos), `js/radarAnalista.js` (6 analistas + coordinador + aprendizaje en `S.cfg.radar`),
   `js/radarSim.js` (simulador, sin escribir), vista `js/views/radar.js`. Dinero solo de `S.mov`; `S.gas` litros, `S.jor` horas/km, `S.srv` hora/proveedor.
 - Seguridad: `SEGURIDAD.md`. Aviso legal y privacidad: `legal.html`.

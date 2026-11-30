@@ -8,21 +8,28 @@ import { findCommand, planSteps, triggerProblem, withCommand, withoutCommand } f
 import { save, S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
 import { renderRadar } from './radar.js';
-import { initZonas, leaveZonas, paintZonas, zonasHTML, zonesAnswer } from './zonas.js';
+import { afterZones, cachedGeo, initZonas, leaveZonas, paintZonas, zonasHTML, zonesAnswer } from './zonas.js';
+import { currentPosition, lastPosition, trafficFactor } from '../ruta.js';
 
 // Posiciones en el dibujo (el Coordinador en el centro)
-const POS = { coordinador: [170, 44], datos: [30, 24], rentabilidad: [84, 60], servicios: [112, 16], aprendizaje: [228, 16], asistencia: [256, 60], supervision: [310, 24] };
-const LINKS = [['coordinador', 'datos'], ['coordinador', 'rentabilidad'], ['coordinador', 'servicios'], ['coordinador', 'aprendizaje'], ['coordinador', 'asistencia'], ['coordinador', 'supervision'],
-  ['datos', 'rentabilidad'], ['rentabilidad', 'servicios'], ['servicios', 'aprendizaje'], ['aprendizaje', 'supervision'], ['asistencia', 'aprendizaje']];
-const STATE_TXT = { disponible: 'Disponible', trabajando: 'Trabajando', terminado: 'Terminado', error: 'Error' };
-const KIND_TAG = { datos: ['ok', '✔ comprobado'], rentabilidad: ['ok', '✔ datos reales'], servicios: ['ok', '✔ datos reales'], aprendizaje: ['rec', '💡 recomendación'], supervision: ['ok', '✔ revisado'], coordinador: ['', ''], asistencia: ['', ''] };
+const POS = { coordinador: [170, 46], datos: [22, 28], zonas: [60, 64], predictor: [98, 24], rentabilidad: [132, 66], eventos: [210, 66], aprendizaje: [258, 26], supervision: [314, 60] };
+const LINKS = [['coordinador', 'datos'], ['coordinador', 'zonas'], ['coordinador', 'predictor'], ['coordinador', 'rentabilidad'], ['coordinador', 'eventos'], ['coordinador', 'aprendizaje'], ['coordinador', 'supervision'],
+  ['datos', 'zonas'], ['zonas', 'predictor'], ['predictor', 'aprendizaje'], ['aprendizaje', 'supervision'], ['datos', 'rentabilidad']];
+const STATE_TXT = { disponible: 'En espera', trabajando: 'Trabajando', terminado: 'Completado', esperando: 'Esperando datos', error: 'Error', pausado: 'Pausado' };
+const KIND_TAG = { datos: ['ok', '✔ comprobado'], rentabilidad: ['ok', '✔ datos reales'], zonas: ['ok', '✔ tus trabajos'], predictor: ['rec', '≈ estimación'], eventos: ['ok', '✔ calendario oficial'], aprendizaje: ['rec', '💡 comprobado'], supervision: ['ok', '✔ revisado'], coordinador: ['', ''] };
 
 const tick = () => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => setTimeout(r, 0)) : setTimeout(r, 0)));
 const engine = createSwarm({
   onChange: () => paint(),
   onLearn: (learn) => { S.cfg.radar = learn; save(); },
+  onMemory: (patch) => { S.cfg.zon = { ...(S.cfg.zon || {}), ...patch }; save(); },
   tick,
 });
+let lastPos = null;
+/** Pausado = el conductor ha desactivado el análisis automático (sigue pudiendo pedirlo). */
+export const swarmPaused = () => !!(S.cfg.enj && S.cfg.enj.auto === false);
+const shown = (id) => { const st = sw.agents[id].state; return swarmPaused() && (st === 'disponible' || st === 'terminado') ? 'pausado' : st; };
+export const swarmPos = () => lastPos;
 const sw = engine.sw;
 let tab = 'equipo';
 let lastLogLen = 0;
@@ -34,7 +41,7 @@ const IDEAS = ['cuánto llevo hoy', 'cuánto llevo esta semana', 'mis servicios 
 
 // ---------- dibujo del enjambre ----------
 // Cada agente es un mini robot: el mismo modelo, con su color de identificación (pecho y antena).
-const ACCENT = { coordinador: '#a78bfa', datos: '#38bdf8', rentabilidad: '#34d399', servicios: '#fbbf24', aprendizaje: '#f472b6', asistencia: '#22d3ee', supervision: '#fb923c' };
+const ACCENT = { coordinador: '#a78bfa', datos: '#38bdf8', zonas: '#60a5fa', predictor: '#22d3ee', rentabilidad: '#34d399', eventos: '#fbbf24', aprendizaje: '#f472b6', supervision: '#fb923c' };
 export const ROBOT =
   '<line class="rb-ant" x1="0" y1="-9" x2="0" y2="-12.5"/><circle class="rb-tip" cy="-13.4" r="1.7"/>' +
   '<rect class="rb-ear" x="-10" y="-5.5" width="2.2" height="5" rx="1"/><rect class="rb-ear" x="7.8" y="-5.5" width="2.2" height="5" rx="1"/>' +
@@ -49,7 +56,7 @@ function graph(big) {
   const link = ([a, b]) => '<line class="' + (busy(a) || busy(b) ? 'live' : '') + '" x1="' + POS[a][0] + '" y1="' + POS[a][1] + '" x2="' + POS[b][0] + '" y2="' + POS[b][1] + '" data-l="' + a + '-' + b + '"/>';
   const node = (a, i) => {
     const [x, y] = POS[a.id];
-    const st = sw.agents[a.id].state;
+    const st = shown(a.id);
     const boss = a.id === 'coordinador';
     const s = (boss ? 1.2 : 0.95) * (big ? 1.15 : 1);
     // .en-f: flotación suave en espera (cada agente a su ritmo). El trabajo real se ve con .trabajando
@@ -59,7 +66,7 @@ function graph(big) {
       '<g transform="scale(' + s + ')">' + ROBOT + '</g>' +
       (big ? '<text y="' + (boss ? 26 : 22) + '">' + esc(a.name) + '</text>' : '') + '</g></g>';
   };
-  return '<svg class="en-g' + (big ? ' big' : '') + '" viewBox="0 0 340 ' + (big ? 92 : 76) + '" aria-hidden="true"><g class="en-links">' + LINKS.map(link).join('') + '</g><g class="en-packets"></g>' + AGENTS.map(node).join('') + '</svg>';
+  return '<svg class="en-g' + (big ? ' big' : '') + '" viewBox="0 0 340 ' + (big ? 94 : 80) + '" aria-hidden="true"><g class="en-links">' + LINKS.map(link).join('') + '</g><g class="en-packets"></g>' + AGENTS.map(node).join('') + '</svg>';
 }
 
 /** Una bolita de luz de un agente a otro, solo cuando hay un mensaje real. */
@@ -86,7 +93,7 @@ function packet(from, to) {
 
 /** Actualiza estados y conexiones de un dibujo ya pintado (sin cortar las bolitas en vuelo). */
 function syncGraph(root) {
-  for (const a of AGENTS) { const n = root.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + sw.agents[a.id].state + (n.classList.contains('just') ? ' just' : '')); }
+  for (const a of AGENTS) { const n = root.querySelector('[data-ag="' + a.id + '"]'); if (n) n.setAttribute('class', 'en-n ' + shown(a.id) + (n.classList.contains('just') ? ' just' : '')); }
   for (const [a, b] of LINKS) { const l = root.querySelector('[data-l="' + a + '-' + b + '"]'); if (l) l.classList.toggle('live', sw.agents[a].state === 'trabajando' || sw.agents[b].state === 'trabajando'); }
 }
 
@@ -123,18 +130,29 @@ const hm = (t) => new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', min
 const nameOf = (id) => (AGENTS.find((a) => a.id === id) || {}).name || id;
 
 function opsEquipo() {
-  const recs = sw.results && sw.results.aprendizaje ? sw.results.aprendizaje.ana.recommendations.filter((r) => r.kind !== 'falta') : [];
   const f = sw.results && sw.results.rentabilidad ? sw.results.rentabilidad.f : null;
-  return '<div class="en-cards">' + AGENTS.map((a) => {
-    const x = sw.agents[a.id];
-    const tag = KIND_TAG[a.id];
-    return '<div class="en-card ' + x.state + '"><div class="en-ch"><span>' + a.icon + '</span><b>' + esc(a.name) + '</b><i class="en-st">' + STATE_TXT[x.state] + '</i></div>' +
-      '<small>' + esc(a.role) + '</small>' +
-      (x.task ? '<div class="en-task">' + (x.state === 'trabajando' ? '⏳ ' : '') + esc(x.task) + '</div>' : '') +
-      (x.last ? '<div class="en-res">' + (tag[1] && x.state === 'terminado' ? '<em class="en-tag ' + tag[0] + '">' + tag[1] + '</em> ' : '') + esc(x.last) + (x.ms ? ' <span>· ' + x.ms + ' ms</span>' : '') + '</div>' : '') + '</div>';
-  }).join('') + '</div>' +
+  const paused = swarmPaused();
+  const approved = sw.approved || [];
+  return '<h3>✅ Conclusiones aprobadas por el Coordinador</h3>' +
+    (approved.length ? '<ul class="en-recs en-ok">' + approved.map((c) => '<li><b>' + esc(c.text) + '</b><small>' + esc(c.why || '') + ' · confianza ' + esc(c.conf) + ' · ' + esc(nameOf(c.from)) + '</small></li>').join('') + '</ul>'
+      : '<div class="en-mut">' + (sw.runs ? 'Nada aprobado todavía: con más datos habrá conclusiones.' : 'Aún no ha terminado el primer análisis.') + '</div>') +
+    '<button type="button" class="sec" data-entab="analisis">Ver todos los consejos y sus datos</button>' +
+    '<div class="en-cards">' + AGENTS.map((a) => {
+      const x = sw.agents[a.id];
+      const st = shown(a.id);
+      const tag = KIND_TAG[a.id] || ['', ''];
+      const errs = sw.issues.filter((i) => i.from === a.id && i.level !== 'info');
+      const pend = [a.pending, st === 'esperando' ? x.last : ''].filter(Boolean);
+      return '<div class="en-card ' + st + '"><div class="en-ch"><span>' + a.icon + '</span><b>' + esc(a.name) + '</b><i class="en-st">' + STATE_TXT[st] + '</i></div>' +
+        '<small>' + esc(a.role) + '</small>' +
+        '<small class="en-uses">Usa: ' + esc(a.uses) + '</small>' +
+        (x.task ? '<div class="en-task">' + (st === 'trabajando' ? '⏳ ' : '') + esc(x.task) + '</div>' : '') +
+        (x.last && st !== 'esperando' ? '<div class="en-res">' + (tag[1] && x.state === 'terminado' ? '<em class="en-tag ' + tag[0] + '">' + tag[1] + '</em> ' : '') + esc(x.last) + (x.ms ? ' <span>· ' + x.ms + ' ms</span>' : '') + '</div>' : '') +
+        (pend.length ? '<div class="en-pend">⏸ Pendiente: ' + pend.map(esc).join(' · ') + '</div>' : '') +
+        (errs.length ? '<div class="en-err">⚠ ' + errs.map((i) => esc(i.text)).join('<br>⚠ ') + '</div>' : '') + '</div>';
+    }).join('') + '</div>' +
     (f && f.available ? '<div class="en-box"><em class="en-tag est">≈ estimación</em> Previsión del cierre del mes: <b>' + eur(f.net) + '</b> (entre ' + eur(f.low) + ' y ' + eur(f.high) + ')</div>' : '') +
-    '<h3>💡 Consejos del equipo</h3>' + (recs.length ? '<ul class="en-recs">' + recs.slice(0, 4).map((r) => '<li><b>' + esc(r.title) + '</b><small>' + esc(nameOf(r.agent === 'financiero' ? 'servicios' : r.agent === 'auditor' ? 'datos' : 'aprendizaje')) + ' · confianza ' + esc(r.confidence) + (r.impact && r.impact.eur ? ' · ≈ ' + eur(r.impact.eur) + (r.impact.once ? '' : '/mes') + ' (estimación)' : '') + '</small></li>').join('') + '</ul><button type="button" class="sec" data-entab="analisis">Ver todos los consejos y sus datos</button>' : '<div class="en-mut">Sin consejos todavía: con más días apuntados habrá más que estudiar.</div>');
+    '<label class="zn-sw en-auto"><input type="checkbox" id="enauto"' + (paused ? '' : ' checked') + '><span><b>Análisis automático</b><small>' + (paused ? 'Pausado: los agentes solo trabajan cuando pulsas «Analizar ahora» o se lo pides al asistente.' : 'Los agentes trabajan solo cuando cambian tus datos (o cada media hora para Zonas, con la app abierta). Todo en tu móvil, 0 €.') + '</small></span></label>';
 }
 
 function opsActividad() {
@@ -250,13 +268,31 @@ function paint() {
   if (!$('#enjops') && tab === 'analisis') tab = 'equipo';
 }
 
-/** Lanza el análisis cuando cambian los datos (con un respiro para no frenar la app). */
+/**
+ * Lo que Zonas necesita sin gastar nada: tu posición solo si YA diste permiso (nunca pregunta aquí;
+ * vale una de hace 10 min) y las direcciones de Transfer ya localizadas (sin conexión).
+ */
+async function zonesIO(extra = {}) {
+  const pos = await currentPosition(false, 10).catch(() => null);
+  lastPos = pos || lastPosition();
+  return { pos: lastPos, geo: cachedGeo(), traffic: trafficFactor(new Date()), at: Date.now(), ...extra };
+}
+
+/** Lanza el análisis cuando cambian los datos (con un respiro para no frenar la app). Pausado: no. */
 export function scheduleSwarm(delay = 700) {
   clearTimeout(timer);
+  if (swarmPaused()) { paintMini(); return; }
   timer = setTimeout(() => {
-    const go = () => engine.run(() => S, today()).catch(() => {});
+    const go = async () => {
+      try { const r = await engine.run(() => S, today(), { zones: await zonesIO() }); if (r && r.ok) afterZones(true); } catch { /* cada agente informa de su error */ }
+    };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 2000 }); else go();
   }, delay);
+}
+
+/** Análisis pedido por el conductor (o por Zonas): espera al automático si lo hay y localiza direcciones nuevas. */
+export async function runSwarmNow({ force = true, geocode = null, reason = 'pedido por el conductor' } = {}) {
+  return engine.run(() => S, today(), { reason, force, zones: await zonesIO(geocode ? { geocode } : {}) });
 }
 
 /** Para pintar el mini-enjambre con el resto de la app. */
@@ -286,15 +322,15 @@ export async function swarmAnswer(intent, said) {
       : { text: 'Todavía no me has enseñado ningún comando. Prueba: «Aprende: cuando diga “cierre”, analiza todo».', speech: 'Todavía no me has enseñado ningún comando.' };
   }
   const out = await engine.assist(said, intent.agent, async () => {
-    await engine.run(() => S, today(), { reason: 'orden del conductor', force: intent.id === 'analizar' });
+    await engine.run(() => S, today(), { reason: 'orden del conductor', force: intent.id === 'analizar', zones: await zonesIO() });
     return { summary: 'Respuesta preparada con el agente ' + nameOf(intent.agent) };
   });
   const res = sw.results;
   if (!out || !res) return { text: '⚠️ El equipo no ha podido terminar el análisis. Inténtalo de nuevo en un momento.', speech: 'No he podido terminar el análisis.' };
-  engine.say(intent.agent, 'asistencia', 'Resultado enviado al conductor');
+  engine.say(intent.agent, 'coordinador', 'Resultado enviado al conductor');
   const recs = res.aprendizaje ? res.aprendizaje.ana.recommendations.filter((r) => r.kind !== 'falta' && r.kind !== 'logro') : [];
   if (intent.id === 'rentables') {
-    const sr = res.servicios && res.servicios.sr;
+    const sr = res.rentabilidad && res.rentabilidad.sr;
     if (!sr || !sr.count) return { text: '🚖 No hay servicios de Transfer en los últimos 90 días: no puedo compararlos. Los cobros del taxímetro de la Caja no guardan proveedor ni trayecto.', speech: 'No hay servicios de Transfer en los últimos 90 días para comparar.' };
     const prov = sr.providers.filter((p) => p.n >= 1).slice(0, 3);
     const band = sr.bands.filter((b) => b.n >= 2).sort((a, b) => b.avg - a.avg)[0];
@@ -332,7 +368,17 @@ export function initSwarm() {
   onClick('#enj', () => openSwarm('equipo'));
   onClick('#enjops [data-close]', () => closeSwarm());
   onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
-  onClick('#enrun', () => { engine.run(() => S, today(), { reason: 'pedido desde el panel', force: true }); });
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'enauto') return;
+    S.cfg.enj = { ...(S.cfg.enj || {}), auto: e.target.checked };
+    save();
+    toast(e.target.checked ? 'Análisis automático activado' : 'Análisis automático pausado');
+    paintOps();
+    scheduleSwarm(0);
+  });
+  // Zonas: con la app abierta y datos localizados, la predicción se renueva cada media hora (sin repetir si no cambia)
+  setInterval(() => { if (typeof document !== 'undefined' && document.visibilityState === 'visible' && !swarmPaused()) scheduleSwarm(0); }, 5 * 6e4);
+  onClick('#enrun', () => { runSwarmNow({ reason: 'pedido desde el panel' }); });
   const paintProp = () => { const b = $('#encprop'); if (b) b.innerHTML = cmdProposal(); };
   document.addEventListener('input', (e) => {
     if (e.target.id === 'enctrig' || e.target.id === 'encinstr') {

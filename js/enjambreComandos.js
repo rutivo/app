@@ -21,9 +21,9 @@ export function swarmIntent(input) {
   if (/\b(abre|abreme|ensename|muestrame|ver)\b.*\b(enjambre|agentes|centro de operaciones|radar)\b|^(enjambre|radar|centro de operaciones)$/.test(t)) return { id: 'abrir', agent: 'coordinador' };
   if (/(donde|en que|en que cosas|por donde)\b.*\b(pierdo|perdiendo|se me va|se va el dinero)|\bpoco rentable|\bno (me )?(son|es) rentable|\bme sale caro/.test(t)) return { id: 'perdidas', agent: 'aprendizaje' };
   if (/(reducir|bajar|recortar|ahorrar)\b.*\b(gasto|gastos|gasolina|combustible)|\bcomo (puedo )?ahorrar|\bahorro\b/.test(t)) return { id: 'ahorro', agent: 'aprendizaje' };
-  if (/(servicio|servicios|proveedor|proveedores|agencia|agencias|cliente|clientes|franja|franjas|trayecto|trayectos)\b.*\b(rentable|rentables|mejor|mejores|mas dinero|mas me (dan|dejan))|\b(mas rentables?|mejores servicios)\b/.test(t)) return { id: 'rentables', agent: 'servicios' };
+  if (/(servicio|servicios|proveedor|proveedores|agencia|agencias|cliente|clientes|franja|franjas|trayecto|trayectos)\b.*\b(rentable|rentables|mejor|mejores|mas dinero|mas me (dan|dejan))|\b(mas rentables?|mejores servicios)\b/.test(t)) return { id: 'rentables', agent: 'rentabilidad' };
   if (/\b(analiza|analizalo|estudia|revisa)\b.*\b(todo|mis datos|mi negocio|mi actividad)\b|\b(que dice|resumen del|informe del) (el )?enjambre\b|\bhaz (un|el) analisis\b/.test(t)) return { id: 'analizar', agent: 'coordinador' };
-  if (/\b(que|cuales) (comandos|ordenes|rutinas) (tienes|has aprendido|te he ensenado|conoces)\b|\bmis comandos\b/.test(t)) return { id: 'lista', agent: 'asistencia' };
+  if (/\b(que|cuales) (comandos|ordenes|rutinas) (tienes|has aprendido|te he ensenado|conoces)\b|\bmis comandos\b/.test(t)) return { id: 'lista', agent: 'coordinador' };
   return null;
 }
 

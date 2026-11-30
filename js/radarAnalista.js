@@ -10,6 +10,8 @@
 import { addDays, categoryOf, CATEGORIES, cleanMovements, productivity, weekdayOf, WEEKDAYS } from './graficas.js';
 import { cleanFuel, cleanJornadas, dataAudit, dayTotals, metrics, serviceRanking } from './radar.js';
 import { r2 } from './utils.js';
+import { dayKind, dayTypeStats, KIND_NAME, upcoming } from './calendario.js';
+import { bestHours } from './zonas.js';
 
 const MONTH = 30.44; // días por mes de media
 const CONF = { alta: 3, media: 2, baja: 1 };
@@ -232,12 +234,89 @@ export function auditorAgent(state, today) {
   }));
 }
 
+/**
+ * Analista de jornada: ¿trabajas demasiado para lo que sacas? Compara el limpio por hora de las
+ * jornadas largas (10 h o más) con el de las normales (90 días, días con horas en Jornada).
+ */
+export function workloadAgent(state, today) {
+  const from = addDays(today, -89);
+  const byDay = dayTotals(cleanMovements(state.mov));
+  const days = cleanJornadas(state.jor).filter((j) => j.f >= from && j.f <= today && j.h && j.h >= 3).map((j) => { const t = byDay.get(j.f) || { inc: 0, out: 0 }; return { f: j.f, h: j.h, net: t.inc - t.out }; }).filter((d) => d.net > 0);
+  const long = days.filter((d) => d.h >= 10);
+  const normal = days.filter((d) => d.h < 10);
+  if (long.length < 4 || normal.length < 4) return [];
+  const ph = (list) => r2(list.reduce((a, d) => a + d.net, 0) / list.reduce((a, d) => a + d.h, 0));
+  const pl = ph(long);
+  const pn = ph(normal);
+  if (!(pn > 0) || pl >= pn * 0.85) return [];
+  const extra = r2(long.reduce((a, d) => a + d.h - 9, 0) / long.length);
+  return [rec({
+    id: 'jor-larga', agent: 'jornada', topic: 'horas', title: 'Tus jornadas largas rinden menos por hora',
+    detected: 'Jornadas de 10 h o más: ' + eurTxt(pl) + '/h limpio; jornadas normales: ' + eurTxt(pn) + '/h (' + Math.round((1 - pl / pn) * 100) + ' % menos).',
+    evidence: [long.length + ' jornadas largas y ' + normal.length + ' normales con horas y cobros (90 días).', 'Las largas duran de media ' + r2(9 + extra) + ' h.'],
+    action: 'Las últimas horas de las jornadas largas te dejan poco. Prueba a terminar antes o a mover esas horas a tu mejor franja.',
+    confidence: Math.min(long.length, normal.length) >= 8 ? 'media' : 'baja', metric: { key: 'perHour', better: 'higher', value: pn },
+  })];
+}
+
+/** Analista de franjas: tu mejor franja horaria con cobros que guardan la hora (desde que activas Zonas). */
+export function hoursAgent(state, today) {
+  const from = addDays(today, -89);
+  const bh = bestHours({ mov: (state.mov || []).filter((m) => m && m.f >= from && m.f <= today) });
+  const ok = bh.filter((b) => b.days >= 5);
+  if (ok.length < 3) return [];
+  const best = ok[0];
+  const mid = ok[Math.floor(ok.length / 2)];
+  if (!(best.perDay > mid.perDay * 1.2)) return [];
+  return [rec({
+    id: 'franja-' + best.label.slice(0, 2), agent: 'franjas', topic: 'franjas', title: 'Tu mejor franja histórica es de ' + best.label,
+    detected: 'En esa franja ingresas de media ' + eurTxt(best.perDay) + ' por día trabajado (' + best.days + ' días).',
+    evidence: ok.slice(0, 4).map((b) => b.label + ': ' + eurTxt(b.perDay) + '/día en ' + b.days + ' días'),
+    action: 'Procura estar trabajando de ' + best.label + '. Si tienes que recortar horas, que no sean esas.',
+    confidence: best.days >= 12 ? 'media' : 'baja',
+  })];
+}
+
+/** Analista de calendario: laborables, fines de semana y festivos con tus datos, y el próximo festivo. */
+export function calendarAgent(state, today) {
+  const st = dayTypeStats(state, today, 365);
+  const lab = st.laborable;
+  const out = [];
+  for (const k of ['finde', 'festivo']) {
+    const x = st[k];
+    if (x.days < (k === 'festivo' ? 2 : 6) || lab.days < 10 || !(lab.avgInc > 0)) continue;
+    const diff = (x.avgInc - lab.avgInc) / lab.avgInc;
+    if (Math.abs(diff) < 0.15) continue;
+    out.push(rec({
+      id: 'cal-' + k, agent: 'calendario', topic: 'dias', title: KIND_NAME[k] + ': ingresas un ' + Math.round(Math.abs(diff) * 100) + ' % ' + (diff > 0 ? 'más' : 'menos') + ' que en laborables',
+      detected: KIND_NAME[k] + ' ' + eurTxt(x.avgInc) + ' por día trabajado (' + x.days + ' días); laborables ' + eurTxt(lab.avgInc) + ' (' + lab.days + ' días). Último año.',
+      evidence: [KIND_NAME[k] + ': limpio medio ' + eurTxt(x.avgNet) + '/día', 'Laborables: limpio medio ' + eurTxt(lab.avgNet) + '/día'],
+      action: diff > 0 ? 'Cuando puedas elegir, trabaja esos días y descansa un laborable flojo.' : 'Si necesitas descansar, esos días son los que menos te cuestan.',
+      confidence: x.days >= (k === 'festivo' ? 5 : 15) ? 'media' : 'baja',
+    }));
+  }
+  const next = upcoming(today, 7).find((u) => u.scope !== 'periodo' && dayKind(u.f) === 'festivo');
+  if (next && st.festivo.days >= 2 && lab.avgInc > 0) {
+    out.push(rec({
+      id: 'cal-prox-' + next.f, agent: 'calendario', topic: 'dias', kind: 'aviso', title: 'Festivo ' + (next.in === 0 ? 'hoy' : next.in === 1 ? 'mañana' : 'el ' + next.f.slice(8) + '/' + next.f.slice(5, 7)) + ': ' + next.name,
+      detected: 'Tus festivos dejan de media ' + eurTxt(st.festivo.avgInc) + ' por día trabajado (' + st.festivo.days + ' días), frente a ' + eurTxt(lab.avgInc) + ' en laborables.',
+      evidence: ['Calendario oficial (' + next.scope + '). Los traslados de festivos en domingo no se incluyen.'],
+      action: st.festivo.avgInc > lab.avgInc ? 'Si puedes, trabájalo.' : 'Suele ser flojo para ti: buen día para descansar.',
+      confidence: st.festivo.days >= 5 ? 'media' : 'baja',
+    }));
+  }
+  return out;
+}
+
 export const AGENTS = [
   { id: 'financiero', name: 'Analista financiero', fn: financialAgent, needs: 'Caja y servicios' },
   { id: 'combustible', name: 'Analista de combustible', fn: fuelAgent, needs: 'Gasolina (litros) y Jornada (km)' },
   { id: 'productividad', name: 'Analista de productividad', fn: productivityAgent, needs: 'Jornada (horas) y Caja' },
   { id: 'gastos', name: 'Analista de gastos', fn: expenseAgent, needs: 'Gastos de la Caja' },
   { id: 'patrones', name: 'Analista de patrones', fn: patternAgent, needs: 'Caja' },
+  { id: 'jornada', name: 'Analista de jornada', fn: workloadAgent, needs: 'Jornada (horas) y Caja' },
+  { id: 'franjas', name: 'Analista de franjas', fn: hoursAgent, needs: 'Cobros con hora (Zonas activado)' },
+  { id: 'calendario', name: 'Analista de calendario', fn: calendarAgent, needs: 'Caja y calendario de festivos' },
   { id: 'auditor', name: 'Auditor de datos', fn: auditorAgent, needs: 'Todos los módulos' },
 ];
 

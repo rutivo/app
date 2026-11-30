@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays } from '../js/graficas.js';
-import { AGENTS, createSwarm, swarmLine } from '../js/enjambre.js';
+import { AGENTS, approve, createSwarm, swarmLine } from '../js/enjambre.js';
 import { findCommand, manageIntent, MAX_CMDS, planSteps, swarmIntent, teachIntent, triggerProblem, usedCommand, withCommand, withoutCommand } from '../js/enjambreComandos.js';
 
 process.env.TZ = 'Europe/Madrid';
@@ -17,21 +17,24 @@ function data() {
 }
 const make = (opts = {}) => { let t = 1000; return createSwarm({ now: () => (t += 5), ...opts }); };
 
-test('un ciclo: los siete agentes, en orden, con mensajes reales entre ellos', async () => {
+test('un ciclo: los ocho agentes, en orden, con mensajes reales entre ellos', async () => {
   const learned = [];
   const { sw, run } = make({ onLearn: (l) => learned.push(l) });
   const out = await run(() => data(), TODAY);
   assert.ok(out.ok);
-  for (const id of ['coordinador', 'datos', 'rentabilidad', 'servicios', 'aprendizaje', 'supervision']) assert.equal(sw.agents[id].state, 'terminado', id);
-  assert.equal(sw.agents.asistencia.state, 'disponible'); // no ha recibido ninguna orden
+  for (const id of ['coordinador', 'datos', 'rentabilidad', 'eventos', 'aprendizaje', 'supervision']) assert.equal(sw.agents[id].state, 'terminado', id);
+  // Sin cobros con zona y hora: Zonas y Predictor esperan datos (no aparentan trabajo)
+  assert.equal(sw.agents.zonas.state, 'esperando');
+  assert.equal(sw.agents.predictor.state, 'esperando');
   const starts = sw.log.filter((e) => e.kind === 'start').map((e) => e.from);
-  assert.deepEqual(starts, ['coordinador', 'datos', 'rentabilidad', 'servicios', 'aprendizaje', 'supervision', 'coordinador']);
+  assert.deepEqual(starts, ['coordinador', 'datos', 'rentabilidad', 'zonas', 'predictor', 'eventos', 'aprendizaje', 'supervision', 'coordinador']);
   assert.ok(sw.log.some((e) => e.kind === 'msg' && e.from === 'datos' && e.to === 'rentabilidad'));
   assert.equal(sw.results.datos.ok, true); // Caja y análisis dan lo mismo
   assert.equal(sw.results.rentabilidad.p.cur.net, 30 * 115);
-  assert.equal(sw.results.servicios.owed, 80);
+  assert.equal(sw.results.rentabilidad.owed, 80); // servicios Transfer: ahora dentro de Rentabilidad
   assert.deepEqual(sw.results.supervision.problems, []);
   assert.equal(learned.length, 0); // nada que aprender: no guarda nada
+  assert.ok(sw.approved.length >= 1 && sw.approved.length <= 3, 'el coordinador aprueba como mucho 3 conclusiones');
   assert.match(swarmLine(sw), /consejo/);
 });
 
@@ -67,19 +70,20 @@ test('Datos detecta apuntes no válidos y los avisa (no los toca)', async () => 
   assert.equal(JSON.stringify(st.mov), before);
 });
 
-test('Asistencia registra la orden del conductor y quién la atiende', async () => {
+test('una orden del conductor: el coordinador la pasa al agente que toca y queda registrada', async () => {
   const { sw, assist } = make();
-  await assist('dónde pierdo dinero', 'aprendizaje', () => ({ summary: 'Respuesta lista' }));
-  assert.equal(sw.agents.asistencia.state, 'terminado');
-  assert.ok(sw.log.some((e) => e.kind === 'msg' && e.from === 'asistencia' && e.to === 'aprendizaje' && /pierdo dinero/.test(e.text)));
-  assert.equal(AGENTS.length, 7);
+  const out = await assist('dónde pierdo dinero', 'aprendizaje', () => ({ summary: 'Respuesta lista' }));
+  assert.equal(out.summary, 'Respuesta lista');
+  assert.ok(sw.log.some((e) => e.kind === 'msg' && e.from === 'coordinador' && e.to === 'aprendizaje' && /pierdo dinero/.test(e.text)));
+  assert.ok(!Object.values(sw.agents).some((a) => a.state === 'trabajando'));
+  assert.equal(AGENTS.length, 8);
 });
 
 // ---------- órdenes y comandos aprendidos ----------
 const S = { mov: [{ id: 'a', f: TODAY, t: 'in', p: 'efectivo', i: 50, c: 'x' }], srv: [], gas: [], jor: [], fac: [], prv: [], huc: [], cli: {}, cfg: {} };
 
 test('órdenes del enjambre: los ejemplos del conductor van al agente correcto', () => {
-  assert.equal(swarmIntent('Comprueba qué servicios me han resultado más rentables').agent, 'servicios');
+  assert.equal(swarmIntent('Comprueba qué servicios me han resultado más rentables').agent, 'rentabilidad');
   assert.equal(swarmIntent('Enséñame cómo puedo reducir mis gastos').id, 'ahorro');
   assert.equal(swarmIntent('Revisa mis servicios y dime dónde estoy perdiendo dinero').id, 'perdidas');
   assert.equal(swarmIntent('Cuando registre gasolina, actualiza mis estadísticas').id, 'auto');
@@ -124,4 +128,15 @@ test('guardar, encontrar, usar y olvidar comandos (como mucho 30)', () => {
   assert.equal(cmds.length, MAX_CMDS);
   assert.ok(findCommand('resumen del turno', cmds), 'el más usado no se pierde');
   assert.equal(withoutCommand(cmds, 'Resumen del turno').length, MAX_CMDS - 1);
+});
+
+test('el coordinador aprueba como mucho 3 conclusiones, sin repetir tema, y avisa si falta información', () => {
+  const rec = (id, topic, extra = {}) => ({ id, topic, title: id, detected: 'dato', action: 'a', confidence: 'media', ...extra });
+  const res = { aprendizaje: { ana: { recommendations: [rec('prod-dias', 'organizacion'), rec('pat-dias', 'organizacion'), rec('fuel', 'gasolina'), rec('baja', 'horas', { confidence: 'baja' }), rec('falta', 'datos', { kind: 'falta' }), rec('gastos', 'limpio')] } }, zonas: { cov: { level: 'sin datos', obs: 0 } } };
+  const a = approve(res, []);
+  assert.deepEqual(a.map((x) => x.id || x.from), ['prod-dias', 'fuel', 'gastos'], 'un consejo por tema; nada de confianza baja ni «faltan datos»');
+  const b = approve({ aprendizaje: { ana: { recommendations: [rec('fuel', 'gasolina')] } }, zonas: { cov: { level: 'baja', obs: 3 } } }, [{ from: 'datos', level: 'error', text: 'La Caja y el análisis no coinciden' }]);
+  assert.equal(b[0].text, 'Revisa tus datos antes de fiarte de los análisis');
+  assert.match(b[2].text, /poca información/);
+  assert.equal(b.length, 3);
 });

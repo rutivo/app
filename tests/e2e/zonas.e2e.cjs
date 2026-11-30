@@ -49,8 +49,8 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.click('#enj');
     await page.click('[data-entab="zonas"]');
     await page.waitForSelector('#znask');
-    const idle = await page.$$eval('#znag .zn-st li', (els) => els.map((e) => e.className));
-    ok('1 · pestaña Zonas con 6 agentes en reposo (nadie aparenta trabajar sin tarea)', idle.length === 6 && idle.every((c) => c === 'reposo'), idle.join(','));
+    const one = await page.evaluate(() => ({ strip: !!document.querySelector('#znag'), nodes: document.querySelectorAll('#enjops .en-graph .en-n').length }));
+    ok('1 · un solo enjambre: Zonas no repite robots; arriba los 8 agentes', !one.strip && one.nodes === 8, JSON.stringify(one));
     ok('2 · interruptor de privacidad apagado por defecto', !(await page.isChecked('#znon')));
 
     // 3 · ¿Dónde me conviene trabajar?
@@ -58,8 +58,12 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.waitForSelector('#znfinal .zn-final', { timeout: 10000 });
     const fin = await page.textContent('#znfinal');
     ok('3 · recomendación real: estación María Zambrano, con distancia, confianza y alternativa', /Zona recomendada: Estación María Zambrano/.test(fin) && /Distancia: [\d,]+ km/.test(fin) && /confianza (alta|media)/.test(fin) && /Alternativa/.test(fin), fin.slice(0, 200));
-    const st = await page.$$eval('#znag .zn-st li', (els) => Object.fromEntries(els.map((e) => [e.querySelector('b').textContent, e.className])));
-    ok('4 · estados reales: Eventos espera datos (no inventa), el resto con recomendación lista', st.Eventos === 'esperando' && st.Coordinador === 'lista' && st.Zonas === 'lista', JSON.stringify(st));
+    await page.click('[data-entab="equipo"]');
+    await page.waitForFunction(() => !document.querySelector('#enjops .en-card.trabajando'), null, { timeout: 8000 }).catch(() => {});
+    const st = await page.$$eval('#enjops .en-card', (els) => Object.fromEntries(els.map((e) => [e.querySelector('b').textContent, e.className.replace('en-card ', '')])));
+    await page.click('[data-entab="zonas"]');
+    await page.waitForSelector('#znfinal .zn-final');
+    ok('4 · estados reales: todos completados (Eventos con el calendario), nadie trabajando de mentira', ['Coordinador', 'Datos', 'Zonas', 'Predictor', 'Rentabilidad', 'Eventos', 'Aprendizaje', 'Supervisión'].every((n) => st[n] === 'terminado'), ['Coordinador', 'Datos', 'Zonas', 'Predictor', 'Rentabilidad', 'Eventos', 'Aprendizaje', 'Supervisión'].filter((n) => st[n] !== 'terminado').map((n) => n + '=' + JSON.stringify(st[n])).join(','));
     await page.waitForSelector('#znmap path.leaflet-interactive', { timeout: 8000 }).catch(() => {});
     const shapes = await page.$$eval('#znmap path.leaflet-interactive', (els) => els.length);
     ok('5 · mapa con la zona caliente, tu posición y la recomendada', shapes >= 3, shapes + ' figuras');
@@ -93,6 +97,17 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.waitForFunction(() => /Confianza/.test(document.querySelector('.siri').innerText), null, { timeout: 10000 }).catch(() => {});
     const said = await page.evaluate(() => document.querySelector('.siri').innerText);
     ok('12 · «¿Dónde me conviene trabajar?» por el asistente', /Estación María Zambrano|Quédate/.test(said) && /Confianza/.test(said), said.slice(-200));
+
+    // 12b · Sin conexión: el análisis y la recomendación siguen funcionando (todo se calcula en el móvil)
+    await page.evaluate(async () => (await import('/js/views/asistente.js')).closeAssistant());
+    await ctx.setOffline(true);
+    await page.click('#enj');
+    await page.click('[data-entab="zonas"]');
+    await page.click('#znask');
+    await page.waitForFunction(() => /Estación María Zambrano|Quédate/.test((document.querySelector('#znfinal') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    ok('12b · sin conexión sigue analizando y recomendando', /Estación María Zambrano|Quédate/.test(await page.textContent('#znfinal')));
+    await ctx.setOffline(false);
+    await page.click('#enjops [data-close]');
 
     // 13 · Nada de la Caja ha cambiado (solo el cobro nuevo)
     const after = JSON.parse(await money());

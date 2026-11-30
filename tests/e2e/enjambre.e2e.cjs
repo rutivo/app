@@ -40,14 +40,15 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     // 1 · Mini-enjambre en la pantalla principal, con el resultado del análisis real
     await page.waitForFunction(() => /consejo/.test((document.querySelector('#enj .enj-line') || {}).textContent || ''), null, { timeout: 15000 });
     const mini = await page.evaluate(() => { const r = document.querySelector('#enj').getBoundingClientRect(); return { h: r.height, nodes: document.querySelectorAll('#enj .en-n').length }; });
-    ok('1 · mini-enjambre en la Caja: 7 agentes, pequeño, con su resultado', mini.nodes === 7 && mini.h < 140, JSON.stringify(mini));
+    ok('1 · mini-enjambre en la Caja: 8 agentes, pequeño, con su resultado', mini.nodes === 8 && mini.h < 140, JSON.stringify(mini));
 
     // 2 · Centro de operaciones: estados y trabajo reales
     await page.click('#enj');
     await page.waitForSelector('#enjops .en-card');
     const cards = await page.$$eval('#enjops .en-card', (els) => els.map((e) => e.className));
     const done = cards.filter((c) => /terminado/.test(c)).length;
-    ok('2 · seis agentes han terminado su trabajo y Asistencia espera órdenes', done === 6 && cards.some((c) => /disponible/.test(c)), done + ' terminados');
+    const approved = await page.$$eval('#enjops .en-ok li', (els) => els.length);
+    ok('2 · ocho agentes con estado real (ninguno «trabajando» al acabar) y conclusiones aprobadas (máx. 3)', cards.length === 8 && done >= 6 && cards.every((c) => /terminado|esperando/.test(c)) && approved >= 1 && approved <= 3, done + ' completados · ' + approved + ' aprobadas');
     ok('3 · Datos ha verificado que Caja y análisis coinciden', /Cálculos verificados/.test(await page.textContent('#enjops')));
     await page.click('[data-entab="actividad"]');
     const act = await page.textContent('#enjops .en-log');

@@ -7,7 +7,8 @@
 //  - Transfers con dirección de recogida (`o`) ya convertida en coordenadas (caché del móvil).
 // Lo que sale de aquí es una ESTIMACIÓN de dónde has tenido trabajo a esa hora, no pasajeros
 // esperando. Nunca se toca el taxímetro ni sus precios: los importes se leen tal cual.
-import { categoryOf, weekdayOf } from './graficas.js';
+import { weekdayOf } from './graficas.js';
+import { metrics } from './radar.js';
 import { r2 } from './utils.js';
 
 export const SNAP = 0.002; // ~200 m: precisión con la que se guarda la zona de un cobro
@@ -172,23 +173,15 @@ export function predict(obs, now = new Date(), factors = {}) {
 
 // ---------- agente Rentabilidad: ¿me muevo o espero? ----------
 /**
- * Coste por km con tus datos (gasolina de la Caja ÷ km de Jornada, últimos 90 días).
+ * Coste de gasolina por km con tus datos: el mismo cálculo que el Radar (gasolina de la Caja de 90 días
+ * ÷ km de Jornada escalados a todos los días trabajados; solo si hay km en la mayoría de los días).
  * Si no hay datos suficientes, una referencia de 0,10 €/km marcada como estimada.
  */
 export function costPerKm(state, now = new Date()) {
-  const from = isoDay(new Date(now.getTime() - 90 * 864e5));
-  const kmByDay = new Map();
-  for (const j of state.jor || []) {
-    const km = Number(j && j.kf) - Number(j && j.ki);
-    if (j && DAY_RE.test(String(j.f)) && j.f >= from && km > 0 && km < 2000) kmByDay.set(j.f, km);
-  }
-  let fuel = 0;
-  let km = 0;
-  for (const [, k] of kmByDay) km += k;
-  for (const m of state.mov || []) if (m && m.t === 'out' && kmByDay.has(m.f) && categoryOf(m.c) === 'gasolina') fuel += Number(m.i) || 0;
-  // La gasolina se echa cada varios días: se reparte entre los km de esos días; con poco recorrido no es fiable
-  if (km >= 300 && fuel > 0) { const v = fuel / km; if (v > 0.02 && v < 0.5) return { eur: r2(v), real: true, basis: r2(km) + ' km y ' + r2(fuel) + ' € de gasolina (90 días)' }; }
-  return { eur: 0.1, real: false, basis: 'Referencia: apunta km en Jornada y la gasolina en la Caja para calcular el tuyo' };
+  const to = isoDay(now);
+  const m = metrics(state, isoDay(new Date(now.getTime() - 89 * 864e5)), to);
+  if (m.fuelPerKm && m.fuelPerKm > 0.02 && m.fuelPerKm < 0.5) return { eur: r2(m.fuelPerKm), real: true, basis: r2(m.kmEstimated) + ' km y ' + r2(m.fuel) + ' € de gasolina (90 días)' };
+  return { eur: 0.1, real: false, basis: 'Referencia: apunta km en Jornada la mayoría de los días y la gasolina en la Caja para calcular el tuyo' };
 }
 
 /** Velocidad media en ciudad según la hora (con el mismo factor de tráfico que «Sal ya»). */
@@ -341,4 +334,47 @@ export function dailyReport(recs, obs, day) {
     const there = after.filter((o) => cellOf(o.lat, o.lon).k === r.k);
     return { ...r, worked: after.length, there: there.length, eur: r2(there.reduce((a, o) => a + o.i, 0)) };
   });
+}
+
+// ---------- memoria del Predictor: cada predicción y su resultado real ----------
+export const PRED_MAX = 80;
+/**
+ * Anota la predicción de la próxima hora (una por franja de una hora y zona, sin repetir).
+ * Solo si tiene confianza media o alta: las de confianza baja no se cuentan como predicción.
+ */
+export function rememberPrediction(mem, pred, now = new Date()) {
+  const list = Array.isArray(mem) ? mem : [];
+  const p60 = (pred || []).find((p) => p.minutes === 60);
+  const z = p60 && p60.zones[0];
+  if (!z || z.confidence === 'baja') return { mem: list, changed: false };
+  const f = isoDay(now);
+  const h = now.getHours();
+  if (list.some((x) => x.f === f && x.h === h)) return { mem: list, changed: false };
+  const item = { f, h, w: 60, k: z.k, name: z.name, c: z.confidence, at: now.getTime(), r: null };
+  return { mem: [...list, item].slice(-PRED_MAX), changed: true };
+}
+
+/**
+ * Comprueba las predicciones cuya hora ya pasó con tus cobros con zona: acierto si cobraste en esa zona
+ * (o pegada) en esa hora; fallo si cobraste solo en otras; «sin datos» si no hubo cobros con zona
+ * (no cuenta ni a favor ni en contra). Devuelve también el acierto de las últimas 4 semanas.
+ */
+export function checkPredictions(mem, obs, now = new Date()) {
+  const list = (Array.isArray(mem) ? mem : []).map((x) => ({ ...x }));
+  let changed = false;
+  const todayS = isoDay(now);
+  const nowH = now.getHours() + now.getMinutes() / 60;
+  for (const x of list) {
+    if (x.r) continue;
+    const ended = x.f < todayS || (x.f === todayS && nowH >= x.h + 1 + x.w / 60);
+    if (!ended) continue;
+    const near = (o) => { const [i, j] = x.k.split(':').map(Number); const c = cellOf(o.lat, o.lon).k.split(':').map(Number); return Math.abs(c[0] - i) <= 1 && Math.abs(c[1] - j) <= 1; };
+    const inWin = obs.filter((o) => o.src === 'caja' && o.f === x.f && o.h >= x.h + 1 && o.h < x.h + 1 + x.w / 60);
+    x.r = !inWin.length ? 'sin datos' : inWin.some(near) ? 'acierto' : 'fallo';
+    changed = true;
+  }
+  const from = isoDay(new Date(now.getTime() - 28 * 864e5));
+  const recent = list.filter((x) => x.f >= from && (x.r === 'acierto' || x.r === 'fallo'));
+  const hits = recent.filter((x) => x.r === 'acierto').length;
+  return { mem: list, changed, checked: recent.length, hits, rate: recent.length ? r2(hits / recent.length) : null };
 }

@@ -6,18 +6,14 @@
 import { $, onClick, readFlag, toast } from '../dom.js';
 import { loadLeaflet, TILES, TILES_BACKUP } from '../flight.js';
 import { WEEKDAYS } from '../graficas.js';
-import { createIntel, IAGENTS, ISTATE } from '../inteligencia.js';
-import { AIRPORT_RE, currentPosition, geocode, trafficFactor } from '../ruta.js';
+import { AGP, AIRPORT_RE, currentPosition, geocode } from '../ruta.js';
 import { S, save } from '../store.js';
 import { esc, eur, today } from '../utils.js';
 import { addrKey, alertOf, bestHours, dailyReport, hm, weekCalendar } from '../zonas.js';
-import { ROBOT } from './enjambre.js';
+import { holidayOf } from '../calendario.js';
+import { runSwarmNow, swarmEngine, swarmPos } from './enjambre.js';
 
 const COLORS = { verde: '#22c55e', naranja: '#f59e0b', rojo: '#ef4444' };
-const ACC = { coordinador: '#a78bfa', zonas: '#38bdf8', predictor: '#22d3ee', rentabilidad: '#34d399', eventos: '#fbbf24', aprendizaje: '#f472b6' };
-// Estados del motor → aspecto del robot (mismas clases que el enjambre: solo «trabaja» si hay tarea)
-const LOOK = { reposo: 'disponible', analizando: 'trabajando', aprendiendo: 'trabajando', esperando: 'esperando', lista: 'terminado', error: 'error' };
-const FREQS = [[0, 'Solo cuando lo pida'], [15, 'Cada 15 min (con la app abierta)'], [30, 'Cada 30 min (con la app abierta)'], [60, 'Cada hora (con la app abierta)']];
 const MALAGA = [36.7213, -4.4214];
 
 const cfg = () => { S.cfg.zon = S.cfg.zon || {}; return S.cfg.zon; };
@@ -25,14 +21,7 @@ const missed = new Set(); // direcciones que OpenStreetMap no encontró (no se r
 let map = null;
 let layer = null;
 let lastTop = null;
-let timer = null;
 let openSec = null; // sección abierta (solo en esta sesión)
-
-const engine = createIntel({
-  onChange: () => paintAgents(),
-  onLearn: (r) => { cfg().ml = { at: r.at, tested: r.tested, hit: r.hit, rate: r.rate, f: r.f, obs: r.obs, note: r.note }; save(); },
-  tick: () => new Promise((r) => setTimeout(r, 0)),
-});
 
 /** Coordenadas de las recogidas de tus transfers (90 días). Como mucho 5 direcciones nuevas por análisis. */
 async function geocodeTransfers() {
@@ -62,29 +51,51 @@ async function geocodeTransfers() {
   return { geo, added, error };
 }
 
-/** Lanza el análisis (con los datos que haya). `force` = el conductor lo ha pedido. */
-export async function analyzeZones(force = false) {
-  let geo = {};
-  const io = {
-    state: S,
-    pos: await currentPosition(false, 5).catch(() => null),
-    traffic: trafficFactor(new Date()),
-    learned: cfg().ml || {},
-    geocode: async () => { const r = await geocodeTransfers(); geo = r.geo; io.geo = geo; return r; },
-  };
-  const res = await engine.run(io, { force });
+/** Direcciones de Transfer ya localizadas (sin conexión: solo la caché del móvil). */
+export function cachedGeo() {
+  let cache = {};
+  try { cache = JSON.parse(readFlag('geoCache') || '{}'); } catch { cache = {}; }
+  const geo = {};
+  for (const s of S.srv || []) {
+    const q = String((s && s.o) || '').trim();
+    if (!q) continue;
+    const p = cache[q.toLowerCase()] || (AIRPORT_RE.test(q) && !/sevilla|granada|almer|jerez|gibraltar/i.test(q) ? AGP : null);
+    if (p && Number.isFinite(p.lat)) geo[addrKey(q)] = { lat: p.lat, lon: p.lon };
+  }
+  return geo;
+}
+
+/** Resultado de Zonas a partir del último análisis del enjambre (un solo motor para todo). */
+function zoneView() {
+  const sw = swarmEngine.sw;
+  const r = sw.results;
+  if (!r || !r.zonas) return null;
+  return { at: sw.lastRun, obs: r.zonas.obs, cov: r.zonas.cov, zones: r.zonas.zones, move: r.zonas.move, preds: r.predictor ? r.predictor.preds : [], check: r.predictor ? r.predictor.check : null, cost: r.rentabilidad ? r.rentabilidad.cost : { real: false }, final: r.final, pos: swarmPos() };
+}
+
+/** «¿Dónde me conviene trabajar?»: el enjambre entero analiza ya (localiza direcciones nuevas de Transfer). */
+export async function analyzeZones(force = true) {
+  await runSwarmNow({ force, geocode: force ? geocodeTransfers : null, reason: force ? 'pedido desde Zonas' : 'automático' });
+  const res = zoneView();
   if (res && force && res.final && res.final.target && res.final.target.score > 0) {
     const c = cfg();
     c.recs = [...(c.recs || []), { f: today(), h: new Date().getHours() + new Date().getMinutes() / 60, k: res.final.target.k, name: res.final.target.name, d: res.final.decision }].slice(-30);
     save();
   }
-  if (res && !force) {
+  afterZones(false);
+  return res;
+}
+
+/** Tras cada análisis: aviso si una zona mejora claramente (solo análisis automáticos y con Zonas activado). */
+export function afterZones(auto = true) {
+  const res = zoneView();
+  if (!res) return;
+  if (auto && cfg().on) {
     const a = alertOf(lastTop, res.zones);
     if (a) toast(a.text);
   }
-  if (res) lastTop = res.zones.find((z) => z.score > 0) || null;
-  paintZonas();
-  return res;
+  lastTop = res.zones.find((z) => z.score > 0) || null;
+  if ($('#znfinal')) paintZonas();
 }
 
 // ---------- pintado ----------
@@ -97,27 +108,7 @@ export function zonasHTML() {
     '<div class="zn-mapw"><div id="znmap" class="zn-map" role="img" aria-label="Mapa de zonas calientes"></div>' +
     '<div class="zn-leg"><span><i style="background:' + COLORS.verde + '"></i>Interesante</span><span><i style="background:' + COLORS.naranja + '"></i>Moderada</span><span><i style="background:' + COLORS.rojo + '"></i>Elevada</span><span><i class="me"></i>Tú</span></div>' +
     '<small class="zn-note">Actividad <b>estimada</b> con tus trabajos pasados a esta hora: no son pasajeros esperando.</small></div>' +
-    '<div class="zn-ag" id="znag"></div>' +
     '<div id="zntools"></div></div>';
-}
-
-function paintAgents() {
-  const box = $('#znag');
-  if (!box) return;
-  const it = engine.it;
-  const busy = IAGENTS.find((a) => ['analizando', 'aprendiendo'].includes(it.agents[a.id].state));
-  const w = 340 / IAGENTS.length;
-  const nodes = IAGENTS.map((a, i) => {
-    const st = it.agents[a.id].state;
-    const x = w / 2 + i * w;
-    return '<g class="en-n ' + LOOK[st] + '" transform="translate(' + x.toFixed(1) + ' 24)" style="--ac:' + ACC[a.id] + '"><g class="en-f" style="animation-delay:-' + (i * 0.6).toFixed(1) + 's"><circle class="en-halo" r="13"/><g transform="scale(.95)">' + ROBOT + '</g>' +
-      (a.id === 'aprendizaje' && cfg().ml && cfg().ml.tested ? '<circle class="zn-learn" cx="9" cy="-10" r="2.6"/>' : '') + '<text y="22">' + esc(a.name) + '</text></g></g>';
-  });
-  const links = IAGENTS.slice(1).map((a, i) => '<line class="' + (busy && (busy.id === a.id || busy.id === 'coordinador') ? 'live' : '') + '" x1="' + (w / 2).toFixed(1) + '" y1="24" x2="' + (w / 2 + (i + 1) * w).toFixed(1) + '" y2="24"/>').join('');
-  const line = busy ? busy.name + ': ' + ISTATE[it.agents[busy.id].state].toLowerCase() + '…' : it.runs ? 'Último análisis ' + hm(new Date(it.lastRun)) + (it.reused ? ' · ' + it.reused + ' reutilizado(s) sin repetir cálculos' : '') : 'En reposo: pulsa el botón para analizar';
-  box.innerHTML = '<svg class="en-g zn-g" viewBox="0 0 340 52" aria-hidden="true"><g class="en-links">' + links + '</g>' + nodes.join('') + '</svg>' +
-    '<ul class="zn-st">' + IAGENTS.map((a) => { const s = it.agents[a.id]; return '<li class="' + s.state + '" title="' + esc(a.role) + '"><b>' + esc(a.name) + '</b> ' + ISTATE[s.state] + (s.last ? '<small>' + esc(s.last) + '</small>' : '') + '</li>'; }).join('') + '</ul>' +
-    '<div class="zn-line">' + esc(line) + '</div>';
 }
 
 const conf = (c) => '<span class="zn-c ' + c + '">confianza ' + c + '</span>';
@@ -160,7 +151,7 @@ function tools(res) {
   }
   // 5 · Calendario predictivo
   const cal = weekCalendar(S);
-  out.push(sec('calendario', '📅 Calendario predictivo', '<ul class="zn-cal">' + cal.days.map((d) => '<li class="' + d.tag.replace(' ', '-') + '"><b>' + WEEKDAYS[d.wd].slice(0, 3) + ' ' + d.f.slice(8) + '</b><span>' + (d.avg === null ? '—' : eur(d.avg)) + '</span><small>' + d.tag + '</small></li>').join('') + '</ul><small>Estimación: lo que sueles ingresar ese día de la semana (Caja, últimas 8 semanas). No incluye eventos.</small>'));
+  out.push(sec('calendario', '📅 Calendario predictivo', '<ul class="zn-cal">' + cal.days.map((d) => '<li class="' + d.tag.replace(' ', '-') + (holidayOf(d.f) ? ' fest' : '') + '" title="' + esc(holidayOf(d.f) ? holidayOf(d.f).name : '') + '"><b>' + WEEKDAYS[d.wd].slice(0, 3) + ' ' + d.f.slice(8) + (holidayOf(d.f) ? ' 🎉' : '') + '</b><span>' + (d.avg === null ? '—' : eur(d.avg)) + '</span><small>' + d.tag + '</small></li>').join('') + '</ul><small>Estimación: lo que sueles ingresar ese día de la semana (Caja, últimas 8 semanas). 🎉 = festivo oficial.</small>'));
   // 6 · Informe del día
   if (res) {
     const rep = dailyReport(c.recs, res.obs, today());
@@ -168,10 +159,12 @@ function tools(res) {
   }
   // 7 · Aprendizaje personalizado
   const ml = c.ml;
-  out.push(sec('aprende', '🧠 Aprendizaje', ml && ml.tested ? '<p>' + esc(ml.note) + '</p><p>Zonas ajustadas: ' + Object.keys(ml.f || {}).length + ' · última comprobación ' + new Date(ml.at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</p><small>Cómo aprende: para cada trabajo reciente predice con los datos de antes y mira si acertó; las zonas que aciertan suben y las que fallan bajan.</small>' : '<p class="zn-mut">Todavía no ha aprendido nada: necesita al menos 8 trabajos con lugar y hora anteriores para comprobar sus predicciones.</p>'));
+  const pred = (c.pred || []).filter((x) => x.r).slice(-8).reverse();
+  const chk = res && res.check;
+  const predHtml = '<h4>Historial de predicciones</h4>' + (pred.length ? '<p>' + (chk && chk.checked ? 'Últimas 4 semanas: acertó ' + chk.hits + ' de ' + chk.checked + ' (' + Math.round(chk.rate * 100) + ' %).' : 'Aún sin predicciones comprobables (hacen falta cobros con zona en esa hora).') + '</p><table class="zn-t"><tr><th>Día</th><th>Hora</th><th>Zona</th><th>Resultado</th></tr>' + pred.map((x) => '<tr><td>' + x.f.slice(8) + '/' + x.f.slice(5, 7) + '</td><td>' + (x.h + 1) + '–' + (x.h + 2) + ' h</td><td>' + esc(x.name) + '</td><td>' + (x.r === 'acierto' ? '✅ acierto' : x.r === 'fallo' ? '❌ fallo' : '— sin datos') + '</td></tr>').join('') + '</table>' : '<p class="zn-mut">Todavía no hay predicciones comprobadas. Solo se anotan las de confianza media o alta.</p>');
+  out.push(sec('aprende', '🧠 Aprendizaje', predHtml + (ml && ml.tested ? '<p>' + esc(ml.note) + '</p><p>Zonas ajustadas: ' + Object.keys(ml.f || {}).length + ' · última comprobación ' + new Date(ml.at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</p><small>Cómo aprende: para cada trabajo reciente predice con los datos de antes y mira si acertó; las zonas que aciertan suben y las que fallan bajan.</small>' : '<p class="zn-mut">Todavía no ha aprendido nada: necesita al menos 8 trabajos con lugar y hora anteriores para comprobar sus predicciones.</p>')));
   // 8 · Ajustes
-  out.push(sec('ajustes', '⚙️ Frecuencia y privacidad', '<label class="zn-f">Analizar automáticamente<select id="znfreq">' + FREQS.map(([v, l]) => '<option value="' + v + '"' + ((c.freq || 0) === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-    '<small>Todo se calcula en tu móvil (0 €). Solo se conecta a OpenStreetMap para el mapa y para localizar direcciones de transfers (cada una una vez). Ningún agente apunta, cobra ni compra nada. Eventos: sin fuente conectada todavía.</small>'));
+  out.push(sec('ajustes', '⚙️ Privacidad', '<small>Todo se calcula en tu móvil (0 €). Solo se conecta a OpenStreetMap para el mapa y para localizar direcciones de transfers (cada una una vez, al pulsar el botón). Ningún agente apunta, cobra ni compra nada. La frecuencia de análisis se cambia en Equipo.</small>'));
   return out.join('');
 }
 
@@ -212,13 +205,12 @@ async function mountMap() {
     L.tileLayer(TILES_BACKUP, { maxZoom: 17, attribution: '© Esri · © OpenStreetMap', className: 'zn-tiles' }).addTo(map);
   });
   layer = L.layerGroup().addTo(map);
-  paintMap(engine.it.result);
+  paintMap(zoneView());
 }
 
 /** Pinta lo que cambia (sin tocar el interruptor ni el mapa ya montado). */
 export function paintZonas() {
-  const res = engine.it.result;
-  paintAgents();
+  const res = zoneView();
   paintFinal(res);
   const tl = $('#zntools');
   if (tl) tl.innerHTML = tools(res);
@@ -260,29 +252,10 @@ export function initZonas() {
         save();
         toast('Desactivado: los cobros ya no guardan zona ni hora.');
       }
-    } else if (e.target.id === 'znfreq') {
-      cfg().freq = +e.target.value || 0;
-      save();
-      schedule();
     }
   });
   document.addEventListener('toggle', (e) => {
     const d = e.target;
     if (d && d.dataset && d.dataset.znsec) openSec = d.open ? d.dataset.znsec : openSec === d.dataset.znsec ? null : openSec;
   }, true);
-  schedule();
 }
-
-/** Análisis automático según la frecuencia elegida, solo con la app a la vista. */
-function schedule() {
-  clearInterval(timer);
-  const min = cfg().freq || 0;
-  if (!min) return;
-  timer = setInterval(() => {
-    if (document.visibilityState !== 'visible' || engine.it.running) return;
-    if (Date.now() - (engine.it.lastRun || 0) < min * 6e4 - 5000) return;
-    analyzeZones(false);
-  }, 60e3);
-}
-
-export { engine as intelEngine };

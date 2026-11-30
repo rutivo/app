@@ -1823,3 +1823,13 @@ body.en-open { overflow: hidden; }
 @keyframes en-scanbar { from { transform: translateX(-3.8px); } to { transform: translateX(3.8px); } }
 @keyframes en-tipblink { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .en-n .rb-eyes, .en-n.trabajando .rb-scan, .en-n.trabajando .rb-tip { animation: none !important; } }
+/* Centro de operaciones 2.0 */
+.en-uses { display: block; color: #7f98bf; font-size: 11px; margin-top: 2px; }
+.en-pend { margin-top: 4px; font-size: 11.5px; color: #94a3b8; }
+.en-err { margin-top: 4px; font-size: 11.5px; color: #fca5a5; }
+.en-card.esperando { opacity: .85; } .en-card.pausado { opacity: .7; }
+.en-card.esperando .en-st { color: #94a3b8; } .en-card.pausado .en-st { color: #fbbf24; }
+.en-n.pausado .en-core { fill: #2a2f45; stroke: #a3a3a3; } .en-n.pausado .en-halo { animation: none; stroke: transparent; }
+.en-recs.en-ok li b { color: #e8f0ff; }
+.en-auto { margin-top: 12px; }
+.zn-cal li.fest { box-shadow: inset 0 0 0 1px #a78bfa; }

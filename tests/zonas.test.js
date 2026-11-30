@@ -2,9 +2,9 @@
 // verificable y coordinador honesto (sin datos → lo dice; nunca toca importes ni precios).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createIntel, IAGENTS } from '../js/inteligencia.js';
+import { AGENTS, createSwarm } from '../js/enjambre.js';
 import { swarmIntent, planSteps } from '../js/enjambreComandos.js';
-import { addrKey, alertOf, bestHours, cellOf, coordinate, costPerKm, coverage, dailyReport, distKm, heatmap, learn, moveOrWait, observations, parseZone, predict, snapZone, weekCalendar } from '../js/zonas.js';
+import { addrKey, alertOf, bestHours, cellOf, checkPredictions, coordinate, costPerKm, coverage, dailyReport, distKm, heatmap, learn, moveOrWait, observations, parseZone, predict, rememberPrediction, snapZone, weekCalendar } from '../js/zonas.js';
 
 process.env.TZ = 'Europe/Madrid';
 const NOW = new Date('2026-11-27T10:00:00'); // viernes
@@ -152,36 +152,61 @@ test('alertas: solo cuando otra zona pasa a ser la de más actividad con fuerza'
   assert.match(alertOf({ ...evening[0], score: 0.1 }, morning).text, /mejora/);
 });
 
-test('motor: seis agentes, solo trabajan cuando hay tarea, reutilizan y no aprenden sin datos nuevos', async () => {
-  const states = [];
-  let learnt = 0;
-  const { it, run } = createIntel({ now: () => NOW, onLearn: () => { learnt += 1; }, onChange: (x) => states.push(x.agents.zonas.state) });
-  assert.equal(IAGENTS.length, 6);
-  assert.ok(Object.values(it.agents).every((a) => a.state === 'reposo'), 'en reposo hasta que hay trabajo');
+test('memoria del Predictor: anota una por hora, comprueba con cobros reales y calcula el acierto', () => {
+  const obs = observations(data(), GEO, NOW);
+  const at = new Date('2026-11-26T08:40:00'); // jueves: la rutina dice estación a las 9:50
+  const preds = predict(obs.filter((o) => o.f < '2026-11-26'), at);
+  let r = rememberPrediction([], preds, at);
+  assert.equal(r.changed, true);
+  assert.equal(r.mem[0].name, 'Estación María Zambrano');
+  assert.equal(rememberPrediction(r.mem, preds, new Date('2026-11-26T08:55:00')).changed, false, 'una por hora');
+  // Aún no ha pasado la hora: no se comprueba
+  assert.equal(checkPredictions(r.mem, obs, new Date('2026-11-26T09:30:00')).changed, false);
+  // Pasada: el 26 cobró en la estación a las 9:50 → acierto
+  let c = checkPredictions(r.mem, obs, NOW);
+  assert.equal(c.mem[0].r, 'acierto');
+  assert.deepEqual([c.checked, c.hits, c.rate], [1, 1, 1]);
+  // Si cobró solo en otra zona → fallo; sin cobros con zona → sin datos (no cuenta)
+  const other = obs.map((o) => (o.f === '2026-11-26' && o.h < 12 ? { ...o, lat: 36.75, lon: -4.36 } : o));
+  assert.equal(checkPredictions(r.mem, other, NOW).mem[0].r, 'fallo');
+  const none = obs.filter((o) => o.f !== '2026-11-26');
+  c = checkPredictions(r.mem, none, NOW);
+  assert.equal(c.mem[0].r, 'sin datos');
+  assert.equal(c.checked, 0);
+  // Confianza baja: no se anota como predicción
+  assert.equal(rememberPrediction([], [{ minutes: 60, zones: [{ k: '1:1', name: 'x', confidence: 'baja' }] }], at).changed, false);
+});
+
+test('un solo enjambre de 8 agentes: zonas, predictor y eventos dentro; memoria guardada; sin tocar datos', async () => {
+  assert.deepEqual(AGENTS.map((a) => a.id), ['coordinador', 'datos', 'zonas', 'predictor', 'rentabilidad', 'eventos', 'aprendizaje', 'supervision']);
+  assert.ok(AGENTS.every((a) => a.uses && a.role));
   const S = data();
-  const res = await run({ state: S, pos: CENTRO, geo: GEO, learned: {} });
-  assert.ok(states.includes('analizando'));
-  assert.equal(res.final.headline, 'Zona recomendada: Estación María Zambrano');
-  assert.equal(it.agents.eventos.state, 'esperando', 'sin fuente de eventos: espera datos, no inventa');
-  assert.equal(learnt, 1);
-  assert.ok(!Object.values(it.agents).some((a) => a.state === 'analizando' || a.state === 'aprendiendo'), 'al terminar nadie aparenta trabajar');
-  const again = await run({ state: S, pos: CENTRO, geo: GEO, learned: res.learned });
-  assert.equal(again, res, 'mismos datos y misma franja → se reutiliza');
-  assert.equal(it.reused, 1);
-  await run({ state: S, pos: CENTRO, geo: GEO, learned: res.learned }, { force: true });
-  assert.equal(learnt, 1, 'sin trabajos nuevos no vuelve a «aprender»');
-  // Error de conexión al localizar direcciones: se marca, pero el resto funciona
-  const { it: it2, run: run2 } = createIntel({ now: () => NOW });
-  const r2 = await run2({ state: S, pos: CENTRO, geo: GEO, geocode: async () => ({ error: true }) });
-  assert.equal(it2.agents.zonas.state, 'error');
-  assert.ok(r2.final);
-  // Sin nada: espera datos y lo dice
-  const { it: it3, run: run3 } = createIntel({ now: () => NOW });
-  const r3 = await run3({ state: { mov: [], srv: [], jor: [] }, pos: null, geo: {} });
-  assert.equal(it3.agents.zonas.state, 'esperando');
-  assert.equal(r3.final.headline, 'Aún no tengo datos para recomendarte una zona');
-  // Nunca toca los datos
-  assert.equal(JSON.stringify(S), JSON.stringify(data()));
+  const mem = [];
+  const { sw, run } = createSwarm({ onMemory: (p) => mem.push(p), now: () => NOW.getTime() });
+  const r = await run(() => S, '2026-11-27', { zones: { pos: CENTRO, geo: GEO, at: NOW.getTime() } });
+  assert.ok(r.ok);
+  assert.equal(r.res.final.headline, 'Zona recomendada: Estación María Zambrano');
+  assert.equal(sw.agents.zonas.state, 'terminado');
+  assert.equal(sw.agents.eventos.state, 'terminado', 'Eventos hace un trabajo real: calendario');
+  assert.ok(mem.some((p) => p.ml && p.ml.tested > 0), 'aprendizaje de zonas guardado');
+  assert.ok(mem.some((p) => p.pred && p.pred.length === 1), 'predicción anotada');
+  assert.ok(sw.approved.length >= 1 && sw.approved.length <= 3);
+  assert.equal(sw.approved.find((c) => c.from === 'zonas').text, 'Zona recomendada: Estación María Zambrano');
+  assert.ok(!Object.values(sw.agents).some((a) => a.state === 'trabajando'));
+  // Misma media hora y mismos datos → no repite
+  assert.equal((await run(() => S, '2026-11-27', { zones: { pos: CENTRO, geo: GEO, at: NOW.getTime() } })).skipped, 'sin cambios');
+  // Sin trabajos localizados: Zonas y Predictor esperan datos y el coordinador lo dice
+  const empty = { mov: [], srv: [], gas: [], jor: [], fac: [], prv: [], huc: [], cli: {}, cfg: {} };
+  const e = createSwarm({ now: () => NOW.getTime() });
+  await e.run(() => empty, '2026-11-27', { zones: { at: NOW.getTime() } });
+  assert.equal(e.sw.agents.zonas.state, 'esperando');
+  assert.equal(e.sw.agents.predictor.state, 'esperando');
+  assert.ok(e.sw.approved.some((c) => /poca información/.test(c.text)));
+  // Sin conexión al localizar direcciones: aviso informativo, el resto sigue
+  const g = createSwarm({ now: () => NOW.getTime() });
+  const rg = await g.run(() => S, '2026-11-27', { zones: { pos: CENTRO, geo: GEO, at: NOW.getTime(), geocode: async () => ({ error: true }) } });
+  assert.ok(rg.ok && g.sw.issues.some((i) => /Sin conexión/.test(i.text)));
+  assert.equal(JSON.stringify(S), JSON.stringify(data()), 'nunca toca los datos');
 });
 
 test('el asistente entiende «¿dónde me conviene trabajar?» y se puede usar en comandos', () => {
@@ -189,4 +214,16 @@ test('el asistente entiende «¿dónde me conviene trabajar?» y se puede usar e
   assert.equal(swarmIntent('cuánto llevo hoy'), null);
   const S = { mov: [], srv: [], gas: [], jor: [], fac: [], prv: [], huc: [], cli: {}, cfg: {} };
   assert.equal(planSteps('dónde me conviene trabajar', S).steps.length, 1);
+});
+
+test('un análisis pedido mientras corre el automático espera y se hace con tu ubicación', async () => {
+  const S = data();
+  const { run } = createSwarm({ now: () => NOW.getTime(), tick: () => new Promise((r) => setTimeout(r, 2)) });
+  const auto = run(() => S, '2026-11-27', { zones: { pos: null, geo: GEO, at: NOW.getTime() } });
+  const asked = run(() => S, '2026-11-27', { force: true, zones: { pos: CENTRO, geo: GEO, at: NOW.getTime() } });
+  const [a, b] = await Promise.all([auto, asked]);
+  assert.ok(a.ok);
+  assert.ok(b.ok, 'no se salta la petición del conductor');
+  assert.equal(b.res.final.headline, 'Zona recomendada: Estación María Zambrano');
+  assert.ok(b.res.zonas.move.best, 'con distancia calculada desde tu posición');
 });
