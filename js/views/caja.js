@@ -1,4 +1,5 @@
 // Pantalla "Caja": resumen del mes, trimestres y movimientos del día.
+import { stampIncome } from '../zonasCaptura.js';
 import { $, onClick } from '../dom.js';
 import { cashStats, baseOf } from '../money.js';
 import { S, save } from '../store.js';
@@ -183,7 +184,9 @@ export function initCaja() {
   $('#fm').onsubmit = (e) => {
     e.preventDefault();
     const checked = (name) => document.querySelector('input[name=' + name + ']:checked').value;
-    S.mov.push({ id: uid(), f: $('#dia').value, t: checked('t'), p: checked('p'), i: +$('#mi').value, c: $('#mc').value.trim() });
+    const m = { id: uid(), f: $('#dia').value, t: checked('t'), p: checked('p'), i: +$('#mi').value, c: $('#mc').value.trim() };
+    S.mov.push(m);
+    stampIncome(m); // Zonas (si está activado): hora ya, zona cuando llegue la ubicación
     save();
     $('#mi').value = '';
     $('#mc').value = '';

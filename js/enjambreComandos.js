@@ -17,6 +17,7 @@ export function swarmIntent(input) {
   const t = normalize(input);
   if (!t) return null;
   if (/^(cuando|cada vez que|siempre que) (registre|apunte|guarde|meta|anada|reposte)/.test(t) && /(actualiza|recalcula|revisa|analiza|estadistica)/.test(t)) return { id: 'auto', agent: 'coordinador' };
+  if (/\b(donde|en que zona|que zona)\b.*\b(me conviene|trabajo|trabajar|me pongo|me coloco|hay mas trabajo|hay trabajo)\b|\bme muevo o (espero|me quedo)\b|\bzonas? (calientes?|buenas?|con mas trabajo)\b|\bmapa de (calor|zonas)\b/.test(t)) return { id: 'zonas', agent: 'coordinador' };
   if (/\b(abre|abreme|ensename|muestrame|ver)\b.*\b(enjambre|agentes|centro de operaciones|radar)\b|^(enjambre|radar|centro de operaciones)$/.test(t)) return { id: 'abrir', agent: 'coordinador' };
   if (/(donde|en que|en que cosas|por donde)\b.*\b(pierdo|perdiendo|se me va|se va el dinero)|\bpoco rentable|\bno (me )?(son|es) rentable|\bme sale caro/.test(t)) return { id: 'perdidas', agent: 'aprendizaje' };
   if (/(reducir|bajar|recortar|ahorrar)\b.*\b(gasto|gastos|gasolina|combustible)|\bcomo (puedo )?ahorrar|\bahorro\b/.test(t)) return { id: 'ahorro', agent: 'aprendizaje' };

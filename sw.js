@@ -9,7 +9,7 @@
 //
 // VERSION es la huella de todos los archivos de FILES: si cambia cualquiera,
 // hay que regenerarla con `npm run version` (las pruebas fallan si no).
-const VERSION = 'b374e06e03a8';
+const VERSION = '2a4373d0f99b';
 const CACHE = 'rutivo-' + VERSION;
 const FILES = [
   './',
@@ -91,6 +91,10 @@ const FILES = [
   './js/views/enjambre.js',
   './js/enjambre.js',
   './js/enjambreComandos.js',
+  './js/zonas.js',
+  './js/zonasCaptura.js',
+  './js/inteligencia.js',
+  './js/views/zonas.js',
   './js/radar.js',
   './js/radarAnalista.js',
   './js/radarSim.js',

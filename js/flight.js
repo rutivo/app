@@ -16,8 +16,8 @@ import { esc } from './utils.js';
 const ROUTE_API = 'https://api.adsbdb.com/v0/callsign/';
 const LEAFLET = 'vendor/leaflet-1.9.4';
 // Mapas sin clave: OpenStreetMap y, si falla, Esri.
-const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILES_BACKUP = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+export const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const TILES_BACKUP = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 const FRESH_MS = 4 * 6e4; // no repetir la misma consulta en menos de 4 minutos
 const POS_MS = 30e3; // el avión se mueve en el mapa cada 30 s
 const LAST_KEY = 'vuelos'; // último estado visto de cada vuelo (para detectar cambios)
@@ -123,7 +123,7 @@ function liveHtml(f, live) {
 
 // ---------- mapa del vuelo ----------
 
-function loadLeaflet() {
+export function loadLeaflet() {
   if (!document.querySelector('link[data-leaflet]')) {
     const l = document.createElement('link');
     l.rel = 'stylesheet';

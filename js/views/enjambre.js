@@ -8,6 +8,7 @@ import { findCommand, planSteps, triggerProblem, withCommand, withoutCommand } f
 import { save, S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
 import { renderRadar } from './radar.js';
+import { initZonas, leaveZonas, paintZonas, zonasHTML, zonesAnswer } from './zonas.js';
 
 // Posiciones en el dibujo (el Coordinador en el centro)
 const POS = { coordinador: [170, 44], datos: [30, 24], rentabilidad: [84, 60], servicios: [112, 16], aprendizaje: [228, 16], asistencia: [256, 60], supervision: [310, 24] };
@@ -34,7 +35,7 @@ const IDEAS = ['cuánto llevo hoy', 'cuánto llevo esta semana', 'mis servicios 
 // ---------- dibujo del enjambre ----------
 // Cada agente es un mini robot: el mismo modelo, con su color de identificación (pecho y antena).
 const ACCENT = { coordinador: '#a78bfa', datos: '#38bdf8', rentabilidad: '#34d399', servicios: '#fbbf24', aprendizaje: '#f472b6', asistencia: '#22d3ee', supervision: '#fb923c' };
-const ROBOT =
+export const ROBOT =
   '<line class="rb-ant" x1="0" y1="-9" x2="0" y2="-12.5"/><circle class="rb-tip" cy="-13.4" r="1.7"/>' +
   '<rect class="rb-ear" x="-10" y="-5.5" width="2.2" height="5" rx="1"/><rect class="rb-ear" x="7.8" y="-5.5" width="2.2" height="5" rx="1"/>' +
   '<rect class="en-core" x="-8" y="-9" width="16" height="11.5" rx="4"/>' +
@@ -198,7 +199,10 @@ function paintOps() {
   if (st) st.textContent = sw.running ? 'Analizando…' : sw.lastRun ? 'Último análisis: ' + hm(sw.lastRun) : 'Preparando…';
   for (const b of box.querySelectorAll('[data-entab]')) b.classList.toggle('on', b.dataset.entab === tab);
   const body = box.querySelector('.en-body');
-  if (tab === 'analisis') {
+  if (tab !== 'zonas') leaveZonas();
+  if (tab === 'zonas') {
+    if (!body.querySelector('.zn')) { body.innerHTML = zonasHTML(); paintZonas(); }
+  } else if (tab === 'analisis') {
     if (!body.querySelector('#radar')) body.innerHTML = '<div id="radar"></div>';
     renderRadar();
   } else if (tab === 'comandos' && body.querySelector('#encform')) {
@@ -218,7 +222,7 @@ export function openSwarm(which = 'equipo') {
     box.setAttribute('aria-label', 'Centro de operaciones del enjambre');
     box.innerHTML = '<div class="en-top"><div><b>Centro de operaciones</b><small class="en-status"></small></div><button type="button" class="sec small-btn" id="enrun">Analizar ahora</button><button type="button" class="en-x" data-close aria-label="Cerrar">×</button></div>' +
       '<div class="en-graph"></div>' +
-      '<div class="en-tabs" role="tablist">' + [['equipo', 'Equipo'], ['actividad', 'Actividad'], ['analisis', 'Análisis'], ['incidencias', 'Incidencias'], ['comandos', 'Comandos']].map(([k, l]) => '<button type="button" role="tab" data-entab="' + k + '">' + l + '</button>').join('') + '</div>' +
+      '<div class="en-tabs" role="tablist">' + [['zonas', 'Zonas'], ['equipo', 'Equipo'], ['actividad', 'Actividad'], ['analisis', 'Análisis'], ['incidencias', 'Incidencias'], ['comandos', 'Comandos']].map(([k, l]) => '<button type="button" role="tab" data-entab="' + k + '">' + l + '</button>').join('') + '</div>' +
       '<div class="en-body"></div>';
     document.body.appendChild(box);
     document.body.classList.add('en-open');
@@ -227,6 +231,7 @@ export function openSwarm(which = 'equipo') {
 }
 
 export function closeSwarm() {
+  leaveZonas();
   const box = $('#enjops');
   if (box) box.remove();
   document.body.classList.remove('en-open');
@@ -269,6 +274,7 @@ const recLine = (r) => '• ' + r.title + (r.impact && r.impact.eur ? ' (≈ ' +
  * si no hay datos suficientes, lo dice.
  */
 export async function swarmAnswer(intent, said) {
+  if (intent.id === 'zonas') return zonesAnswer();
   if (intent.id === 'abrir') { openSwarm(); return { text: '🧭 Te abro el centro de operaciones del enjambre.', speech: 'Te abro el enjambre.' }; }
   if (intent.id === 'auto') {
     return { text: '✅ Ya lo hago siempre: cada vez que guardas algo (gasolina, cobros, gastos, jornada), el enjambre vuelve a analizar tus datos y actualiza las estadísticas y los consejos. No hace falta guardar ningún comando.', speech: 'Ya lo hago siempre: cada vez que guardas algo, el enjambre vuelve a analizar tus datos.' };
@@ -322,6 +328,7 @@ export async function swarmAnswer(intent, said) {
 }
 
 export function initSwarm() {
+  initZonas();
   onClick('#enj', () => openSwarm('equipo'));
   onClick('#enjops [data-close]', () => closeSwarm());
   onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });

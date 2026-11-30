@@ -7,6 +7,7 @@
 // Nunca se da por hecho: si no se ha podido guardar, se deshace y se dice.
 import { S, save } from './store.js';
 import { today, uid } from './utils.js';
+import { stampIncome } from './zonasCaptura.js';
 
 const LISTS = new Set(['mov', 'huc', 'srv']);
 
@@ -30,6 +31,7 @@ export function execute(action) {
   const items = itemsOf(action).map((it) => ({ id: uid(), ...it }));
   for (const it of items) {
     S[action.list].push(it);
+    if (action.list === 'mov') stampIncome(it); // Zonas (si está activado)
     refs.push({ list: action.list, id: it.id });
     if (action.gas && action.list === 'mov') {
       const g = { id: uid(), mid: it.id, f: it.f, i: it.i, l: +action.gas.l || 0, p: it.p, s: String(action.gas.s || '').slice(0, 60) };
