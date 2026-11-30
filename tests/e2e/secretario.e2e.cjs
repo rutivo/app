@@ -149,7 +149,7 @@ async function openAssistant(page) {
     // ---------- 10. Ir a una pantalla ----------
     await say(page, 'abre la gasolina');
     await page.waitForTimeout(300);
-    const nav = await page.evaluate(() => [!!document.querySelector('.siri'), document.querySelector('.tabs button.on').dataset.v]);
+    const nav = await page.evaluate(() => [!!document.querySelector('.siri'), document.querySelector('.v.on').id.slice(2)]);
     ok('18 · «abre la gasolina» → cierra el asistente y abre Gasolina', !nav[0] && nav[1] === 'ga', JSON.stringify(nav));
     ok('19 · sin errores', !page.errors.length, page.errors.join(' | '));
     await A.ctx.close();

@@ -20,6 +20,7 @@ const jst = (p) => p.evaluate(() => document.querySelector('#jst').innerText);
     const p = A.page;
     await p.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); window.__txt = ''; });
     await p.reload(); await p.waitForTimeout(2500);
+    await p.click('.tabs button[data-v="hoy"]'); // la jornada se apunta en la Caja
     await p.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__txt = t; } }, configurable: true }); });
     let t = await jst(p);
     ok('1 · la propina se ve aparte y no entra en la recaudación', /Propinas:\s*5,00/.test(t) && !/Reparto del día/.test(t), t.replace(/\n/g, ' | ').slice(0, 130));
@@ -31,6 +32,7 @@ const jst = (p) => p.evaluate(() => document.querySelector('#jst').innerText);
     const txt = await p.evaluate(() => window.__txt);
     ok('4 · «Parte para WhatsApp» copia el resumen del día', /Parte de turno/.test(txt) && /Propinas: 5,00/.test(txt) && /Reparto 50 %/.test(txt) && /Balance del día: 105,00/.test(txt), txt.replace(/\n/g, ' | ').slice(0, 160));
     await p.reload(); await p.waitForTimeout(2000);
+    await p.click('.tabs button[data-v="hoy"]'); // la jornada se apunta en la Caja
     ok('5 · el % pactado se recuerda al recargar', (await p.inputValue('#jrep')) === '50' && /Reparto del día/.test(await jst(p)));
     await p.click('#jor details summary'); await p.fill('#jrep', ''); await p.dispatchEvent('#jrep', 'change'); await p.waitForTimeout(400);
     ok('6 · quitando el % desaparece el reparto (trabajas por tu cuenta)', !/Reparto del día/.test(await jst(p)));

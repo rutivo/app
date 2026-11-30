@@ -70,7 +70,7 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
     await closeDialogs();
     ok('1 · el Panel es solo de servicios (sin botón Radar)', await page.isVisible('#panel') && !(await page.$('[data-pav]')) && (await page.textContent('#v-pa h1')) === 'Panel Transfer');
     // El Radar vive ahora en el enjambre: Caja → mini-enjambre → pestaña Análisis
-    await page.click('.tabs button[data-v="hoy"]');
+    await page.click('.tabs button[data-v="in"]');
     await page.click('#enj');
     await page.click('[data-entab="analisis"]');
     await page.waitForSelector('.rd-kpis');
@@ -177,7 +177,7 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
 
     // 16 · Volver a Servicios deja el Panel como estaba
     await page.click('#enjops [data-close]');
-    ok('16 · cerrar el centro de operaciones', !(await page.$('#enjops')) && (await page.isVisible('#v-hoy')));
+    ok('16 · cerrar el centro de operaciones (vuelve al Inicio, desde donde se abrió)', !(await page.$('#enjops')) && (await page.isVisible('#v-in')));
     ok('17 · sin errores en la página', errs.length === 0, errs.join(' | '));
   } finally {
     await browser.close();

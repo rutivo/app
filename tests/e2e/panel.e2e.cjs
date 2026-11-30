@@ -46,7 +46,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
 
     const tabs = await page.evaluate(() => [...document.querySelectorAll('.tabs button')].map((b) => b.textContent.trim()));
-    ok('1 · la Hucha ya no está: en su sitio, «Panel»', tabs.join(',') === 'Caja,Transfer,Gasolina,Facturas,Panel' && !(await page.$('#v-hu')), tabs.join(','));
+    ok('1 · la Hucha ya no está; pestañas Inicio · Caja · Servicios · Análisis · Más (el Panel, en Servicios)', tabs.join(',') === 'Inicio,Caja,Servicios,Análisis,Más' && !(await page.$('#v-hu')) && !!(await page.$('#v-pa')), tabs.join(','));
     await page.evaluate(() => document.querySelector('[data-v=\"pa\"]').click());
     await page.waitForTimeout(400);
     const text = await page.evaluate(() => document.querySelector('#v-pa').innerText);

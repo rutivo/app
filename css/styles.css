@@ -1270,13 +1270,8 @@ button, a, label, summary, select, input, textarea, [role="button"], .tag.pay, .
 @media (min-width: 1100px) {
   .app { max-width: 1240px; }
   .asis-fab { right: max(18px, calc((100vw - 1240px) / 2 + 18px)); }
-  /* Caja: el día a día a la izquierda y las estadísticas a la derecha, siempre a la vista */
-  #v-hoy.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); column-gap: 28px; align-items: start; }
-  #v-hoy > :not(.caja-main):not(.caja-side) { grid-column: 1 / -1; }
-  .caja-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; scrollbar-width: thin; }
-  .caja-side > .card:first-child { margin-top: 0; }
-  /* Resto de pantallas: centradas y cómodas de leer */
-  .v:not(#v-hoy) { max-width: 820px; margin: 0 auto; }
+  /* Todas las pantallas centradas y cómodas de leer (las estadísticas ya no van al lado de la Caja: están en Análisis) */
+  .v { max-width: 820px; margin: 0 auto; }
   .tabs { max-width: 820px; }
   .avatar-btn { right: max(12px, calc((100vw - 1240px) / 2 + 24px)); }
 }

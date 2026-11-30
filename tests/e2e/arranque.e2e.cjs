@@ -79,7 +79,7 @@ function newerVersion(dir, title) {
     if (location.protocol === 'about:' || localStorage.getItem('cajaTransfer')) return;
     for (const [k, v] of [['tipInstall', '1'], ['legalAcepta', '1'], ['lastBackup', String(Date.now())], ['oyeRutivo', '0'], ['cajaTransfer', JSON.stringify(d)]]) localStorage.setItem(k, v);
   }, DATA);
-  const appReady = () => page.waitForFunction(() => document.querySelector('.tabs button') && /55/.test(document.body.innerText), null, { timeout: 30000 });
+  const appReady = () => page.waitForFunction(() => document.querySelector('.tabs button') && /55/.test(document.body.textContent), null, { timeout: 30000 });
   const open = async () => {
     hits = 0;
     const t = Date.now();
@@ -143,7 +143,7 @@ function newerVersion(dir, title) {
     await page.waitForFunction(() => document.title === 'Rutivo v2', null, { timeout: 30000 }).catch(() => {});
     ok('5 · versión nueva publicada: al abrir se aplica sola (se recarga una vez)', (await page.title()) === 'Rutivo v2', await page.title());
     await appReady();
-    ok('6 · los datos siguen ahí tras actualizar', /55/.test(await page.evaluate(() => document.body.innerText)) && JSON.parse(await page.evaluate(() => localStorage.getItem('cajaTransfer'))).mov.length === 1);
+    ok('6 · los datos siguen ahí tras actualizar', /55/.test(await page.evaluate(() => document.body.textContent)) && JSON.parse(await page.evaluate(() => localStorage.getItem('cajaTransfer'))).mov.length === 1);
     const k7 = await caches_();
     ok('7 · de la app solo queda la versión actual', k7.filter((k) => k.startsWith('rutivo-') || k.startsWith('gestor-transfer-')).length === 1, k7.join(','));
     ok('7b · el reconocedor de voz NO se borra al actualizar (antes había que bajar 77 MB otra vez)', k7.includes('transformers-cache') && !!(await page.evaluate(async () => (await caches.open('transformers-cache')).match('/modelo-prueba'))));

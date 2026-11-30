@@ -53,10 +53,15 @@ async function open(browser, app, opts) {
   try {
     // ---------- iPhone ----------
     const { ctx, page } = await open(browser, app, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
-    const order = await page.evaluate(() => { const all = [...document.querySelectorAll('#v-hoy .card, #v-hoy details')].map((e) => e.id || e.tagName); const i = all.indexOf('graf'); return [all[i - 1], all[i + 1]]; });
-    ok('1 · el panel va justo después de apuntar ingresos y gastos y de los movimientos del día', order[0] === 'lm', JSON.stringify(order));
-    const seq = await page.evaluate(() => ['#mes', '#fm', '#lm', '#graf', '#lmes'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top + window.scrollY)));
-    ok('2 · orden: resumen del mes → apuntar ingreso/gasto → movimientos del día → estadísticas → todos los meses', seq.every((v, i) => i === 0 || v > seq[i - 1]), JSON.stringify(seq));
+    // Navegación nueva: la Caja es para apuntar; las estadísticas viven en Análisis (lo primero que se ve allí)
+    await page.click('.tabs button[data-v="hoy"]');
+    const seqCaja = await page.evaluate(() => ['#mes', '#fm', '#lm'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top + window.scrollY)));
+    await page.click('.tabs button[data-v="an"]');
+    const order = await page.evaluate(() => [...document.querySelectorAll('#v-an .card, #v-an details')].map((e) => e.id || e.tagName).slice(0, 2));
+    ok('1 · en Análisis, las estadísticas son lo primero y después «Todos los meses»', order[0] === 'graf' && order[1] === 'DETAILS', JSON.stringify(order));
+    const seqAn = await page.evaluate(() => ['#graf', '#lmes'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top + window.scrollY)));
+    const seq = [...seqCaja, ...seqAn];
+    ok('2 · orden: Caja (resumen del mes → apuntar → movimientos) y Análisis (estadísticas → todos los meses)', seqCaja.every((v, i) => i === 0 || v > seqCaja[i - 1]) && seqAn[1] > seqAn[0] && seqCaja[0] > 0 && seqAn[0] > 0, JSON.stringify(seq));
 
     // Cifras clave frente a las calculadas aparte
     const k = await page.evaluate(() => [...document.querySelectorAll('#graf .kp')].map((x) => [x.querySelector('.kp-l').textContent, x.querySelector('.kp-v').textContent]));

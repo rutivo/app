@@ -47,7 +47,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
 
     // Pestañas y botones siguen funcionando
     let tabsOk = true;
-    for (const v of ['tr', 'ga', 'fa', 'pa', 'hoy']) { await page.click('.tabs button[data-v="' + v + '"]'); tabsOk = tabsOk && (await page.isVisible('#v-' + v)); }
+    for (const v of ['tr', 'ga', 'fa', 'pa', 'in', 'an', 'mas', 'hoy']) { await page.evaluate((x) => document.querySelector('[data-v="' + x + '"]').click(), v); tabsOk = tabsOk && (await page.isVisible('#v-' + v)); }
     ok('7 · las cinco pestañas abren su pantalla', tabsOk);
     await page.click('label[for="t2"]');
     await page.fill('#mi', '12');

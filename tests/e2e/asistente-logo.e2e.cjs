@@ -52,7 +52,7 @@ const tap = async (p) => { await p.click('#asisbtn'); await p.waitForTimeout(900
     let s = await st(page);
     ok('1 · al abrir, el asistente está APAGADO y no ha pedido el micrófono', s.wake === 'off' && s.pressed === 'false' && s.gum === 0 && s.live === 0, JSON.stringify(s));
     await page.evaluate(() => document.querySelector('[data-v=\"tr\"]').click()); await page.waitForTimeout(500);
-    await page.mouse.click(200, 300); await page.waitForTimeout(800); // tocar la pantalla tampoco lo enciende
+    await page.click('#v-tr h1'); await page.waitForTimeout(800); // tocar la pantalla (una zona sin campos) tampoco lo enciende
     s = await st(page);
     ok('2 · cambiar de pantalla y tocar la app no enciende el micrófono', s.gum === 0 && s.live === 0 && s.wake === 'off');
 

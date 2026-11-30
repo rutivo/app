@@ -1,5 +1,5 @@
 // Rutivo en móvil, iPad y ordenador: nada se sale de la pantalla en ninguna
-// pestaña, la Caja en dos columnas en pantallas grandes, barra y botones en su
+// pestaña, la Caja a todo el ancho en pantallas grandes, barra y botones en su
 // sitio, sin zoom por doble toque en los botones y Esc para cerrar (ordenador).
 // Uso: node tests/e2e/pantallas.e2e.cjs
 const { chromium } = require('playwright');
@@ -31,8 +31,8 @@ const SIZES = [['iPhone', 390, 844, true], ['iPad vertical', 820, 1180, true], [
       await page.goto(app.url);
       await page.waitForTimeout(1200);
       const over = [];
-      for (const v of ['hoy', 'tr', 'ga', 'fa', 'pa']) {
-        await page.evaluate((v) => document.querySelector('.tabs button[data-v="' + v + '"]').click(), v);
+      for (const v of ['in', 'hoy', 'ga', 'tr', 'pa', 'an', 'mas', 'fa']) {
+        await page.evaluate((v) => document.querySelector('[data-v="' + v + '"]').click(), v);
         await page.waitForTimeout(250);
         const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         if (o > 0) over.push(v + ' +' + o + 'px');
@@ -44,8 +44,9 @@ const SIZES = [['iPhone', 390, 844, true], ['iPad vertical', 820, 1180, true], [
       ok(name + ' · el botón de Cuenta está arriba a la derecha', av[1] <= av[2] && av[0] > av[2] * 0.5, JSON.stringify(av));
       await page.evaluate(() => document.querySelector('.tabs button[data-v="hoy"]').click());
       await page.waitForTimeout(300);
-      const cols = await page.evaluate(() => { const a = document.querySelector('#mes').getBoundingClientRect(); const b = document.querySelector('#graf').getBoundingClientRect(); return { side: b.left > a.right, mesW: Math.round(a.width) }; });
-      if (w >= 1100) ok(name + ' · Caja en dos columnas: el día a día a la izquierda y las estadísticas a la derecha', cols.side, JSON.stringify(cols));
+      // Navegación de 5 pestañas: las estadísticas están en Análisis; la Caja ocupa todo el ancho útil (sin columna vacía)
+      const cols = await page.evaluate(() => { const a = document.querySelector('#mes').getBoundingClientRect(); const v = document.querySelector('#v-hoy').getBoundingClientRect(); return { fill: a.width >= v.width * 0.9, mesW: Math.round(a.width), viewW: Math.round(v.width) }; });
+      if (w >= 1100) ok(name + ' · Caja a todo el ancho (sin una columna vacía al lado)', cols.fill, JSON.stringify(cols));
       else ok(name + ' · Caja en una columna (estadísticas debajo)', !cols.side, JSON.stringify(cols));
       const ta = await page.evaluate(() => [...document.querySelectorAll('.tabs button, #fm button, #asisbtn')].every((b) => getComputedStyle(b).touchAction === 'manipulation' || getComputedStyle(b).touchAction === 'none'));
       ok(name + ' · dos toques seguidos en un botón no hacen zoom', ta);

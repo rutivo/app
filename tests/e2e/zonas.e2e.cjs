@@ -82,6 +82,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.click('[data-entab="equipo"]');
     ok('10 · al salir de Zonas el mapa se quita (memoria)', !(await page.$('#znmap')));
     await page.click('#enjops [data-close]');
+    await page.click('.tabs button[data-v="hoy"]');
     await page.fill('#mi', '12.5');
     await page.fill('#mc', 'Carrera');
     await page.click('#fm button');
@@ -102,6 +103,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     // 12b · Sin conexión: el análisis y la recomendación siguen funcionando (todo se calcula en el móvil)
     await page.evaluate(async () => (await import('/js/views/asistente.js')).closeAssistant());
     await ctx.setOffline(true);
+    await page.click('.tabs button[data-v="in"]'); // Rutivo Predict está en Inicio
     await page.click('#enj');
     await page.click('[data-entab="zonas"]');
     await page.click('#znask');
