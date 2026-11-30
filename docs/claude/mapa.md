@@ -19,3 +19,6 @@
 - Radar (ahora dentro del enjambre → Análisis): `js/radar.js` (rentabilidad, previsión, auditor de datos), `js/radarAnalista.js` (6 analistas + coordinador + aprendizaje en `S.cfg.radar`),
   `js/radarSim.js` (simulador, sin escribir), vista `js/views/radar.js`. Dinero solo de `S.mov`; `S.gas` litros, `S.jor` horas/km, `S.srv` hora/proveedor.
 - Seguridad: `SEGURIDAD.md`. Aviso legal y privacidad: `legal.html`.
+- Ruti (compañero): personalidad `js/companero.js` (S.cfg.cp: name, short, hidden, nudges de hoy), cara/anillo/avisos `js/views/companero.js`;
+  en el centro de operaciones sustituye a los robots (oculto → robots). Habla con `openAssistant(undefined, false, {companion:true})` (mismo asistente).
+  Mapa de la pantalla principal: `#enj` = tarjeta Rutivo Predict (views/enjambre.js paintMini). Mi mejor jornada: `js/mejorJornada.js` + Análisis.
