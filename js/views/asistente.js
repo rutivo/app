@@ -22,6 +22,7 @@ import { openClientLink } from './enlace.js';
 import { openMessages } from './mensajes.js';
 import { amend, execute, undo as undoDone } from '../vozAcciones.js';
 import { driverName } from '../welcome.js';
+import { goView } from '../nav.js';
 import { companionReply, prefs as cpPrefs } from '../companero.js';
 import { faceSVG, ringHTML, setPrefs as cpSetPrefs, takeNudge } from './companero.js';
 import { swarmEngine } from './enjambre.js';
@@ -194,8 +195,7 @@ function undoAt(i) {
 
 /** Ir a una pantalla de la app (Caja, Transfer, Gasolina, Facturas, Panel). */
 function goTo(view) {
-  const b = document.querySelector('.tabs button[data-v="' + view + '"]');
-  if (b) b.click();
+  goView(view); // «abre la gasolina», «llévame a facturas»… (las pantallas conservan su nombre)
 }
 
 /**

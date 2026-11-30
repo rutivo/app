@@ -2,6 +2,7 @@
 // Manos libres: al decir «Oye Rutivo», Rutivo contesta por voz «Dime, ¿en qué puedo ayudarte?»,
 // te escucha, apunta, te lo confirma en voz alta y vuelve a esperar. Sin abrir
 // ninguna pantalla (para usarlo conduciendo); solo un globo pequeño informativo.
+import { goView } from '../nav.js';
 import { ask, normalize, stripFillers, trimChatter } from '../asistente.js';
 import { resumeWake, wakeMatch, wakeNoCommand } from '../despertar.js';
 import { readFlag } from '../dom.js';
@@ -263,8 +264,7 @@ export async function handsFree(first = '') {
         break;
       }
       if (r.kind === 'nav') {
-        const b = document.querySelector('.tabs button[data-v="' + r.view + '"]');
-        if (b) b.click();
+        goView(r.view);
         show(r.text, 'done');
         await say(r.speech);
         break;

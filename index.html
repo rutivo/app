@@ -20,16 +20,23 @@
 <body>
 <div class="app">
 
-  <!-- ============ CAJA ============ -->
-  <section class="v on" id="v-hoy">
+  <!-- ============ INICIO ============ -->
+  <section class="v on" id="v-in">
     <div id="brand"></div>
     <div id="wl"></div>
     <div id="tips"></div>
-    <div class="card" id="prox" hidden></div>
-    <div class="road"></div>
     <div id="sync" class="mut" hidden></div>
     <div id="fxst" class="fx-only"></div>
+    <div class="card in-bal" id="inbal"></div>
     <div id="enj" class="enj-mini" role="region" aria-label="Rutivo Predict: recomendación, resumen y estado de los agentes"></div>
+    <div class="card" id="prox" hidden></div>
+    <div class="card in-act" id="inact"></div>
+    <div class="road"></div>
+  </section>
+
+  <!-- ============ CAJA ============ -->
+  <section class="v" id="v-hoy">
+    <div class="segnav" role="tablist" aria-label="Caja"><button type="button" data-v="hoy" class="on">💶 Caja</button><button type="button" data-v="ga">⛽ Gasolina</button></div>
     <div class="caja-main">
     <h1>Caja diaria</h1>
     <div class="card" id="mes"></div>
@@ -59,14 +66,11 @@
     <h2>Movimientos del día</h2>
     <div class="card" id="lm"></div>
     </div>
-    <aside class="caja-side">
-    <div class="card dash" id="graf"></div>
-    <details class="card"><summary><b>Todos los meses</b></summary><div id="lmes"></div></details>
-    </aside>
   </section>
 
   <!-- ============ TRANSFER ============ -->
   <section class="v" id="v-tr">
+    <div class="segnav" role="tablist" aria-label="Servicios"><button type="button" data-v="pa">📋 Próximos</button><button type="button" data-v="tr" class="on">➕ Nuevo y lista</button></div>
     <h1>Transfer</h1>
     <div class="card">
       <label class="f" for="agt">Pegar servicio de la agencia</label>
@@ -137,6 +141,7 @@
 
   <!-- ============ GASOLINA ============ -->
   <section class="v" id="v-ga">
+    <div class="segnav" role="tablist" aria-label="Caja"><button type="button" data-v="hoy">💶 Caja</button><button type="button" data-v="ga" class="on">⛽ Gasolina</button></div>
     <h1>Gasolina del vehículo</h1>
     <div class="card" id="gres"></div>
     <div class="card">
@@ -170,8 +175,18 @@
     <div class="card" id="lg"></div>
   </section>
 
+  <!-- ============ ANÁLISIS ============ -->
+  <section class="v" id="v-an">
+    <h1>Análisis</h1>
+    <div class="an-go"><button type="button" class="sec" data-ango="zonas">🗺️ Zonas: ¿dónde me conviene trabajar?</button><button type="button" class="sec" data-ango="equipo">🤖 Ruti y los agentes</button></div>
+    <div class="card dash" id="graf"></div>
+    <details class="card"><summary><b>Todos los meses</b></summary><div id="lmes"></div></details>
+    <div id="anradar"><div id="radar"></div></div>
+  </section>
+
   <!-- ============ PANEL TRANSFER ============ -->
   <section class="v" id="v-pa">
+    <div class="segnav" role="tablist" aria-label="Servicios"><button type="button" data-v="pa" class="on">📋 Próximos</button><button type="button" data-v="tr">➕ Nuevo y lista</button></div>
     <h1>Panel Transfer</h1>
     <div id="panel"></div>
   </section>
@@ -233,6 +248,21 @@
       <button class="sec" id="faexp" type="button">⬇️ Descargar lista de facturas</button>
       <button class="sec" id="fanoff" type="button">Ocultar «Crear facturas»</button>
     </div>
+    </div>
+  </section>
+
+    <!-- ============ MÁS ============ -->
+  <section class="v" id="v-mas">
+    <h1>Más</h1>
+    <div class="mas-list">
+      <button type="button" data-v="fa"><span>🧾</span><b>Facturas</b><small>Datos fiscales, crear facturas y envío al gestor</small></button>
+      <button type="button" data-mas="prv"><span>🏨</span><b>Proveedores</b><small>Agencias y hoteles con sus datos fiscales</small></button>
+      <button type="button" data-mas="cu"><span>👤</span><b>Mi cuenta</b><small>Aspecto, idioma y avisos</small></button>
+      <button type="button" data-mas="seg"><span>🔒</span><b>Seguridad</b><small>Clave, Face ID o huella</small></button>
+      <button type="button" data-mas="logo"><span>🎨</span><b>Mi logo</b><small>Icono, colores e imagen</small></button>
+      <button type="button" data-mas="bk"><span>💾</span><b>Copia de seguridad</b><small>Guardar y restaurar tus datos</small></button>
+      <button type="button" data-mas="cmd"><span>⚡</span><b>Comandos</b><small>Atajos que le enseñas al asistente</small></button>
+      <button type="button" data-mas="legal"><span>📜</span><b>Legal y privacidad</b><small>Aviso legal y tratamiento de datos</small></button>
     </div>
   </section>
 
@@ -330,11 +360,11 @@
 </div>
 
 <nav class="tabs">
-  <button class="on" data-v="hoy">Caja</button>
-  <button data-v="tr">Transfer</button>
-  <button data-v="ga">Gasolina</button>
-  <button data-v="fa">Facturas</button>
-  <button data-v="pa">Panel</button>
+  <button class="on" data-v="in">Inicio</button>
+  <button data-v="hoy">Caja</button>
+  <button data-v="sv">Servicios</button>
+  <button data-v="an">Análisis</button>
+  <button data-v="mas">Más</button>
 </nav>
 
 <script type="module" src="js/main.js"></script>

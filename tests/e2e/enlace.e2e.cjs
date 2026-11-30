@@ -33,7 +33,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.waitForTimeout(1000);
     // Cierra el aviso de «Transfer programado» si sale (el servicio es dentro de 90 min)
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
-    await page.click('.tabs button[data-v="tr"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"tr\"]').click());
     await page.waitForTimeout(400);
     const btn = await page.$('#ls [data-lnk="s1"]');
     ok('1 · cada servicio de Transfer tiene «🔗 Enlace»', !!btn);

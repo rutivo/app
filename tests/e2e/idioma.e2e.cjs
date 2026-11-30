@@ -51,7 +51,7 @@ const DATA = {
     ok('6 · se recuerda al volver a abrir', (await page.evaluate(() => localStorage.getItem('idioma'))) === 'en');
 
     // Factura bilingüe
-    await page.evaluate(() => document.querySelector('.tabs button[data-v="fa"]').click());
+    await page.evaluate(() => document.querySelector('[data-v="fa"]').click());
     await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelectorAll('.pick').forEach((c) => { c.checked = true; }));
     await page.evaluate(() => document.querySelector('#mk').click());
@@ -68,7 +68,7 @@ const DATA = {
     await Promise.all([page.waitForNavigation(), page.click('[data-lang-set="es"]')]);
     await page.waitForTimeout(1200);
     ok('9 · y se puede volver a español', (await tabs()) === 'Caja,Transfer,Gasolina,Facturas,Panel', await tabs());
-    await page.evaluate(() => document.querySelector('.tabs button[data-v="fa"]').click());
+    await page.evaluate(() => document.querySelector('[data-v="fa"]').click());
     await page.waitForTimeout(300);
     await page.evaluate(() => { const b = document.querySelector('#lfac [data-of]'); if (b) b.click(); });
     await page.waitForTimeout(600);

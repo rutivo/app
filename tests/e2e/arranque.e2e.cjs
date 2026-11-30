@@ -160,7 +160,7 @@ function newerVersion(dir, title) {
 
     // ---------- 5. Ya completa, con la app en uso: aviso, sin cortar ----------
     stale = null;
-    await page.click('.tabs button[data-v="ga"]').catch(() => {});
+    await page.evaluate(() => document.querySelector('[data-v=\"ga\"]').click()).catch(() => {});
     await updateAndSettle();
     await page.waitForSelector('#upd', { timeout: 20000 }).catch(() => {});
     ok('9 · con la app en uso: no se recarga sola, sale «Nueva versión · Actualizar»', (await page.title()) === 'Rutivo v2' && !!(await page.$('#upd')));

@@ -66,7 +66,7 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
     const before = await stored();
 
     // 1 · Panel: por defecto, los servicios como siempre; el Radar a un toque
-    await page.click('.tabs button[data-v="pa"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"pa\"]').click());
     await closeDialogs();
     ok('1 · el Panel es solo de servicios (sin botón Radar)', await page.isVisible('#panel') && !(await page.$('[data-pav]')) && (await page.textContent('#v-pa h1')) === 'Panel Transfer');
     // El Radar vive ahora en el enjambre: Caja → mini-enjambre → pestaña Análisis

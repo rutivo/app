@@ -47,7 +47,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
 
     const tabs = await page.evaluate(() => [...document.querySelectorAll('.tabs button')].map((b) => b.textContent.trim()));
     ok('1 · la Hucha ya no está: en su sitio, «Panel»', tabs.join(',') === 'Caja,Transfer,Gasolina,Facturas,Panel' && !(await page.$('#v-hu')), tabs.join(','));
-    await page.click('.tabs button[data-v="pa"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"pa\"]').click());
     await page.waitForTimeout(400);
     const text = await page.evaluate(() => document.querySelector('#v-pa').innerText);
     ok('2 · el próximo servicio sale en grande, con el cliente, el trayecto y lo que falta', /PRÓXIMA RECOGIDA/.test(text) && /MR JOHN SMITH/.test(text) && /Aeropuerto T3 → Marbella/.test(text) && /en \d/.test(text), text.slice(0, 120));

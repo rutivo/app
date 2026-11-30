@@ -33,7 +33,7 @@ const idb = (page, store) => page.evaluate((store) => new Promise((resolve) => {
 }), store);
 const lsPhotos = (page) => page.evaluate(() => Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('foto_')).map((k) => [k.slice(5), localStorage.getItem(k)])));
 const showReceipt = async (page, id) => {
-  await page.evaluate(() => document.querySelector('.tabs button[data-v="ga"]').click());
+  await page.evaluate(() => document.querySelector('[data-v="ga"]').click());
   await page.waitForTimeout(300);
   await page.evaluate((id) => document.querySelector('[data-ph="' + id + '"]').click(), id);
   await page.waitForTimeout(500);
@@ -109,7 +109,7 @@ const open = async (page, app) => { await page.goto(app.url); await page.waitFor
       ok('9 · el PDF de tickets incluye las 3 fotos', imgs >= 3, imgs + ' imágenes');
 
       // Foto nueva: va directa al almacén grande
-      await page.evaluate(() => document.querySelector('.tabs button[data-v="ga"]').click());
+      await page.evaluate(() => document.querySelector('[data-v="ga"]').click());
       const nueva = await jpeg(page, '#fa0');
       await page.setInputFiles('#gh', { name: 'ticket.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(nueva.split(',')[1], 'base64') });
       await page.waitForTimeout(1500);
@@ -151,7 +151,7 @@ const open = async (page, app) => { await page.goto(app.url); await page.waitFor
       await open(page, app);
       ok('16 · sin IndexedDB: la foto antigua sigue en su sitio y se ve', (await lsPhotos(page)).g1 === foto && (await showReceipt(page, 'g1')) === foto);
       const nueva = await jpeg(page, '#0a0');
-      await page.evaluate(() => document.querySelector('.tabs button[data-v="ga"]').click());
+      await page.evaluate(() => document.querySelector('[data-v="ga"]').click());
       await page.setInputFiles('#gh', { name: 'ticket.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(nueva.split(',')[1], 'base64') });
       await page.waitForTimeout(1500);
       await page.fill('#gi', '20');

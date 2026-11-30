@@ -1,4 +1,5 @@
 // Pantalla "Facturas": datos del emisor, logo, emisión de facturas, PDF y copia de seguridad.
+import { goView } from '../nav.js';
 import { $, $$, confirmTapTimed, disarm, downloadBlob, loadScript, onClick, saveFile, toast } from '../dom.js';
 import { COLORS, ICON_NAMES, ICONS, accentColor, iconSvg, logoSvg } from '../logo.js';
 import { cloudEnabled, problemText, syncNow, syncProblems } from '../cloud.js';
@@ -570,7 +571,7 @@ export function initFacturas(rerender) {
     renderLogoEditor();
   });
   onClick('#gofa', () => {
-    document.querySelector('.tabs button[data-v=fa]').click();
+    goView('fa');
     $('#emisor').open = true;
   });
 

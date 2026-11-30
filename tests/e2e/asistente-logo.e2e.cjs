@@ -51,7 +51,7 @@ const tap = async (p) => { await p.click('#asisbtn'); await p.waitForTimeout(900
     const { ctx, page } = await open(browser, app, { permissions: ['microphone'] });
     let s = await st(page);
     ok('1 · al abrir, el asistente está APAGADO y no ha pedido el micrófono', s.wake === 'off' && s.pressed === 'false' && s.gum === 0 && s.live === 0, JSON.stringify(s));
-    await page.click('.tabs [data-v="tr"]'); await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('[data-v=\"tr\"]').click()); await page.waitForTimeout(500);
     await page.mouse.click(200, 300); await page.waitForTimeout(800); // tocar la pantalla tampoco lo enciende
     s = await st(page);
     ok('2 · cambiar de pantalla y tocar la app no enciende el micrófono', s.gum === 0 && s.live === 0 && s.wake === 'off');
@@ -59,7 +59,7 @@ const tap = async (p) => { await p.click('#asisbtn'); await p.waitForTimeout(900
     await tap(page);
     s = await st(page);
     ok('3 · un toque en el logo lo ENCIENDE: micrófono abierto y logo en «escuchando»', s.gum === 1 && s.live >= 1 && s.wake === 'listening' && s.pressed === 'true', JSON.stringify(s));
-    await page.click('.tabs [data-v="ga"]'); await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('[data-v=\"ga\"]').click()); await page.waitForTimeout(500);
     s = await st(page);
     ok('4 · al cambiar de pantalla sigue encendido (y no abre otro micrófono)', s.wake === 'listening' && s.gum === 1, JSON.stringify(s));
 

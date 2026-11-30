@@ -39,7 +39,7 @@ const STATE = {
 
     // Una foto guardada con la versión anterior (pequeña): avisa de que se ve borrosa
     await page.evaluate(async () => { const m = await import('/js/store.js'); m.S.cfg.pfoto = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k='; delete m.S.cfg.pfv; m.save(); });
-    await page.click('.tabs button[data-v="pa"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"pa\"]').click());
     await page.waitForTimeout(400);
     await page.click('.pa-main');
     await page.waitForTimeout(300);
@@ -78,7 +78,7 @@ const STATE = {
     await page.waitForTimeout(2000);
     ok('4d · y al tocarlo vuelves a la app', /\/(index\.html)?$/.test(new URL(page.url()).pathname) && !!(await page.$('.tabs')), page.url());
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
-    await page.click('.tabs button[data-v="pa"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"pa\"]').click());
     await page.waitForTimeout(400);
     await page.click('.pa-main');
     await page.waitForTimeout(300);
@@ -152,7 +152,7 @@ const STATE = {
 
     // Borrar el servicio borra su enlace
     await page.click('[data-close]');
-    await page.click('.tabs button[data-v="tr"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"tr\"]').click());
     await page.waitForTimeout(300);
     await page.click('#ls [data-ds="s1"]');
     await page.waitForTimeout(800);
@@ -161,7 +161,7 @@ const STATE = {
     // Mientras Firebase tenga aún las reglas de antes: el enlace sale corto igual (formato de antes)
     linkRule.old = true;
     await page.evaluate(async (st) => { const m = await import('/js/store.js'); m.S.srv.push({ ...st.srv[0], id: 's3', lk: undefined, pa: 'Ana Ruiz' }); m.save(); }, STATE);
-    await page.click('.tabs button[data-v="tr"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"tr\"]').click());
     await page.waitForTimeout(600);
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
     await page.waitForTimeout(300);
@@ -175,7 +175,7 @@ const STATE = {
 
     // Sin conexión: enlace largo (no te quedas sin poder mandarlo)
     await page.evaluate(async (st) => { const m = await import('/js/store.js'); m.S.srv.push({ ...st.srv[0], id: 's2', lk: undefined }); m.save(); }, STATE);
-    await page.click('.tabs button[data-v="pa"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"pa\"]').click());
     await page.waitForTimeout(600);
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
     await page.waitForTimeout(300);

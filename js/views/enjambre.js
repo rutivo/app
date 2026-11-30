@@ -245,10 +245,13 @@ function paintOps() {
   for (const b of box.querySelectorAll('[data-entab]')) b.classList.toggle('on', b.dataset.entab === tab);
   const body = box.querySelector('.en-body');
   if (tab !== 'zonas') leaveZonas();
+  if (tab !== 'analisis') radarHome();
   if (tab === 'zonas') {
     if (!body.querySelector('.zn')) { body.innerHTML = zonasHTML(); paintZonas(); }
   } else if (tab === 'analisis') {
-    if (!body.querySelector('#radar')) body.innerHTML = '<div id="radar"></div>';
+    // El mismo Radar que la pestaña Análisis: se trae aquí (un solo elemento, sin duplicar)
+    const r = document.getElementById('radar') || Object.assign(document.createElement('div'), { id: 'radar' });
+    if (r.parentNode !== body) { body.innerHTML = ''; body.appendChild(r); }
     renderRadar();
   } else if (tab === 'comandos' && body.querySelector('#encform')) {
     // El formulario no se repinta: así no se pierde lo que estás escribiendo
@@ -275,8 +278,16 @@ export function openSwarm(which = 'equipo') {
   paintOps();
 }
 
+/** El Radar vuelve a la pestaña Análisis (si se había traído al centro de operaciones). */
+function radarHome() {
+  const r = document.getElementById('radar');
+  const home = document.getElementById('anradar');
+  if (r && home && r.parentNode !== home) home.appendChild(r);
+}
+
 export function closeSwarm() {
   leaveZonas();
+  radarHome();
   const box = $('#enjops');
   if (box) box.remove();
   document.body.classList.remove('en-open');

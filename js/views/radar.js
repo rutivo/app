@@ -225,6 +225,8 @@ function mejorJornada(d) {
 export function renderRadar() {
   const box = $('#radar');
   if (!box || !box.isConnected || box.hidden) return;
+  const view = box.closest('.v');
+  if (view && !view.classList.contains('on')) return; // en la pestaña Análisis: solo si se está viendo
   const d = compute();
   checkLearning(d.day);
   const tabs = [['mejor', '🏆 Mi mejor jornada'], ['rent', '📊 Rentabilidad'], ['ana', '🧠 Analista'], ['sim', '🎛️ Simulador']];

@@ -710,8 +710,9 @@ function answer(t, state, now, helpers) {
   }
 
   // --- Ir a una pantalla («abre la gasolina») ---
-  const NAV = [[/\b(caja|inicio|principal|jornada)\b/, 'hoy', 'la Caja'], [/\b(transfer|transfers|agenda|servicios|reservas)\b/, 'tr', 'Transfer'],
-    [/\b(gasolina|tickets?|combustible)\b/, 'ga', 'Gasolina'], [/\b(facturas?|facturacion)\b/, 'fa', 'Facturas'], [/\b(panel|tablero|control)\b/, 'pa', 'el Panel']];
+  const NAV = [[/\b(inicio|principal|resumen del dia)\b/, 'in', 'el Inicio'], [/\b(caja|jornada)\b/, 'hoy', 'la Caja'], [/\b(transfer|transfers|agenda|servicios|reservas)\b/, 'tr', 'Transfer'],
+    [/\b(gasolina|tickets?|combustible)\b/, 'ga', 'Gasolina'], [/\b(facturas?|facturacion)\b/, 'fa', 'Facturas'], [/\b(panel|tablero|control)\b/, 'pa', 'el Panel'],
+    [/\b(analisis|estadisticas?|graficas?)\b/, 'an', 'el Análisis'], [/\b(ajustes|configuracion|cuenta|mas opciones|menu)\b/, 'mas', 'Más']];
   if (/^(abre|abreme|ensename|ensena|llevame|vete|ve|ir|pasa|cambia|muestrame la pantalla|pon la pantalla)( (a|al|a la|la|el|las|los|mi|mis|pantalla de|pantalla del))* /.test(t)) {
     const nav = NAV.find(([re]) => re.test(t));
     if (nav) return { kind: 'nav', view: nav[1], text: '📲 Te abro ' + nav[2] + '.', speech: 'Te abro ' + nav[2] + '.' };

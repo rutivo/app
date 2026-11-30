@@ -23,7 +23,7 @@ const STATE = { mov: [], srv: [{ id: 's1', f: TOMORROW, h: '23:50', cl: 'Viajes 
     await page.addInitScript((st) => { for (const [k, v] of [['tipInstall', '1'], ['legalAcepta', '1'], ['lastBackup', String(Date.now())], ['oyeRutivo', '0']]) localStorage.setItem(k, v); if (!localStorage.getItem('cajaTransfer')) localStorage.setItem('cajaTransfer', JSON.stringify(st)); }, STATE);
     await page.goto(app.url);
     await page.waitForTimeout(1000);
-    await page.click('.tabs button[data-v="tr"]');
+    await page.evaluate(() => document.querySelector('[data-v=\"tr\"]').click());
     await page.waitForTimeout(400);
     const btn = await page.$('#ls [data-msg="s1"]');
     ok('1 · cada servicio de Transfer tiene «✉️ Mensajes»', !!btn);

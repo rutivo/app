@@ -20,7 +20,9 @@ import { initGasolina, renderGasolina } from './views/gasolina.js';
 import { initJornada } from './views/jornada.js';
 import { renderPanel } from './views/panel.js';
 import { initRadar, renderRadar } from './views/radar.js';
-import { closeSwarm, initSwarm, renderSwarm } from './views/enjambre.js';
+import { closeSwarm, initSwarm, openSwarm, renderSwarm } from './views/enjambre.js';
+import { setNav, TAB_OF } from './nav.js';
+import { initInicio, renderInicio } from './views/inicio.js';
 import { initUpcoming } from './views/proximos.js';
 import { closeAssistant, initAssistant } from './views/asistente.js';
 import { initTips } from './views/tips.js';
@@ -42,6 +44,7 @@ if (window.top !== window.self && !window.claude) {
 /** Vuelve a pintar todas las pantallas a partir del estado. */
 function render() {
   renderBrand();
+  renderInicio();
   renderCaja();
   renderTransfer();
   renderGasolina();
@@ -56,12 +59,19 @@ function render() {
   scheduleReminders();
 }
 
-let lastTab = 'hoy';
+let lastTab = 'in';
+let lastSv = 'pa'; // dentro de Servicios: la última que usaste (Próximos o Nuevo)
 
-/** Muestra una pantalla: 'hoy', 'tr', 'ga', 'fa', 'pa' (Panel) o 'cu' (Cuenta). */
+/** Muestra una pantalla ('in', 'hoy', 'ga', 'tr', 'pa', 'an', 'mas', 'fa', 'cu') o una pestaña ('sv' = Servicios). */
 function showView(view) {
-  $$('.tabs button').forEach((t) => t.classList.toggle('on', t.dataset.v === view));
+  if (view === 'sv') view = lastSv;
+  if (!TAB_OF[view]) view = 'in';
+  if (view === 'tr' || view === 'pa') lastSv = view;
+  const tab = TAB_OF[view];
+  $$('.tabs button').forEach((t) => t.classList.toggle('on', t.dataset.v === tab));
   $$('.v').forEach((v) => v.classList.toggle('on', v.id === 'v-' + view));
+  // Selectores internos (Caja | Gasolina, Próximos | Nuevo): marca el de esta pantalla
+  $$('.segnav button').forEach((b) => b.classList.toggle('on', b.dataset.v === view));
   $('#acctbtn').classList.toggle('hide', view === 'cu');
   if (view !== 'cu') lastTab = view;
   scrollTo(0, 0);
@@ -69,10 +79,25 @@ function showView(view) {
   if (view === 'cu') renderLockSettings($('#lockc'));
 }
 
+/** Atajos de «Más»: abren la pantalla de siempre en el apartado justo. */
+function openMas(what) {
+  const focus = (sel, open) => setTimeout(() => { const el = $(sel); if (!el) return; if (open) el.open = true; el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+  if (what === 'prv') { showView('tr'); focus('#pdet', true); return; }
+  if (what === 'cmd') { openSwarm('comandos'); return; }
+  showView('cu');
+  if (what === 'seg') focus('#lockc');
+  else if (what === 'logo') focus('#logoed', true);
+  else if (what === 'bk') focus('#bkf');
+  else if (what === 'legal') focus('#legalok');
+}
+
 function initTabs() {
-  $$('.tabs button').forEach((tab) => (tab.onclick = () => showView(tab.dataset.v)));
+  setNav(showView);
+  onClick('.tabs button, .segnav button, .mas-list [data-v]', (el) => showView(el.dataset.v));
+  onClick('[data-mas]', (el) => openMas(el.dataset.mas));
+  onClick('[data-ango]', (el) => openSwarm(el.dataset.ango));
   $('#acctbtn').onclick = () => showView('cu');
-  $('#cuback').onclick = () => showView(lastTab);
+  $('#cuback').onclick = () => showView(lastTab === 'cu' ? 'mas' : lastTab);
   onClick('[data-gotab]', (el) => showView(el.dataset.gotab));
 }
 
@@ -100,6 +125,7 @@ loadLocal();
 initTabs();
 drawFavicon();
 initCaja();
+initInicio();
 initCharts();
 initTransfer(render);
 initGasolina(render);

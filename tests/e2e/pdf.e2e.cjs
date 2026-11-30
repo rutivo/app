@@ -41,7 +41,7 @@ const FIX = path.join(__dirname, 'fixtures');
     ok('0 · pdf.js ya no se carga al abrir la app (solo al usarlo)', !(await page.evaluate(() => 'pdfjsLib' in window)));
 
     // ---------- Generar: factura (html2canvas + jsPDF 4) ----------
-    await page.evaluate(() => document.querySelector('.tabs button[data-v="fa"]').click());
+    await page.evaluate(() => document.querySelector('[data-v="fa"]').click());
     await page.waitForTimeout(400);
     await page.click('#mk'); await page.waitForTimeout(600);
     const [d1] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#pr')]);
@@ -50,7 +50,7 @@ const FIX = path.join(__dirname, 'fixtures');
     await page.click('#cl').catch(() => {});
 
     // ---------- Generar: paquete de tickets de gasolina (jsPDF 4, texto) ----------
-    await page.evaluate(() => document.querySelector('.tabs button[data-v="ga"]').click());
+    await page.evaluate(() => document.querySelector('[data-v="ga"]').click());
     await page.waitForTimeout(400);
     const [d2] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#gpdf')]);
     const gasPdf = fs.readFileSync(await d2.path());
@@ -83,7 +83,7 @@ const FIX = path.join(__dirname, 'fixtures');
     ok('5 · ticket escaneado (JPEG 2000): se dibuja la imagen, no sale en blanco', r3.dark > 5000, r3.dark + ' píxeles oscuros de ' + (r3.w * r3.h));
 
     // ---------- Leer: subir un PDF como ticket de gasolina (lo que hace el usuario) ----------
-    await page.evaluate(() => document.querySelector('.tabs button[data-v="ga"]').click());
+    await page.evaluate(() => document.querySelector('[data-v="ga"]').click());
     const fotos = () => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('rutivo'); r.onsuccess = () => { const d = r.result; if (!d.objectStoreNames.contains('fotos')) return ok(Object.keys(localStorage).filter((k) => k.startsWith('foto_')).length); const q = d.transaction('fotos').objectStore('fotos').count(); q.onsuccess = () => ok(q.result + Object.keys(localStorage).filter((k) => k.startsWith('foto_')).length); }; }));
     const before = await fotos();
     const input = await page.$('#v-ga input[type=file]');

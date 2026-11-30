@@ -55,7 +55,7 @@ const SIZES = [['iPhone', 390, 844, true], ['iPad vertical', 820, 1180, true], [
         await page.keyboard.press('Escape');
         await page.waitForTimeout(300);
         ok(name + ' · Esc cierra el asistente', !(await page.$('.siri')));
-        await page.evaluate(() => document.querySelector('.tabs button[data-v="tr"]').click());
+        await page.evaluate(() => document.querySelector('[data-v="tr"]').click());
         await page.waitForTimeout(300);
         await page.evaluate(() => { const b = document.querySelector('#ls [data-go]'); if (b) b.click(); });
         await page.waitForTimeout(300);

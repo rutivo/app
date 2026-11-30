@@ -15,7 +15,7 @@ const local = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('caj
 const sync = (page) => page.evaluate(async () => (await import('/js/cloud.js')).flush());
 /** Factura los servicios `ids` como lo haría el conductor (pantalla Facturas → marcar → Crear factura). */
 async function invoice(page, ids) {
-  await page.evaluate(() => document.querySelector('.tabs button[data-v="fa"]').click());
+  await page.evaluate(() => document.querySelector('[data-v="fa"]').click());
   await page.waitForTimeout(400);
   await page.evaluate((ids) => {
     const sel = document.querySelector('#fc');
@@ -50,7 +50,7 @@ async function invoice(page, ids) {
     await sync(B.page); await sync(A.page);
 
     // ---------- 2. Las facturas emitidas no se pueden borrar ----------
-    await A.page.evaluate(() => document.querySelector('.tabs button[data-v="fa"]').click());
+    await A.page.evaluate(() => document.querySelector('[data-v="fa"]').click());
     await A.page.waitForTimeout(300);
     const delButtons = await A.page.evaluate(() => document.querySelectorAll('#lfac [data-df], #lfac button.x').length);
     ok('2 · en la lista de facturas ya no hay botón de borrar', delButtons === 0, delButtons + ' botones');
@@ -63,7 +63,7 @@ async function invoice(page, ids) {
     await A.setOffline(false); await B.setOffline(false);
     await sync(A.page); await sync(B.page); await sync(A.page);
     await A.page.evaluate(() => document.querySelector('.tabs button[data-v="hoy"]').click());
-    await A.page.evaluate(() => document.querySelector('.tabs button[data-v="fa"]').click());
+    await A.page.evaluate(() => document.querySelector('[data-v="fa"]').click());
     await A.page.waitForTimeout(500);
     const warn = await A.page.evaluate(() => { const b = document.querySelector('#facdup'); return b && !b.hidden ? b.textContent : ''; });
     const tags = await A.page.evaluate(() => [...document.querySelectorAll('#lfac .tag')].filter((t) => /repetido/.test(t.textContent)).length);
@@ -90,7 +90,7 @@ async function invoice(page, ids) {
     await sync(A.page); await sync(B.page); await sync(A.page);
     for (const [n, d] of [['A', A], ['B', B]]) {
       await d.page.evaluate(() => document.querySelector('.tabs button[data-v="hoy"]').click());
-      await d.page.evaluate(() => document.querySelector('.tabs button[data-v="fa"]').click());
+      await d.page.evaluate(() => document.querySelector('[data-v="fa"]').click());
       await d.page.waitForTimeout(400);
       const w = await d.page.evaluate(() => { const b = document.querySelector('#facdup'); return b && !b.hidden ? b.textContent : ''; });
       ok('7' + n + ' · en el móvil ' + n + ' el aviso desaparece', w === '', w.slice(0, 60));
