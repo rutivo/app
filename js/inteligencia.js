@@ -8,7 +8,7 @@
 // y misma franja de 10 minutos) se reutiliza el último resultado y nadie «trabaja».
 // Los estados cambian solo cuando empieza o termina una tarea real. Nunca escribe en la Caja,
 // los servicios ni los precios: lo único que guarda es lo aprendido (por `onLearn`).
-import { coordinate, costPerKm, coverage, heatmap, learn, moveOrWait, observations, predict, cellOf } from './zonas.js';
+import { coordinate, costPerKm, coverage, eventsOf, heatmap, learn, moveOrWait, observations, predict, cellOf } from './zonas.js';
 
 export const IAGENTS = [
   { id: 'coordinador', name: 'Coordinador', role: 'Junta los análisis, quita duplicados y contradicciones y da la recomendación final' },
@@ -105,7 +105,14 @@ export function createIntel({ onChange = () => {}, onLearn = () => {}, now = () 
         const m = moveOrWait({ zones, pos, costKm: cost.eur, traffic: io.traffic || 1.1 });
         return { m, wait: m.decision === 'sin-datos' || m.decision === 'sin-ubicacion', summary: m.text };
       }) || {}).m || { decision: 'sin-datos', text: '' };
-      await step('eventos', 'analizando', () => ({ wait: true, summary: NO_EVENTS.note }));
+      // Eventos: llegadas de vuelos (si el servicio de vuelos las da); lo demás, sin fuente todavía
+      let events = NO_EVENTS;
+      await step('eventos', 'analizando', async () => {
+        const arr = io.arrivals ? await io.arrivals() : null;
+        events = eventsOf(arr);
+        if (events.error) throw new Error(events.note);
+        return { wait: !events.available, summary: events.note };
+      });
       // Aprendizaje: solo si hay trabajos nuevos desde la última vez (no se repite por repetir)
       let learned = io.learned || {};
       if (obs.length !== (learned.obs || 0)) {
@@ -121,10 +128,10 @@ export function createIntel({ onChange = () => {}, onLearn = () => {}, now = () 
         it.agents.aprendizaje.last = learned.note || 'Sin trabajos nuevos: nada que aprender todavía';
       }
       const fin = await step('coordinador', 'analizando', () => {
-        const c = coordinate({ cov, zones, predictions: preds, move, cost, events: NO_EVENTS });
+        const c = coordinate({ cov, zones, predictions: preds, move, cost, events });
         return { c, summary: c.headline + ' (confianza ' + c.confidence + ')' };
       });
-      it.result = { at: t.getTime(), obs, cov, zones, preds, move, cost, learned, final: fin && fin.c, pos };
+      it.result = { at: t.getTime(), obs, cov, zones, preds, move, cost, learned, final: fin && fin.c, pos, events };
       it.key = key;
       it.lastRun = t.getTime();
       return it.result;

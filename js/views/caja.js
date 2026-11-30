@@ -1,6 +1,7 @@
 // Pantalla "Caja": resumen del mes, trimestres y movimientos del día.
+import { quickAmounts } from '../cobroRapido.js';
 import { stampIncome } from '../zonasCaptura.js';
-import { $, onClick } from '../dom.js';
+import { $, onClick, toast } from '../dom.js';
 import { cashStats, baseOf } from '../money.js';
 import { S, save } from '../store.js';
 import { kmOf } from '../trips.js';
@@ -142,7 +143,20 @@ function renderQuarter() {
     ]);
 }
 
+// Cobro rápido: el último apuntado se puede deshacer unos segundos
+let quickUndo = null;
+function renderQuick() {
+  const box = $('#qc');
+  if (!box) return;
+  const list = quickAmounts(S.mov, today());
+  box.hidden = !list.length && !quickUndo;
+  box.innerHTML = '<div class="qc-h"><b>⚡ Cobro rápido</b><small>' + (quickUndo ? '' : 'Un toque y apuntado (forma de pago de abajo)') + '</small></div>' +
+    (quickUndo ? '<button type="button" class="qc-undo" data-qcundo>↩ Deshacer ' + esc(eur(quickUndo.i)) + ' (' + esc(quickUndo.p) + ')</button>'
+      : '<div class="qc-row">' + list.map((q) => '<button type="button" data-qc="' + q.i + '" data-qcc="' + esc(q.c) + '" aria-label="Apuntar cobro de ' + esc(eur(q.i)) + '">' + (Number.isInteger(q.i) ? q.i + ' €' : esc(eur(q.i))) + '</button>').join('') + '</div>');
+}
+
 export function renderCaja() {
+  renderQuick();
   renderTips();
   renderUpcoming();
   renderMonths();
@@ -193,6 +207,26 @@ export function initCaja() {
     renderCaja();
   };
 
+  onClick('[data-qc]', (el) => {
+    const p = document.querySelector('input[name=p]:checked').value;
+    const m = { id: uid(), f: $('#dia').value || today(), t: 'in', p, i: +el.dataset.qc, c: el.dataset.qcc || 'Taxímetro' };
+    S.mov.push(m);
+    stampIncome(m);
+    if (!save()) { S.mov = S.mov.filter((x) => x.id !== m.id); toast('⚠️ No se ha podido guardar. No se ha apuntado.'); return; }
+    clearTimeout(quickUndo && quickUndo.timer);
+    quickUndo = { id: m.id, i: m.i, p, timer: setTimeout(() => { quickUndo = null; renderQuick(); }, 8000) };
+    toast('✅ Apuntado ' + eur(m.i) + ' en ' + p);
+    renderCaja();
+  });
+  onClick('[data-qcundo]', () => {
+    if (!quickUndo) return;
+    clearTimeout(quickUndo.timer);
+    S.mov = S.mov.filter((x) => x.id !== quickUndo.id);
+    quickUndo = null;
+    save();
+    toast('Cobro quitado');
+    renderCaja();
+  });
   onClick('[data-dm]', (el) => {
     S.mov = S.mov.filter((m) => m.id !== el.dataset.dm);
     save();

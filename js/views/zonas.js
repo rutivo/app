@@ -3,14 +3,15 @@
 // «¿Dónde me conviene trabajar?», ¿me muevo o espero?, próximas oportunidades, mejores horarios,
 // historial de zonas, calendario, informe del día y aprendizaje. Todo con tus datos reales;
 // lo estimado se dice. Coste 0 €: cálculo en el móvil + mapa de OpenStreetMap.
-import { $, onClick, readFlag, toast } from '../dom.js';
+import { FLIGHT_API } from '../config.js';
+import { $, onClick, readFlag, toast, writeFlag } from '../dom.js';
 import { loadLeaflet, TILES, TILES_BACKUP } from '../flight.js';
 import { WEEKDAYS } from '../graficas.js';
 import { createIntel, IAGENTS, ISTATE } from '../inteligencia.js';
-import { AIRPORT_RE, currentPosition, geocode, trafficFactor } from '../ruta.js';
+import { AGP, AIRPORT_RE, currentPosition, geocode, trafficFactor } from '../ruta.js';
 import { S, save } from '../store.js';
 import { esc, eur, today } from '../utils.js';
-import { addrKey, alertOf, bestHours, dailyReport, hm, weekCalendar } from '../zonas.js';
+import { addrKey, alertOf, bestHours, dailyReport, hexagon, hm, weekCalendar } from '../zonas.js';
 import { ROBOT } from './enjambre.js';
 
 const COLORS = { verde: '#22c55e', naranja: '#f59e0b', rojo: '#ef4444' };
@@ -62,6 +63,28 @@ async function geocodeTransfers() {
   return { geo, added, error };
 }
 
+/**
+ * Llegadas a Málaga de las próximas 2 h (servicio de vuelos de Rutivo). Se guardan 30 min en el móvil:
+ * repetir el análisis no gasta consultas. null si no hay servicio de vuelos; {error} si falla.
+ */
+async function fetchArrivals() {
+  if (!FLIGHT_API) return null;
+  try {
+    const c = JSON.parse(readFlag('zonLlegadas') || 'null');
+    if (c && Date.now() - c.got < 30 * 6e4) return c.data;
+  } catch { /* caché rota: se vuelve a pedir */ }
+  try {
+    const r = await fetch(FLIGHT_API.replace(/\/$/, '') + '/llegadas', { referrerPolicy: 'no-referrer' });
+    if (r.status === 404) return { error: 'el servicio de vuelos aún no tiene esta función' };
+    if (!r.ok) return { error: r.status === 503 || r.status === 429 ? 'muchas consultas, en un rato' : 'error ' + r.status };
+    const data = await r.json();
+    writeFlag('zonLlegadas', JSON.stringify({ got: Date.now(), data }));
+    return data;
+  } catch {
+    return { error: 'sin conexión' };
+  }
+}
+
 /** Lanza el análisis (con los datos que haya). `force` = el conductor lo ha pedido. */
 export async function analyzeZones(force = false) {
   let geo = {};
@@ -70,6 +93,7 @@ export async function analyzeZones(force = false) {
     pos: await currentPosition(false, 5).catch(() => null),
     traffic: trafficFactor(new Date()),
     learned: cfg().ml || {},
+    arrivals: fetchArrivals,
     geocode: async () => { const r = await geocodeTransfers(); geo = r.geo; io.geo = geo; return r; },
   };
   const res = await engine.run(io, { force });
@@ -96,7 +120,7 @@ export function zonasHTML() {
     '<div id="znfinal"></div>' +
     '<div class="zn-mapw"><div id="znmap" class="zn-map" role="img" aria-label="Mapa de zonas calientes"></div>' +
     '<div class="zn-leg"><span><i style="background:' + COLORS.verde + '"></i>Interesante</span><span><i style="background:' + COLORS.naranja + '"></i>Moderada</span><span><i style="background:' + COLORS.rojo + '"></i>Elevada</span><span><i class="me"></i>Tú</span></div>' +
-    '<small class="zn-note">Actividad <b>estimada</b> con tus trabajos pasados a esta hora: no son pasajeros esperando.</small></div>' +
+    '<small class="zn-note">Cada hexágono: lo que te dejó de media un servicio allí a esta hora. Actividad <b>estimada</b> con tus trabajos pasados, no pasajeros esperando. ✈️ = llegadas reales al aeropuerto.</small></div>' +
     '<div class="zn-ag" id="znag"></div>' +
     '<div id="zntools"></div></div>';
 }
@@ -150,6 +174,11 @@ function tools(res) {
     // 2 · Próxima oportunidad
     out.push(sec('proxima', '📈 Próxima oportunidad', res.preds.map((p) => '<div class="zn-p"><b>' + p.minutes + ' min (' + p.at + ')</b> ' + (p.zones.length ? p.zones.map((z) => esc(z.name) + ' ' + (z.trend === 'sube' || z.trend === 'nueva' ? '↗' : z.trend === 'baja' ? '↘' : '→') + ' ' + conf(z.confidence)).join(' · ') : '<span class="zn-mut">sin datos</span>') + '<small>' + esc(p.basis) + '</small></div>').join('')));
   }
+  // Llegadas al aeropuerto (dato real)
+  const ev = res && res.events;
+  if (ev && (ev.flights || ev.error || ev.total === null)) {
+    out.push(sec('vuelos', '✈️ Llegadas al aeropuerto', '<p>' + esc(ev.note) + '</p>' + (ev.flights && ev.flights.length ? '<table class="zn-t"><tr><th>Hora</th><th>Vuelo</th><th>Desde</th><th>T</th></tr>' + ev.flights.map((x) => '<tr><td>' + hm(new Date(x.at)) + '</td><td>' + esc(x.n) + '</td><td>' + esc(x.from) + '</td><td>' + esc(x.t) + '</td></tr>').join('') + '</table>' : '')));
+  }
   // 3 · Mejores horarios
   const bh = bestHours(S).slice(0, 5);
   out.push(sec('horas', '🕒 Mejores horarios', bh.length ? '<table class="zn-t"><tr><th>Franja</th><th>€ por día</th><th>Días</th></tr>' + bh.map((b) => '<tr><td>' + b.label + '</td><td>' + eur(b.perDay) + '</td><td>' + b.days + '</td></tr>').join('') + '</table><small>Solo cobros con hora (se guarda desde que activas Zonas).</small>' : '<p class="zn-mut">Aún no hay cobros con hora. Activa «Guardar zona y hora de mis cobros»: los cobros antiguos no tienen hora.</p>'));
@@ -171,7 +200,7 @@ function tools(res) {
   out.push(sec('aprende', '🧠 Aprendizaje', ml && ml.tested ? '<p>' + esc(ml.note) + '</p><p>Zonas ajustadas: ' + Object.keys(ml.f || {}).length + ' · última comprobación ' + new Date(ml.at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</p><small>Cómo aprende: para cada trabajo reciente predice con los datos de antes y mira si acertó; las zonas que aciertan suben y las que fallan bajan.</small>' : '<p class="zn-mut">Todavía no ha aprendido nada: necesita al menos 8 trabajos con lugar y hora anteriores para comprobar sus predicciones.</p>'));
   // 8 · Ajustes
   out.push(sec('ajustes', '⚙️ Frecuencia y privacidad', '<label class="zn-f">Analizar automáticamente<select id="znfreq">' + FREQS.map(([v, l]) => '<option value="' + v + '"' + ((c.freq || 0) === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-    '<small>Todo se calcula en tu móvil (0 €). Solo se conecta a OpenStreetMap para el mapa y para localizar direcciones de transfers (cada una una vez). Ningún agente apunta, cobra ni compra nada. Eventos: sin fuente conectada todavía.</small>'));
+    '<small>Todo se calcula en tu móvil (0 €). Solo se conecta a OpenStreetMap para el mapa y para localizar direcciones de transfers (cada una una vez). Ningún agente apunta, cobra ni compra nada. Vuelos: llegadas a Málaga (se guardan 30 min). Conciertos y partidos: sin fuente conectada todavía.</small>'));
   return out.join('');
 }
 
@@ -182,9 +211,17 @@ function paintMap(res) {
   const pts = [];
   const zones = res ? res.zones.filter((z) => z.score > 0) : [];
   const max = Math.max(0.01, ...zones.map((z) => z.score));
-  for (const z of zones) {
-    L.circle([z.lat, z.lon], { radius: 260, stroke: false, fillColor: COLORS[z.level], fillOpacity: 0.25 + 0.4 * (z.score / max) }).bindTooltip(z.name + ' · ' + z.n + ' trabajo(s) parecidos · ' + eur(z.avg) + ' de media').addTo(layer);
+  // Estilo «mapa de demanda»: hexágonos de color con lo que te deja cada zona a esta hora
+  for (const z of res ? res.zones.filter((x) => !x.score) : []) L.polygon(hexagon(z.lat, z.lon), { weight: 1, color: 'rgba(120,150,200,.35)', fillColor: '#64748b', fillOpacity: 0.12 }).bindTooltip(z.name + ' · ' + z.all + ' trabajo(s) en otras horas').addTo(layer);
+  zones.forEach((z, i) => {
+    const hx = L.polygon(hexagon(z.lat, z.lon), { weight: 1.5, color: COLORS[z.level], fillColor: COLORS[z.level], fillOpacity: 0.28 + 0.42 * (z.score / max) }).addTo(layer);
+    if (i < 6) hx.bindTooltip(eur(z.avg), { permanent: true, direction: 'center', className: 'zn-hexlbl' });
+    else hx.bindTooltip(z.name + ' · ' + eur(z.avg) + ' de media');
     pts.push([z.lat, z.lon]);
+  });
+  const ev = res && res.events;
+  if (ev && ev.available && ev.total !== null && ev.total !== undefined) {
+    L.marker([AGP.lat, AGP.lon], { icon: L.divIcon({ className: 'zn-plane', html: '✈️ ' + ev.total, iconSize: [52, 24], iconAnchor: [26, 40] }), zIndexOffset: 1000 }).bindTooltip(ev.total + ' llegadas en 2 h').addTo(layer);
   }
   const t = res && res.final && res.final.target;
   if (t) L.circle([t.lat, t.lon], { radius: 380, color: '#fff', weight: 2, dashArray: '5 6', fill: false }).addTo(layer);
