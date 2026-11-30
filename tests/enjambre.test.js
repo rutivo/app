@@ -142,7 +142,7 @@ test('el coordinador aprueba como mucho 3 conclusiones, sin repetir tema, y avis
 });
 
 test('voz: semana, mejor día, recomendaciones y zonas con oportunidades', () => {
-  const cases = { '¿Cómo va mi semana?': 'semana', 'qué tal llevo... cómo voy esta semana': 'semana', '¿Qué día me resulta más rentable?': 'dia', '¿Cuál es mi mejor día?': 'dia', '¿Qué recomienda Predict?': 'recomendacion', '¿Qué me recomiendas?': 'recomendacion', '¿Qué zonas tienen mejores oportunidades?': 'zonas' };
+  const cases = { '¿Cómo va mi semana?': 'semana', 'qué tal llevo... cómo voy esta semana': 'semana', '¿Qué día me resulta más rentable?': 'dia', '¿Cuál es mi mejor día?': 'dia', '¿Qué recomienda Predict?': 'recomendacion', '¿Qué me recomiendas?': 'recomendacion', '¿Qué zonas tienen mejores oportunidades?': 'zonas', '¿Dónde me recomiendas ir?': 'zonas', '¿A dónde tiro ahora?': 'zonas' };
   for (const [q, id] of Object.entries(cases)) assert.equal((swarmIntent(q) || {}).id, id, q);
   assert.equal(swarmIntent('¿Cuánto llevo ganado?'), null);
   assert.equal(swarmIntent('¿Cuánto he gastado hoy?'), null);

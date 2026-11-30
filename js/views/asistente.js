@@ -22,6 +22,9 @@ import { openClientLink } from './enlace.js';
 import { openMessages } from './mensajes.js';
 import { amend, execute, undo as undoDone } from '../vozAcciones.js';
 import { driverName } from '../welcome.js';
+import { companionReply, prefs as cpPrefs } from '../companero.js';
+import { faceSVG, ringHTML, setPrefs as cpSetPrefs, takeNudge } from './companero.js';
+import { swarmEngine } from './enjambre.js';
 
 const VOICE_KEY = 'asisVoz';
 // Al dar una orden se hacen pausas («apúntame… treinta… en efectivo»): no cortar antes de tiempo
@@ -52,6 +55,9 @@ let earReady = false;
 let earLoading = null;
 let earBusy = false;
 let convo = false; // conversación por voz: tras contestar, vuelve a escuchar solo
+const cpMem = { last: {} }; // Ruti: qué frase dijo la última vez para cada cosa (no se repite)
+/** Ruti sonríe un momento cuando ha podido ayudar. */
+function happy() { if (!ui || !ui.companion) return; ui.root.classList.add('cp-happy'); clearTimeout(happy.t); happy.t = setTimeout(() => ui && ui.root.classList.remove('cp-happy'), 2600); }
 // Modo dictado: si el micro de la app no capta nada en este móvil, se usa el 🎤 del teclado (siempre funciona)
 const DICT_KEY = 'asisDictado';
 // Si el micro propio falla, se recuerda el dictado del teclado como alternativa estable.
@@ -156,7 +162,9 @@ const LABELS = { idle: 'Toca la bola y habla', listening: 'Te escucho… (con ru
 function setState(state, label) {
   if (!ui) return;
   ui.root.dataset.state = state;
-  ui.status.textContent = label || LABELS[state] || '';
+  const txt = label || LABELS[state] || '';
+  // Con Ruti no hay bola: se le toca a él
+  ui.status.textContent = ui.companion ? txt.replace(/\bla bola\b/g, 'a ' + cpPrefs(S.cfg).name) : txt;
 }
 
 function paint() {
@@ -319,6 +327,19 @@ function handle(text, alternatives = [], conf = 0) {
   stopped = false;
   // Las preguntas «¿Lo apunto?» anteriores ya no se pueden contestar con botones
   history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
+  // Ruti (desde el panel del enjambre): charla y «¿cómo vamos?» con su personalidad; lo demás, el asistente de siempre
+  if (ui && ui.companion && !(ctx && ctx.confirm)) {
+    const cr = companionReply(text, S, new Date(), cpMem, driverName(S.cfg));
+    if (cr) {
+      history.push({ from: 'yo', html: esc(text) });
+      if (cr.save) { cpSetPrefs(cr.save); if (ui.title) ui.title.textContent = cpPrefs(S.cfg).name; }
+      history.push({ from: 'rutivo', html: rich(cr.text) });
+      if (cr.mood === 'feliz') happy();
+      paint();
+      speak(cr.speech);
+      return;
+    }
+  }
   if (swarmTurn(text)) { ctx = {}; return; }
   const pick = best([text, ...alternatives], conf);
   if (!pick) return;
@@ -766,7 +787,7 @@ function listen() {
  * Abre el asistente. `cmd` (texto): viene de «Oye Rutivo»; si trae orden
  * («Oye Rutivo, apúntame 20 €») la hace; si no, pregunta «¿Sí?» y escucha.
  */
-export function openAssistant(cmd, textOnly = false) {
+export function openAssistant(cmd, textOnly = false, opts = {}) {
   const fromWake = typeof cmd === 'string';
   pauseWake(); // el asistente usa su propio micro
   if (!fromWake) unlockVoice();
@@ -785,8 +806,16 @@ export function openAssistant(cmd, textOnly = false) {
     '<div class="siri-bottom"><button type="button" class="siri-kb" data-skb aria-label="Escribir">⌨️</button>' +
     '<button type="button" class="siri-orb" data-sorb aria-label="Hablar"><i></i><i></i><i></i><span class="siri-wave" aria-hidden="true">' + '<b></b>'.repeat(9) + '</span></button>' +
     '<button type="button" class="siri-kb siri-stop" data-sstop aria-label="Parar">⏹</button></div>';
+  if (opts.companion) {
+    // Ruti: la cara del enjambre en el centro; tocarla = hablar (o interrumpirle si está hablando)
+    root.classList.add('cp-mode');
+    root.querySelector('.siri-top b').firstChild.textContent = cpPrefs(S.cfg).name + ' ';
+    root.querySelector('.siri-x').setAttribute('aria-label', 'Minimizar');
+    root.querySelector('.siri-x').textContent = '⤡';
+    root.querySelector('.siri-chat').insertAdjacentHTML('beforebegin', '<button type="button" class="cp-stage" data-sorb aria-label="Hablar con ' + esc(cpPrefs(S.cfg).name) + ' (tócale para hablar o para interrumpirle)">' + faceSVG('big') + ringHTML(swarmEngine.sw) + '</button>');
+  }
   document.body.appendChild(root);
-  ui = { root, chat: root.querySelector('.siri-chat'), live: root.querySelector('.siri-live'), status: root.querySelector('.siri-status'),
+  ui = { root, companion: !!opts.companion, title: root.querySelector('.siri-top b').firstChild, chat: root.querySelector('.siri-chat'), live: root.querySelector('.siri-live'), status: root.querySelector('.siri-status'),
     form: root.querySelector('.siri-form'), input: root.querySelector('.siri-form input'), voz: root.querySelector('[data-svoz]') };
   const paintVoz = () => { ui.voz.textContent = voiceOn() ? '🔊' : '🔇'; ui.voz.title = voiceOn() ? 'Voz activada' : 'Sin voz'; };
   paintVoz();
@@ -832,6 +861,16 @@ export function openAssistant(cmd, textOnly = false) {
   setState('idle');
   if (fromWake && cmd) { convo = true; handle(cmd); } // «Oye Rutivo, apúntame…»: la orden directamente
   else if (fromWake && useEar()) { convo = true; speak('Dime, ¿en qué puedo ayudarte?'); } // contesta y se queda escuchando
+  else if (opts.companion) {
+    // Ruti saluda (o da el aviso útil que tenga) y se queda escuchando: conversación por voz
+    convo = true;
+    const n = takeNudge(swarmEngine.sw.approved);
+    const hi = n ? n.speech : ['Aquí estoy. ¿Qué necesitas?', 'Dime, compañero.', 'Te escucho.'][Math.floor(Math.random() * 3)];
+    history.push({ from: 'rutivo', html: n ? rich(n.text) : esc(hi) });
+    paint();
+    // El micro se abre ya, dentro del toque (en iPhone, abrirlo después de hablar puede no dejarse o volver a pedir permiso)
+    listen();
+  }
   else if (textOnly) { /* conversación por texto: NO abre el micrófono (el teclado ⌨️ y el orbe son explícitos) */ }
   else listen(); // al abrir ya escucha (el toque en el botón cuenta como permiso)
 }
@@ -853,9 +892,11 @@ export function closeAssistant() {
   if (mic) { mic.close(); mic = null; }
   earBusy = false;
   try { speechSynthesis.cancel(); } catch { /* */ }
+  const wasCompanion = ui && ui.companion;
   if (ui) ui.root.remove();
   ui = null;
   resumeWake(); // vuelve a esperar «Oye Rutivo»
+  if (wasCompanion) document.dispatchEvent(new Event('rutivo-companero')); // el panel del enjambre se pone al día (nombre…)
 }
 
 export function initAssistant(rerender) {
