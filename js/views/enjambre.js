@@ -432,7 +432,7 @@ export function initSwarm() {
   initZonas();
   onClick('#enj', (el, e) => { if (e.target.closest('[data-cptalk]')) return; const go = e.target.closest('[data-enjgo]'); openSwarm(go ? go.dataset.enjgo : 'equipo'); });
   onClick('#enjops [data-close]', () => closeSwarm());
-  document.addEventListener('rutivo-companero', () => { if ($('#enjops')) paintOps(); });
+  document.addEventListener('rutivo-companero', () => { paintMini(); if ($('#enjops')) paintOps(); }); // nombre nuevo de Ruti, al momento en el Inicio
   onClick('[data-cptalk]', () => openAssistant(undefined, false, { companion: true }));
   onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
   document.addEventListener('change', (e) => {

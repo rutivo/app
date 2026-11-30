@@ -29,6 +29,7 @@ const STATE = {
     const page = A.page;
     await page.waitForTimeout(2500);
     ok('1 · antes: tus datos y tu enlace están en la nube', Object.keys(store.docsOf('u1')).length > 0 && store.db.has('enlaces/' + MIO));
+    for (const b of await page.$$('.bsheet button:has-text("Entendido")')) if (await b.isVisible()) await b.click(); // aviso de servicio próximo (depende de la fecha de hoy)
     await page.click('#acctbtn');
     await page.waitForTimeout(400);
     await page.click('#adel summary');
@@ -57,6 +58,7 @@ const STATE = {
       });
       const pb = B.page;
       await pb.waitForTimeout(2500);
+      for (const b of await pb.$$('.bsheet button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
       await pb.click('#acctbtn'); await pb.waitForTimeout(400);
       await pb.click('#adel summary');
       await pb.fill('#adpw', 'secreta123');
