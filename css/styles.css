@@ -1901,8 +1901,9 @@ body.en-open { overflow: hidden; }
 .cp-dock.min .cp-who { width: 56px; height: 56px; --r: 30px; } .cp-dock.min .cp-who .cp-face { width: 48px; height: 48px; margin: 4px; } .cp-dock.min .cp-ring i { width: 6px; height: 6px; margin: -3px; }
 .cp-show { margin: 6px auto 0; display: block; width: auto; }
 /* Pantalla de conversación con Ruti */
-.siri.cp-mode .cp-stage { position: relative; align-self: center; width: min(58vw, 230px); aspect-ratio: 1; margin: 4px 0 6px; padding: 0; border: 0; background: none !important; box-shadow: none !important; --r: calc(min(58vw, 230px) / 2 + 2px); }
+.siri.cp-mode .cp-stage { position: relative; align-self: center; width: min(52vw, 210px, 26vh); aspect-ratio: 1; margin: 4px 0 6px; padding: 0; border: 0; background: none !important; box-shadow: none !important; --r: calc(min(52vw, 210px, 26vh) / 2 + 2px); }
 .siri.cp-mode .cp-stage .cp-face { width: 86%; height: 86%; margin: 7%; }
 .siri.cp-mode .siri-orb { display: none; }
-.siri.cp-mode .siri-chat { flex: 1 1 auto; }
+.siri.cp-mode .siri-chat { flex: 1 1 0; min-height: 0; } /* la conversación se desplaza; no empuja la barra de abajo */
+.siri.cp-mode .cp-stage, .siri.cp-mode .siri-sug, .siri.cp-mode .siri-status, .siri.cp-mode .siri-bottom, .siri.cp-mode .siri-top, .siri.cp-mode .siri-form { flex: none; }
 @media (prefers-reduced-motion: reduce) { .cp-float, .cp-eyes, .cp-eye rect, .cp-halo, .cp-talk rect, .cp-dots circle { animation: none !important; } [data-state="speaking"] .cp-talk rect { opacity: .8; } }

@@ -74,3 +74,14 @@ test('iniciativa: objetivo cumplido, muchas horas y gasto raro, una vez al día 
   assert.equal(nudge(S, late, [{ from: 'zonas', text: 'Zona recomendada: Estación', conf: 'media' }]).id, 'zona-16');
   assert.equal(nudge(S, late, [{ from: 'zonas', text: 'x', conf: 'baja' }]), null, 'con confianza baja no avisa');
 });
+
+test('«Cuéntame algo»: un dato real de su trabajo o una frase ligera, sin repetirse', () => {
+  const mem = { last: {} };
+  const a = companionReply('Cuéntame algo', data(), NOW, mem, '', () => 0);
+  assert.ok(a && a.text.length > 10);
+  const b = companionReply('Cuéntame algo', data(), NOW, mem);
+  assert.notEqual(a.text, b.text, 'no repite la misma frase seguida');
+  const seen = new Set();
+  for (let i = 0; i < 12; i++) seen.add(companionReply('Cuéntame algo', data(), NOW, mem).text);
+  assert.ok([...seen].some((x) => /Un dato tuyo/.test(x)), 'a veces cuenta un dato real suyo');
+});

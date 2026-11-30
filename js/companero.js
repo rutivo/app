@@ -86,6 +86,12 @@ export function companionReply(input, state, now = new Date(), mem = { last: {} 
   if (/^(bien|muy bien|genial|todo bien|de lujo|tirando|aqui andamos)( y tu)?$/.test(t)) { const s = vary(P.bien, 'bien', mem); return { text: s, speech: s, mood: 'feliz' }; }
   if (/\b(como te llamas|quien eres|tu nombre|que eres)\b/.test(t)) { const s = fill(vary(P.quien, 'quien', mem), o); return { text: s, speech: s, mood: 'feliz' }; }
   if (/\b(estas vivo|tienes conciencia|eres (una )?persona|eres real|sientes)\b/.test(t)) { const s = P.vivo[0]; return { text: s, speech: s, mood: 'tranquilo' }; }
+  if (/^(cuentame|dime|hablame|explicame) (algo|una cosa|algo interesante|algo bueno)$|^que me cuentas$|^alegrame el dia$/.test(t)) {
+    const bj = bestJourney(state, addDays(isoDay(now), -1));
+    const mine = bj.enough && bj.best ? ['Un dato tuyo: tu mejor día es el ' + bj.best.name.toLowerCase() + ', con ' + eurTxt(bj.best.net) + ' de beneficio de media.', 'Un dato tuyo: un día normal te deja ' + eurTxt(bj.avgDay.net) + ' de beneficio, después de ' + eurTxt(bj.avgDay.out) + ' de gastos.'] : [];
+    const s = vary([...mine, 'Llevo la cuenta de todos tus cobros: conmigo no se pierde ni una carrera.', 'Un taxista puede hacer al año casi tantos kilómetros como una vuelta al mundo. ¿Cuántos llevas tú este mes?', 'Te cuento un secreto: los días que apuntas los km en la jornada, mis cuentas por hora y por kilómetro salen mucho más finas.'], 'algo', mem);
+    return { text: s, speech: s, mood: 'feliz' };
+  }
   if (/\b(me siento solo|estoy solo|me aburro|que aburrimiento)\b/.test(t)) { const s = vary(P.solo, 'solo', mem); return { text: s, speech: s, mood: 'tranquilo' }; }
   if (/\b(estoy|ando|voy) (muy )?(cansad[oa]|reventad[oa]|agotad[oa]|muert[oa]|hecho polvo)\b|\btengo (mucho )?sueno\b|\bme duermo\b/.test(t)) {
     const d = dayStatus(state, now);

@@ -77,6 +77,20 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     ok('12 · lo demás lo sigue respondiendo el asistente de siempre (con datos reales)', /Gastos hoy|no has apuntado gastos|0,00/.test(txt), txt.slice(-120));
     txt = await say('Estoy cansado', 'seguro|seguridad');
     ok('13 · cansado: le aconseja parar en un sitio seguro', /segur/.test(txt));
+    // 13b · Con una conversación larga, la barra de abajo (sugerencias, estado, botones) no se corta ni se mueve
+    for (const q of ['Cuéntame algo', '¿Cómo estás?', 'Bien', 'Cuéntame algo', '¿Qué tal vamos?']) await say(q, '.');
+    const fits = async () => page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const sug = r('.siri-sug'); const st = r('.siri-status'); const bot = r('.siri-bottom'); const chat = r('.siri-chat');
+      return { sugInside: sug.top >= chat.bottom - 1 && sug.bottom <= st.top + 1, bottomVisible: bot.bottom <= window.innerHeight + 1, sugH: Math.round(sug.height) };
+    });
+    let f = await fits();
+    ok('13b · conversación larga: la barra de abajo entera y en su sitio (iPhone normal)', f.sugInside && f.bottomVisible && f.sugH >= 30, JSON.stringify(f));
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.waitForTimeout(300);
+    f = await fits();
+    ok('13c · y en un iPhone pequeño', f.sugInside && f.bottomVisible && f.sugH >= 30, JSON.stringify(f));
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.click('.siri [data-sx]');
     ok('14 · «minimizar» vuelve al centro de operaciones con Ruti', !(await page.$('.siri')) && !!(await page.$('#enjops .cp-dock')) && (await page.textContent('#enjops .cp-side b')) === 'Max');
 
