@@ -59,8 +59,9 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     const fin = await page.textContent('#znfinal');
     ok('3 · recomendación real: estación María Zambrano, con distancia, confianza y alternativa', /Zona recomendada: Estación María Zambrano/.test(fin) && /Distancia: [\d,]+ km/.test(fin) && /confianza (alta|media)/.test(fin) && /Alternativa/.test(fin), fin.slice(0, 200));
     await page.click('[data-entab="equipo"]');
-    await page.waitForFunction(() => !document.querySelector('#enjops .en-card.trabajando'), null, { timeout: 8000 }).catch(() => {});
-    const st = await page.$$eval('#enjops .en-card', (els) => Object.fromEntries(els.map((e) => [e.querySelector('b').textContent, e.className.replace('en-card ', '')])));
+    // Esperar a que estén las 8 tarjetas y ninguna trabajando (con el ordenador cargado, el pintado puede tardar)
+    await page.waitForFunction(() => document.querySelectorAll('#enjops .en-card').length === 8 && !document.querySelector('#enjops .en-card.trabajando'), null, { timeout: 10000 }).catch(() => {});
+    const st =await page.$$eval('#enjops .en-card', (els) => Object.fromEntries(els.map((e) => [e.querySelector('b').textContent, e.className.replace('en-card ', '')])));
     await page.click('[data-entab="zonas"]');
     await page.waitForSelector('#znfinal .zn-final');
     ok('4 · estados reales: todos completados (Eventos con el calendario), nadie trabajando de mentira', ['Coordinador', 'Datos', 'Zonas', 'Predictor', 'Rentabilidad', 'Eventos', 'Aprendizaje', 'Supervisión'].every((n) => st[n] === 'terminado'), ['Coordinador', 'Datos', 'Zonas', 'Predictor', 'Rentabilidad', 'Eventos', 'Aprendizaje', 'Supervisión'].filter((n) => st[n] !== 'terminado').map((n) => n + '=' + JSON.stringify(st[n])).join(','));

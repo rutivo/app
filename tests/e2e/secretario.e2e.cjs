@@ -125,11 +125,14 @@ async function openAssistant(page) {
       return root?.dataset.state === 'speaking' && stop?.getClientRects().length > 0 &&
         getComputedStyle(stop).visibility === 'visible';
     }, null, { timeout: 5000 });
-    const st1 = await page.evaluate(() => document.querySelector('.siri').dataset.state);
-    const before = await page.evaluate(() => self.__callado);
-    // Activar el botón en el mismo tick en que se comprueba visible evita una carrera del locator
-    // con el temporizador de voz simulado; sigue ejecutando el listener real del botón.
-    await page.evaluate(() => document.querySelector('[data-sstop]')?.click());
+    // Estado, contador y toque en «Parar» en el MISMO instante: con el ordenador cargado, la voz simulada
+    // podía terminar entre dos pasos de la prueba. Sigue ejecutando el listener real del botón.
+    const [st1, before] = await page.evaluate(() => {
+      const s = document.querySelector('.siri').dataset.state;
+      const c = self.__callado;
+      document.querySelector('[data-sstop]')?.click();
+      return [s, c];
+    });
     await page.waitForTimeout(200);
     const st2 = await page.evaluate(() => [document.querySelector('.siri').dataset.state, self.__callado]);
     ok('15 · mientras responde se ve «Parar» y al tocarlo se calla', st1 === 'speaking' && st2[0] === 'idle' && st2[1] > before, st1 + ' → ' + st2.join(','));
