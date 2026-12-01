@@ -40,7 +40,12 @@ const jst = (p) => p.evaluate(() => document.querySelector('#jst').innerText);
     const jorHoy = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); const t = new Date().toLocaleString('sv-SE').slice(0, 10); return (d.jor || []).find((j) => j.f === t) || {}; });
     await p.click('#jhin'); await p.click('#jhfn'); await p.waitForTimeout(300);
     const conHoras = await jorHoy();
-    await p.evaluate(() => { const el = document.querySelector('#jhf'); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.reload(); await p.waitForTimeout(2000);
+    await p.click('.tabs button[data-v="hoy"]');
+    const fabrica = await p.evaluate(() => [document.querySelector('#jhi').defaultValue, document.querySelector('#jhf').defaultValue, document.querySelector('#jhf').value]);
+    ok('6a · tras recargar se ven las horas, pero sin «valor de fábrica» (así «Restablecer» las vacía)', fabrica[0] === '' && fabrica[1] === '' && fabrica[2] === conHoras.hf, JSON.stringify(fabrica));
+    // Igual que el iPhone: «Restablecer» vuelve al valor de fábrica y avisa solo con «input»
+    await p.evaluate(() => { const el = document.querySelector('#jhf'); el.value = el.defaultValue; el.dispatchEvent(new Event('input', { bubbles: true })); });
     await p.waitForTimeout(400);
     const sinFin = await jorHoy();
     ok('6b · «Restablecer» borra la hora de terminar y se guarda (sin tocar la de empezar)', !!conHoras.hf && !sinFin.hf && sinFin.hi === conHoras.hi && (await p.inputValue('#jhf')) === '', JSON.stringify([conHoras, sinFin]));

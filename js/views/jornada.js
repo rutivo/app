@@ -99,14 +99,19 @@ export function renderJornada() {
     '<div><label class="f" for="jki">Km al empezar</label><input id="jki" type="number" inputmode="numeric" min="0" step="1" value="' + (j.ki ?? '') + '"></div>' +
     '<div><label class="f" for="jkf">Km al terminar</label><input id="jkf" type="number" inputmode="numeric" min="0" step="1" value="' + (j.kf ?? '') + '"></div></div>' +
     '<div class="row">' +
-    '<div><label class="f" for="jhi">Empecé</label><div class="tm"><input id="jhi" type="time" value="' + (j.hi || '') + '"><button type="button" class="sec" id="jhin">Ahora</button></div></div>' +
-    '<div><label class="f" for="jhf">Terminé</label><div class="tm"><input id="jhf" type="time" value="' + (j.hf || '') + '"><button type="button" class="sec" id="jhfn">Ahora</button></div></div></div>' +
+    '<div><label class="f" for="jhi">Empecé</label><div class="tm"><input id="jhi" type="time"><button type="button" class="sec" id="jhin">Ahora</button></div></div>' +
+    '<div><label class="f" for="jhf">Terminé</label><div class="tm"><input id="jhf" type="time"><button type="button" class="sec" id="jhfn">Ahora</button></div></div></div>' +
     '<div id="jst" class="mt12"></div>' +
     '<button type="button" id="jclose">🏁 Cerrar el día</button>' +
     '<button type="button" class="sec mt8" id="jparte">📤 Parte para WhatsApp</button>' +
     '<details class="mt10"><summary class="mut">🎯 Objetivo diario</summary>' +
     '<label class="f" for="jobj">Quiero ganar limpio al día (€)</label><input id="jobj" type="number" min="0" step="1" inputmode="decimal" value="' + (S.cfg.objDia || '') + '">' +
     '<label class="f" for="jrep">Mi parte pactada con el titular (%) · vacío si trabajas por tu cuenta</label><input id="jrep" type="number" min="0" max="100" step="1" inputmode="decimal" value="' + (S.cfg.repChofer || '') + '"></details>';
+
+  // La hora se pone sin «valor de fábrica»: en iPhone, «Restablecer» vuelve a ese valor,
+  // así que con la hora guardada no hacía nada; sin él, deja la casilla vacía.
+  $('#jhi').value = j.hi || '';
+  $('#jhf').value = j.hf || '';
 
   const store = () => {
     const v = inputs();
