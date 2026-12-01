@@ -118,9 +118,14 @@ export function renderJornada() {
     renderStats();
     rerenderAll();
   };
+  const key = { jki: 'ki', jkf: 'kf', jhi: 'hi', jhf: 'hf' };
+  // En iPhone, «Restablecer» del reloj vacía la casilla sin avisar con «change»:
+  // si se vacía (o al salir de ella hay algo distinto de lo guardado), se guarda igual.
+  const differs = (id) => String((jorOf(d) || {})[key[id]] ?? '') !== $('#' + id).value;
   for (const id of ['jki', 'jkf', 'jhi', 'jhf']) {
     $('#' + id).onchange = store;
-    $('#' + id).oninput = renderStats;
+    $('#' + id).oninput = () => { if ($('#' + id).value === '' && differs(id)) store(); else renderStats(); };
+    $('#' + id).onblur = () => { if (differs(id)) store(); };
   }
   $('#jhin').onclick = () => {
     $('#jhi').value = nowHM();

@@ -36,6 +36,14 @@ const jst = (p) => p.evaluate(() => document.querySelector('#jst').innerText);
     ok('5 · el % pactado se recuerda al recargar', (await p.inputValue('#jrep')) === '50' && /Reparto del día/.test(await jst(p)));
     await p.click('#jor details summary'); await p.fill('#jrep', ''); await p.dispatchEvent('#jrep', 'change'); await p.waitForTimeout(400);
     ok('6 · quitando el % desaparece el reparto (trabajas por tu cuenta)', !/Reparto del día/.test(await jst(p)));
+    // 6b · «Restablecer» del reloj en iPhone: vacía la hora avisando solo con «input» (sin «change»)
+    const jorHoy = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); const t = new Date().toLocaleString('sv-SE').slice(0, 10); return (d.jor || []).find((j) => j.f === t) || {}; });
+    await p.click('#jhin'); await p.click('#jhfn'); await p.waitForTimeout(300);
+    const conHoras = await jorHoy();
+    await p.evaluate(() => { const el = document.querySelector('#jhf'); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.waitForTimeout(400);
+    const sinFin = await jorHoy();
+    ok('6b · «Restablecer» borra la hora de terminar y se guarda (sin tocar la de empezar)', !!conHoras.hf && !sinFin.hf && sinFin.hi === conHoras.hi && (await p.inputValue('#jhf')) === '', JSON.stringify([conHoras, sinFin]));
     await p.click('#jclose'); await p.waitForTimeout(800);
     ok('7 · «Cerrar el día» sigue funcionando y sin errores', !!(await p.$('.bsheet, .cartel, #jcard, [data-close]')) && !p.errors.length, p.errors.join(' | ').slice(0, 100));
     await A.ctx.close();
