@@ -33,3 +33,8 @@ test('las librerías con versión fija (motor de voz, lector de tickets) van a u
   for (const u of ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2/dist/transformers.min.js', 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2/dist/ort-wasm-simd-threaded.jsep.wasm', 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js', 'https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/tesseract-core-simd-lstm.wasm.js']) assert.ok(FIXED_LIB.test(u), u);
   for (const u of ['https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/x.js', 'https://cdn.jsdelivr.net/npm/tesseract.js/dist/x.js', 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@latest/dist/x.js', 'https://example.com/npm/a@1.2.3/x.js']) assert.ok(!FIXED_LIB.test(u), 'sin versión exacta no se guarda para siempre: ' + u);
 });
+
+test('la huella de cada archivo (actualizaciones por partes) está al día (si falla: npm run version)', async () => {
+  const { currentHashes, fileHashes } = await import('../scripts/version-sw.mjs');
+  assert.deepEqual(currentHashes(), fileHashes());
+});
