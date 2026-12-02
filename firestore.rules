@@ -11,10 +11,24 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    // «Cerrar sesión en todos los dispositivos»: el conductor guarda en users/{uid}/sec/estado
+    // la hora (en segundos) desde la que valen las sesiones («nb»). Cualquier sesión iniciada
+    // ANTES (otro móvil, un ladrón con la sesión copiada…) ya no puede leer ni escribir nada,
+    // aunque su token se siga renovando: auth_time es la hora en que se escribió la contraseña.
+    function secPath(uid) {
+      return /databases/$(database)/documents/users/$(uid)/sec/estado;
+    }
+    function fresh(uid) {
+      return !exists(secPath(uid)) || request.auth.token.auth_time >= get(secPath(uid)).data.nb;
+    }
+    function owner(uid) {
+      return isOwner(uid) && fresh(uid);
+    }
+
     // Datos de la app troceados: "meta", "cfg", "mov-2026-11", "fac-2026", "prv-all"…
     match /users/{uid}/data/{part} {
-      allow read, delete: if isOwner(uid);
-      allow create, update: if isOwner(uid)
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
         && part.matches('^(meta|cfg|(mov|srv|gas|huc|jor|prv|fac)-[0-9a-z-]{3,7})$')
         && request.resource.data.keys().hasOnly(['j', 'ts'])
         && (!('j' in request.resource.data) || (request.resource.data.j is string && request.resource.data.j.size() < 1000000))
@@ -23,8 +37,8 @@ service cloud.firestore {
 
     // Fotos de los tickets de gasolina (imagen en texto, menos de 1 MB).
     match /users/{uid}/fotos/{id} {
-      allow read, delete: if isOwner(uid);
-      allow create, update: if isOwner(uid)
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
         && id.matches('^[A-Za-z0-9_-]{1,40}$')
         && request.resource.data.keys().hasOnly(['d'])
         && request.resource.data.d is string
@@ -56,19 +70,47 @@ service cloud.firestore {
     }
     match /enlaces/{id} {
       allow get: if id.matches('^[A-Za-z0-9]{20}$') && resource.data.exp > request.time;
-      allow create, update: if request.auth != null && id.matches('^[A-Za-z0-9]{20}$')
+      allow create, update: if request.auth != null && fresh(request.auth.uid) && id.matches('^[A-Za-z0-9]{20}$')
         && validLink(request.resource.data) && existsAfter(linkMark(request.auth.uid, id));
-      allow delete: if request.auth != null
+      allow delete: if request.auth != null && fresh(request.auth.uid)
         && (exists(linkMark(request.auth.uid, id)) || resource.data.get('o', '') == request.auth.uid);
     }
     // La marca «este enlace es mío»: solo en tu zona, vacía, y solo para un código libre
     // (o para un enlace antiguo tuyo). Nadie puede adueñarse del enlace de otro.
     match /users/{uid}/enlaces/{id} {
-      allow read, delete: if isOwner(uid);
-      allow create: if isOwner(uid) && id.matches('^[A-Za-z0-9]{20}$')
+      allow read, delete: if owner(uid);
+      allow create: if owner(uid) && id.matches('^[A-Za-z0-9]{20}$')
         && request.resource.data.keys().size() == 0
         && (!exists(linkPath(id)) || get(linkPath(id)).data.get('o', '') == uid);
-      allow update: if isOwner(uid) && request.resource.data.keys().size() == 0;
+      allow update: if owner(uid) && request.resource.data.keys().size() == 0;
+    }
+
+    // Estado de seguridad de la cuenta (solo «nb», ver fresh()). Su dueño lo lee siempre (así una
+    // sesión anulada sabe que lo está y se cierra sola). Solo una sesión válida lo cambia, solo hacia
+    // delante y nunca a una hora futura (no se puede deshacer un cierre ni dejar la cuenta inservible).
+    match /users/{uid}/sec/{id} {
+      allow read: if isOwner(uid);
+      allow create, update: if owner(uid) && id == 'estado'
+        && request.resource.data.keys().hasOnly(['nb'])
+        && request.resource.data.nb is int
+        && request.resource.data.nb <= request.time.toMillis() / 1000 + 5
+        && request.resource.data.nb <= request.auth.token.auth_time
+        && (resource == null || request.resource.data.nb >= resource.data.nb);
+      allow delete: if owner(uid);
+    }
+
+    // Historial de seguridad (entradas, dispositivos nuevos, cierres de sesión…): solo se AÑADE,
+    // con la hora del servidor; nadie lo puede cambiar. Sin contraseñas, tokens ni ubicación.
+    match /users/{uid}/seg/{id} {
+      allow read: if owner(uid);
+      allow create: if owner(uid) && id.matches('^[A-Za-z0-9_-]{8,40}$')
+        && request.resource.data.keys().hasOnly(['t', 'ev', 'd', 'k'])
+        && request.resource.data.t == request.time
+        && request.resource.data.ev in ['entrada', 'nuevo-dispositivo', 'cierre-global', 'cambio-clave', 'clave-olvidada', 'cuenta-creada']
+        && request.resource.data.d is string && request.resource.data.d.size() <= 60
+        && request.resource.data.k is string && request.resource.data.k.matches('^[A-Za-z0-9]{8,16}$');
+      allow update: if false;
+      allow delete: if owner(uid); // solo al borrar la cuenta entera
     }
 
     // Cualquier otra ruta: prohibida.

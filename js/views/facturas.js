@@ -6,6 +6,7 @@ import { cloudEnabled, problemText, syncNow, syncProblems } from '../cloud.js';
 import { clientProblems, duplicateNumbers, fingerprint, isoWithZone, issuerProblems, lastHash, nextRectNumber, recordString } from '../facturaLegal.js';
 import { baseOf, invoiceTotals, nextInvoiceNumber } from '../money.js';
 import { S, exportBackup, exportBackupFull, importBackup, markBackupDone, save } from '../store.js';
+import { backupPasswordProblem, decryptBackup, encryptBackup, isEncryptedBackup } from '../cifrado.js';
 import { csvCell, esc, eur, fd, r2, slug, today, uid } from '../utils.js';
 import { isEn } from '../i18n.js';
 
@@ -479,6 +480,64 @@ export async function saveBackupFile() {
   toast('Copia guardada ✓ Guárdala en un sitio seguro.');
 }
 
+/** Copia cifrada con contraseña (AES-256-GCM): igual que la de archivo, pero solo se abre con la contraseña. */
+async function saveEncryptedBackup() {
+  const pw = $('#bkpw1').value;
+  const err = (t) => ($('#bkcerr').textContent = t);
+  const bad = backupPasswordProblem(pw);
+  if (bad) return err(bad);
+  if (pw !== $('#bkpw2').value) return err('Las dos contraseñas no coinciden.');
+  err('');
+  const go = $('#bkcgo');
+  go.disabled = true;
+  try {
+    const blob = new Blob([await encryptBackup(await exportBackupFull(), pw)], { type: 'application/json' });
+    const filename = 'rutivo-copia-cifrada-' + today() + '.json';
+    const result = await saveFile(blob, filename, 'application/json');
+    if (result === 'cancelled') return;
+    if (result === 'unavailable') downloadBlob(blob, filename);
+    $('#bkpw1').value = ''; $('#bkpw2').value = '';
+    markBackupDone();
+    rerenderAll();
+    toast('Copia cifrada guardada ✓ Sin la contraseña no se puede abrir: no la olvides.');
+  } catch {
+    err('No se pudo cifrar la copia en este navegador.');
+  } finally {
+    go.disabled = false;
+  }
+}
+
+let pendingEncrypted = null; // archivo cifrado elegido, a la espera de la contraseña
+function askBackupPassword(text) {
+  pendingEncrypted = text;
+  const box = $('#bkdec');
+  box.hidden = false;
+  $('#bkderr').textContent = '';
+  $('#bkdpw').value = '';
+  box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  setTimeout(() => $('#bkdpw').focus(), 300);
+}
+async function decryptAndRestore() {
+  const err = (t) => ($('#bkderr').textContent = t);
+  if (!pendingEncrypted) return;
+  let plain;
+  const go = $('#bkdgo');
+  go.disabled = true;
+  try {
+    plain = await decryptBackup(pendingEncrypted, $('#bkdpw').value);
+  } catch {
+    go.disabled = false;
+    return err('Contraseña incorrecta (o el archivo está dañado). No se ha cambiado nada.');
+  }
+  go.disabled = false;
+  if (!isValidBackup(plain)) return err('El archivo se abrió, pero no es una copia de Rutivo.');
+  if (!confirmTapTimed(go, 'Toca otra vez para restaurar (sustituye tus datos)', 'Esto sustituye los datos actuales por los de la copia.', 10000)) return;
+  pendingEncrypted = null;
+  $('#bkdpw').value = '';
+  $('#bkdec').hidden = true;
+  applyBackup(plain);
+}
+
 let pendingRestore = null; // texto del archivo elegido, a la espera de confirmar
 
 function restoreFromFile() {
@@ -498,6 +557,7 @@ async function fileChosen() {
   $('#bkfile').value = '';
   if (!file) return;
   const text = await file.text();
+  if (isEncryptedBackup(text)) return askBackupPassword(text);
   if (!isValidBackup(text)) {
     toast('Ese archivo no es una copia de Rutivo.');
     return;
@@ -597,4 +657,7 @@ export function initFacturas(rerender) {
   $('#bkf').onclick = saveBackupFile;
   $('#bko').onclick = restoreFromFile;
   $('#bkfile').onchange = fileChosen;
+  $('#bkcgo').onclick = saveEncryptedBackup;
+  $('#bkdgo').onclick = decryptAndRestore;
+  $('#bkdno').onclick = () => { pendingEncrypted = null; $('#bkdpw').value = ''; $('#bkdec').hidden = true; };
 }

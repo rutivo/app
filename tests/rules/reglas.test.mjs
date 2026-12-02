@@ -2,7 +2,7 @@
 // No toca el proyecto real (proyecto «demo-»). Uso (desde la raíz):
 //   npx firebase emulators:exec --config tests/rules/firebase.json --project demo-rutivo "node tests/rules/reglas.test.mjs"
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
+import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 
 const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
@@ -103,6 +103,39 @@ await t('enlace: caducado, el cliente ya NO lo puede abrir', assertFails(getDoc(
 await t('enlace: el conductor borra el suyo', assertSucceeds(deleteDoc(doc(u1, 'enlaces', ID))));
 await t('enlace: y su marca', assertSucceeds(deleteDoc(doc(u1, 'users', 'u1', 'enlaces', ID))));
 await t('enlace: borrado, ya no se abre', assertFails(getDoc(doc(anon, 'enlaces', ID))));
+
+// ---------- Cerrar sesión en todos los dispositivos (auth_time) ----------
+const now = Math.floor(Date.now() / 1000);
+const ses = (uid, at) => env.authenticatedContext(uid, { auth_time: at }).firestore();
+const viejo = ses('u3', now - 3600); // el móvil perdido: entró hace una hora
+const nuevo = ses('u3', now - 5); // el conductor vuelve a escribir su contraseña ahora
+const ajeno = ses('u4', now);
+const sec = (db, uid = 'u3') => doc(db, 'users', uid, 'sec', 'estado');
+const ev = (extra = {}) => ({ t: serverTimestamp(), ev: 'entrada', d: 'iPhone · Safari', k: 'abcd1234', ...extra });
+await t('seguridad: antes del cierre, cualquier sesión suya lee sus datos', assertSucceeds(getDocs(collection(viejo, 'users', 'u3', 'data'))));
+await t('seguridad: guarda una entrada en su historial', assertSucceeds(setDoc(doc(viejo, 'users', 'u3', 'seg', 'e0000001'), ev())));
+await t('seguridad: NO se puede poner una hora futura en el cierre', assertFails(setDoc(sec(nuevo), { nb: now + 3600 })));
+await t('seguridad: NO un cierre posterior a tu propia entrada (te dejaría fuera)', assertFails(setDoc(sec(viejo), { nb: now - 5 })));
+await t('seguridad: otro conductor NO cierra tus sesiones', assertFails(setDoc(sec(ajeno, 'u3'), { nb: now - 5 })));
+await t('seguridad: el conductor cierra todas las sesiones anteriores', assertSucceeds(setDoc(sec(nuevo), { nb: now - 5 })));
+await t('seguridad: la sesión vieja ya NO lee sus datos', assertFails(getDocs(collection(viejo, 'users', 'u3', 'data'))));
+await t('seguridad: ni escribe', assertFails(setDoc(doc(viejo, 'users', 'u3', 'data', 'meta'), { ts: 1 })));
+await t('seguridad: ni ve sus fotos', assertFails(getDocs(collection(viejo, 'users', 'u3', 'fotos'))));
+await t('seguridad: ni crea enlaces para clientes', assertFails(setDoc(doc(viejo, 'users', 'u3', 'enlaces', 'ZZZZZZZZZZZZZZZZZZZ1'), {})));
+await t('seguridad: ni lee el historial', assertFails(getDocs(collection(viejo, 'users', 'u3', 'seg'))));
+await t('seguridad: ni deshace el cierre', assertFails(setDoc(sec(viejo), { nb: now - 7200 })));
+await t('seguridad: ni lo borra', assertFails(deleteDoc(sec(viejo))));
+await t('seguridad: la sesión vieja SÍ puede leer el estado (para saber que está cerrada y salir)', assertSucceeds(getDoc(sec(viejo))));
+await t('seguridad: la sesión nueva lo lee y escribe todo como siempre', assertSucceeds(setDoc(doc(nuevo, 'users', 'u3', 'data', 'meta'), { ts: 2 })));
+await t('seguridad: el cierre no se puede echar atrás ni con la sesión nueva', assertFails(setDoc(sec(nuevo), { nb: now - 7200 })));
+await t('seguridad: el historial NO se puede modificar', assertFails(setDoc(doc(nuevo, 'users', 'u3', 'seg', 'e0000001'), ev({ d: 'falso' }))));
+await t('seguridad: el historial NO admite horas inventadas', assertFails(setDoc(doc(nuevo, 'users', 'u3', 'seg', 'e0000002'), ev({ t: Timestamp.fromMillis(Date.now() - 864e5) }))));
+await t('seguridad: ni tipos de evento desconocidos', assertFails(setDoc(doc(nuevo, 'users', 'u3', 'seg', 'e0000003'), ev({ ev: 'admin' }))));
+await t('seguridad: ni campos extra (p. ej. contraseñas o tokens)', assertFails(setDoc(doc(nuevo, 'users', 'u3', 'seg', 'e0000004'), ev({ token: 'x' }))));
+await t('seguridad: otro conductor NO lee tu historial', assertFails(getDocs(collection(ajeno, 'users', 'u3', 'seg'))));
+await t('seguridad: otro conductor NO escribe en tu historial', assertFails(setDoc(doc(ajeno, 'users', 'u3', 'seg', 'e0000005'), ev())));
+await t('seguridad: otro conductor NO lee tu estado', assertFails(getDoc(sec(ajeno, 'u3'))));
+await t('seguridad: los conductores sin cierre siguen igual (u1)', assertSucceeds(getDocs(collection(u1, 'users', 'u1', 'data'))));
 
 await env.cleanup();
 console.log(res.filter(Boolean).length + '/' + res.length + ' passed');

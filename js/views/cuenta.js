@@ -5,7 +5,7 @@
 //  - Dentro de Claude: se sincroniza con la cuenta de Claude, sin registro.
 //  - Sin nada configurado: solo en el móvil (como versiones anteriores).
 import { claudeStore } from '../backend/claude.js';
-import { clearSyncConflicts, connect, disconnectAndWipe, flush, hasUnsavedChanges, localOwner, status, stopSync, syncConflicts } from '../cloud.js';
+import { clearSyncConflicts, connect, disconnectAndWipe, flush, hasUnsavedChanges, localOwner, status, stopSync, syncConflicts, syncProblems } from '../cloud.js';
 import { FIREBASE_CONFIG } from '../config.js';
 import { $, confirmTapTimed, toast } from '../dom.js';
 import { disablePush } from '../push.js';
@@ -100,8 +100,11 @@ function showWall({ offline = false } = {}) {
       if (mode() === 'register') {
         rememberAccepted();
         await fb.register(email, pw);
+        fb.noteSignIn('cuenta-creada').catch(() => {});
+      } else {
+        await fb.login(email, pw);
+        fb.noteSignIn().catch(() => {});
       }
-      else await fb.login(email, pw);
       // watchSession se encarga del resto al detectar la sesión.
     } catch (err) {
       error(fb ? fb.authErrorMessage(err) : 'Sin conexión. Revisa internet e inténtalo otra vez.');
@@ -174,6 +177,21 @@ function profileCard() {
     '<div class="card list">' +
     row('alo', '⎋', 'Cerrar sesión', 'Tus datos seguirán guardados en tu cuenta') +
     '</div>' +
+    '<h3 class="sect">Seguridad de la cuenta</h3>' +
+    '<div class="card list"><details class="row-more" id="asecact">' +
+    '<summary class="row-btn"><span class="ico" aria-hidden="true">🛡️</span>' +
+    '<span class="txt"><b>Actividad de la cuenta</b><small>Entradas y dispositivos que han usado tu cuenta</small></span>' +
+    '<span class="chev" aria-hidden="true">›</span></summary>' +
+    '<div class="row-body"><div id="asecl" class="mut">Cargando…</div></div></details>' +
+    '<details class="row-more" id="asecall">' +
+    '<summary class="row-btn"><span class="ico" aria-hidden="true">⎋</span>' +
+    '<span class="txt"><b>Cerrar sesión en todos los dispositivos</b><small>Si pierdes el móvil o crees que alguien sabe tu contraseña</small></span>' +
+    '<span class="chev" aria-hidden="true">›</span></summary>' +
+    '<div class="row-body"><div class="mut">Se cerrará la sesión en todos los demás móviles y ordenadores; en este seguirás dentro. ' +
+    'Si crees que alguien sabe tu contraseña, cámbiala después con «He olvidado mi contraseña».</div>' +
+    '<label class="f" for="asecpw">Tu contraseña</label><input id="asecpw" type="password" autocomplete="current-password">' +
+    '<div id="asecerr" class="out mt8" role="alert"></div>' +
+    '<button class="sec" id="asecgo" type="button">Cerrar sesión en todos los dispositivos</button></div></details></div>' +
     '<h3 class="sect">Privacidad</h3>' +
     '<div class="card list"><details class="row-more" id="adel">' +
     '<summary class="row-btn danger"><span class="ico" aria-hidden="true">✕</span>' +
@@ -218,7 +236,10 @@ export function renderAccount() {
   // No repintar mientras se escribe (p. ej. la contraseña para eliminar la cuenta).
   if (!box || box.contains(document.activeElement)) return;
   const wasOpen = $('#adel') && $('#adel').open;
+  const secOpen = ['asecact', 'asecall'].filter((id) => $('#' + id) && $('#' + id).open);
   box.innerHTML = profileCard() + conflictsCard();
+  secOpen.forEach((id) => { if ($('#' + id)) $('#' + id).open = true; });
+  initSecurityCard();
   const sok = $('#syncok');
   if (sok) sok.onclick = () => { sok.blur(); clearSyncConflicts(); renderAccount(); };
   const lg = $('#legalok');
@@ -242,6 +263,76 @@ export function renderAccount() {
   paintLogout();
   const del = $('#adgo');
   if (del) del.onclick = () => deleteMyAccount(del);
+}
+
+// ---------- seguridad de la cuenta ----------
+const EV_TXT = { entrada: 'Entrada con contraseña', 'nuevo-dispositivo': 'Entrada desde un dispositivo nuevo', 'cierre-global': 'Sesión cerrada en todos los dispositivos', 'cambio-clave': 'Contraseña cambiada', 'clave-olvidada': 'Pidió cambiar la contraseña', 'cuenta-creada': 'Cuenta creada' };
+const when = (ms) => new Date(ms).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function initSecurityCard() {
+  const act = $('#asecact');
+  if (act) act.ontoggle = async () => {
+    if (!act.open || !fb) return;
+    const box = $('#asecl');
+    try {
+      const list = await fb.securityLog(20);
+      const me = fb.deviceInfo().k;
+      box.innerHTML = list.length
+        ? '<div class="list">' + list.map((e) => '<div class="it"><div><b>' + esc(EV_TXT[e.ev] || e.ev) + '</b><small>' + esc(when(e.at)) + ' · ' + esc(e.d || '') + (e.k === me ? ' · este dispositivo' : '') + '</small></div></div>').join('') + '</div>' +
+          '<div class="mut mt8">¿Ves algo que no reconoces? Cierra sesión en todos los dispositivos y cambia la contraseña.</div>'
+        : 'Aún no hay actividad registrada. Se apunta cada vez que alguien entra con la contraseña.';
+    } catch {
+      box.textContent = 'No se pudo cargar ahora (sin conexión o falta activar las reglas nuevas en la nube).';
+    }
+  };
+  const go = $('#asecgo');
+  if (go) go.onclick = async () => {
+    const pw = $('#asecpw').value;
+    const err = (t) => ($('#asecerr').textContent = t);
+    if (!pw) return err('Escribe tu contraseña.');
+    if (!confirmTapTimed(go, 'Toca otra vez para confirmar', null, 8000)) return;
+    go.disabled = true;
+    err('');
+    try {
+      await fb.signOutEverywhere(pw);
+      $('#asecpw').value = '';
+      toast('Hecho: se ha cerrado la sesión en todos los demás dispositivos.');
+      if ($('#asecall')) $('#asecall').open = false;
+    } catch (e) {
+      err(e && e.code === 'permission-denied' ? 'Falta activar las reglas nuevas en la nube (ver CONFIGURAR-NUBE.md).' : fb.authErrorMessage(e));
+    }
+    go.disabled = false;
+  };
+}
+
+/**
+ * Al abrir la app con sesión: (1) si esta sesión se cerró desde otro dispositivo, sale (y borra los datos
+ * del móvil si ya estaban todos en la nube); (2) si alguien entró desde un dispositivo que no es este,
+ * avisa una sola vez, sin bloquear nada.
+ */
+let securityChecked = false;
+async function securityCheck(user) {
+  if (securityChecked || !fb) return;
+  securityChecked = true;
+  if (await fb.sessionRevoked()) {
+    const lost = hasUnsavedChanges();
+    try { await fb.logout(); } catch { /* sin red: la nube ya la rechaza */ }
+    if (!lost) { await dropAlerts(); disconnectAndWipe(); }
+    try { sessionStorage.setItem('rutivoAvisoSalida', lost ? 'pendiente' : 'ok'); } catch { /* */ }
+    location.reload();
+    return;
+  }
+  let list = [];
+  try { list = await fb.securityLog(10); } catch { return; }
+  const me = fb.deviceInfo().k;
+  const KEY = 'rutivoAvisoSeg_' + user.uid;
+  let seen = 0;
+  try { seen = +localStorage.getItem(KEY) || 0; } catch { /* */ }
+  const fresh = list.filter((e) => e.k !== me && (e.ev === 'nuevo-dispositivo' || e.ev === 'entrada') && e.at > seen && Date.now() - e.at < 14 * 864e5);
+  try { if (list.length) localStorage.setItem(KEY, String(Math.max(seen, ...list.map((e) => e.at)))); } catch { /* */ }
+  if (!seen || !fresh.length) return; // la primera vez en este móvil no se avisa de lo anterior
+  const e = fresh[0];
+  toast('🛡️ Nueva entrada en tu cuenta: ' + (e.d || 'otro dispositivo') + ', ' + when(e.at) + '. ¿No eras tú? Mi cuenta → Seguridad → Cerrar sesión en todos los dispositivos.');
 }
 
 async function deleteMyAccount(button) {
@@ -344,6 +435,7 @@ async function startFirebase() {
         currentUser = user;
         renderAccount();
         if (changed) connect(fb.userStore(user.uid), user.uid, rerenderAll);
+        setTimeout(() => securityCheck(user).catch(() => {}), 2500);
       } else {
         pauseWake();
         currentUser = null;
@@ -376,7 +468,20 @@ async function startClaude() {
 
 export function initAccount(rerender) {
   rerenderAll = rerender;
-  window.addEventListener('rutivo:sync', () => renderAccount());
+  // Se cerró la sesión desde otro dispositivo: se explica al volver a abrir
+  try {
+    const why = sessionStorage.getItem('rutivoAvisoSalida');
+    if (why) {
+      sessionStorage.removeItem('rutivoAvisoSalida');
+      setTimeout(() => toast(why === 'ok' ? '🔒 Tu sesión se cerró desde otro dispositivo. Vuelve a entrar con tu contraseña.'
+        : '🔒 Tu sesión se cerró desde otro dispositivo. Había cambios sin subir: entra con tu contraseña y se subirán.'), 600);
+    }
+  } catch { /* sin almacenamiento */ }
+  window.addEventListener('rutivo:sync', () => {
+    renderAccount();
+    // Permiso denegado con la app abierta: puede ser que se cerró la sesión desde otro dispositivo
+    if (currentUser && syncProblems().some((p) => p.kind === 'denied')) { securityChecked = false; securityCheck(currentUser).catch(() => {}); }
+  });
   renderAccount();
   if (accountsEnabled()) startFirebase();
   else if (window.claude) startClaude();

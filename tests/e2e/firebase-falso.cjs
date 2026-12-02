@@ -14,7 +14,9 @@ const API = 'https://firestore.googleapis.com/__falso/';
 
 const APP_JS = 'export const initializeApp = (c) => ({ c });';
 const AUTH_JS = `
-const U = () => ({ uid: self.__uid || 'u1', email: (self.__uid || 'u1') + '@prueba.test', emailVerified: !!self.__verificado, reload: async () => {} });
+// Hora de entrada de la sesión (auth_time): la de este «móvil», guardada en su sessionStorage
+const AT = () => +(sessionStorage.getItem('__at') || 1000);
+const U = () => ({ uid: self.__uid || 'u1', email: (self.__uid || 'u1') + '@prueba.test', emailVerified: !!self.__verificado, reload: async () => {}, getIdTokenResult: async () => ({ claims: { auth_time: AT() } }) });
 const A = { get currentUser() { return U(); }, languageCode: '' };
 export const getAuth = () => A;
 export const onAuthStateChanged = (a, f) => setTimeout(() => f(sessionStorage.getItem('__fuera') ? null : U()));
@@ -23,17 +25,21 @@ export const signInWithEmailAndPassword = async () => ({ user: U() });
 export const sendPasswordResetEmail = async () => {};
 export const sendEmailVerification = async () => { self.__verifEnviados = (self.__verifEnviados || 0) + 1; };
 export const signOut = async () => { if (self.__salidaReal) sessionStorage.setItem('__fuera', '1'); }; // __salidaReal: la sesión se cierra de verdad (si no, sigue dentro)
-export const reauthenticateWithCredential = async () => {};
+export const reauthenticateWithCredential = async (u, c) => { if (c && c.pw === 'mala') { const e = new Error('mala'); e.code = 'auth/invalid-credential'; throw e; } sessionStorage.setItem('__at', String(Math.floor(Date.now() / 1000))); };
 export const deleteUser = async () => {};
-export const EmailAuthProvider = { credential: () => ({}) };`;
+export const EmailAuthProvider = { credential: (e, pw) => ({ pw }) };`;
 const FS_JS = `
 const H = '${API}';
 export const getFirestore = () => ({});
 export const Timestamp = { fromMillis: (ms) => ({ __ts: ms }) };
+export const serverTimestamp = () => ({ __ts: Date.now() });
+export const query = (col) => col;
+export const orderBy = () => null;
+export const limit = () => null;
 export const collection = (db, ...p) => ({ path: p.join('/') });
 export const doc = (base, ...p) => { const path = base && base.path ? base.path + '/' + p.join('/') : p.join('/'); return { path, id: path.split('/').pop() }; };
 async function call(op, p, body) {
-  const r = await fetch(H + op + '?p=' + encodeURIComponent(p), { method: 'POST', headers: { 'content-type': 'application/json', 'x-uid': self.__uid || 'u1' }, body: JSON.stringify(body || null) });
+  const r = await fetch(H + op + '?p=' + encodeURIComponent(p), { method: 'POST', headers: { 'content-type': 'application/json', 'x-uid': self.__uid || 'u1', 'x-at': sessionStorage.getItem('__at') || '1000' }, body: JSON.stringify(body || null) });
   const j = await r.json();
   if (j.error) { const e = new Error(j.error.message); e.code = j.error.code; throw e; }
   return j;
@@ -65,12 +71,32 @@ export async function runTransaction(db, fn) {
   return out;
 }`;
 
+const NO = { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
 /** Las mismas comprobaciones que firestore.rules (y el límite de tamaño de Firestore). */
-function check(uid, op, p, body) {
-  const m = p.match(/^users\/([^/]+)\/(data|fotos)(?:\/([^/]+))?$/);
+function check(uid, op, p, body, at = 1000, db = new Map()) {
+  const m = p.match(/^users\/([^/]+)\/(data|fotos|seg|sec)(?:\/([^/]+))?$/);
   if (!m || m[1] !== uid) return { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
-  if (op !== 'set') return null;
   const [, , coll, id] = m;
+  // «Cerrar sesión en todos»: una sesión anterior a «nb» ya no puede nada (salvo leer el estado)
+  const st = db.get('users/' + uid + '/sec/estado');
+  const fresh = !st || at >= st.nb;
+  if (coll === 'sec') {
+    if (op === 'get' || op === 'list') return null;
+    if (!fresh) return NO;
+    if (op === 'del') return null;
+    const ok = id === 'estado' && Object.keys(body || {}).join() === 'nb' && Number.isInteger(body.nb) && body.nb <= at && body.nb <= Date.now() / 1000 + 5 && (!st || body.nb >= st.nb);
+    return ok ? null : NO;
+  }
+  if (!fresh) return NO;
+  if (coll === 'seg') {
+    if (op !== 'set') return null;
+    if (db.has(p)) return NO; // el historial no se cambia
+    const b = body || {};
+    const ok = /^[A-Za-z0-9_-]{8,40}$/.test(id) && Object.keys(b).every((k) => ['t', 'ev', 'd', 'k'].includes(k)) && b.t && b.t.__ts && Math.abs(b.t.__ts - Date.now()) < 5000 &&
+      ['entrada', 'nuevo-dispositivo', 'cierre-global', 'cambio-clave', 'clave-olvidada', 'cuenta-creada'].includes(b.ev) && typeof b.d === 'string' && b.d.length <= 60 && /^[A-Za-z0-9]{8,16}$/.test(b.k || '');
+    return ok ? null : NO;
+  }
+  if (op !== 'set') return null;
   const keys = Object.keys(body || {});
   if (coll === 'data') {
     if (!/^(meta|cfg|(mov|srv|gas|huc|jor|prv|fac)-[0-9a-z-]{3,7})$/.test(id)) return { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
@@ -82,7 +108,6 @@ function check(uid, op, p, body) {
   return null;
 }
 
-const NO = { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
 const linkPath = (p) => /^enlaces\//.test(p) || /^users\/[^/]+\/enlaces(\/|$)/.test(p);
 /** Las reglas de los enlaces (firestore.rules): `before`/`after` = la base antes y después del lote. */
 function linkRule(uid, op, p, body, before, after) {
@@ -127,6 +152,7 @@ function createFirestore() {
       state.ops[op] = (state.ops[op] || 0) + 1;
       const p = u.searchParams.get('p');
       const uid = r.request().headers()['x-uid'];
+      const at = +(r.request().headers()['x-at'] || 1000);
       const body = JSON.parse(r.request().postData() || 'null');
       const reply = (o) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
       const forced = state.reject.get(p.split('/').pop());
@@ -140,7 +166,7 @@ function createFirestore() {
         if (op === 'set') { db.set(p, body); state.writes.push(p); return reply({ ok: true }); }
         if (op === 'del') { db.delete(p); return reply({ ok: true }); }
       }
-      const err = op === 'commit' ? null : check(uid, op, p, body); // en un lote se comprueba cada escritura (abajo)
+      const err = op === 'commit' ? null : check(uid, op, p, body, at, db); // en un lote se comprueba cada escritura (abajo)
       if (err) return reply({ error: err });
       if (op === 'list') return reply({ docs: [...db].filter(([k]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/')).map(([k, v]) => ({ id: k.split('/').pop(), data: v })) });
       if (op === 'get') return reply({ data: db.has(p) ? db.get(p) : null });
@@ -153,7 +179,7 @@ function createFirestore() {
         for (const o of body.ops) { if (o.op === 'set') after.set(o.path, o.data); else after.delete(o.path); }
         for (const o of body.ops) {
           const kind = o.op === 'set' ? 'set' : 'del';
-          const e = linkPath(o.path) ? linkRule(uid, kind, o.path, o.data, db, after) : check(uid, kind, o.path, o.data);
+          const e = linkPath(o.path) ? linkRule(uid, kind, o.path, o.data, db, after) : check(uid, kind, o.path, o.data, at, db);
           if (e) return reply({ error: e });
         }
         // Si el lote incluye un documento rechazado, se rechaza todo el lote (como Firestore)

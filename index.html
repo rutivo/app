@@ -331,8 +331,29 @@
           <div class="row"><button class="sec" id="bkc" type="button">Copiar mis datos</button><button id="bkr" type="button">Restaurar</button></div>
         </div>
       </details>
+      <details class="row-more" id="bkcif">
+        <summary class="row-btn">
+          <span class="ico" aria-hidden="true">🔐</span>
+          <span class="txt"><b>Exportar copia cifrada</b><small>Con contraseña: sin ella nadie puede abrirla</small></span>
+          <span class="chev" aria-hidden="true">›</span>
+        </summary>
+        <div class="row-body">
+          <div class="mut">Guárdala donde quieras (correo, nube…). Sin la contraseña no se puede abrir, ni siquiera nosotros: no la olvides.</div>
+          <label class="f" for="bkpw1">Contraseña de la copia</label><input id="bkpw1" type="password" autocomplete="new-password">
+          <label class="f" for="bkpw2">Repítela</label><input id="bkpw2" type="password" autocomplete="new-password">
+          <div id="bkcerr" class="out mt8" role="alert"></div>
+          <button type="button" id="bkcgo">Exportar copia cifrada</button>
+        </div>
+      </details>
     </div>
-    <p class="note">La copia en archivo incluye caja, servicios, facturas, gasolina (con las fotos de los tickets), hucha y tus datos de emisor. «Copiar como texto» no lleva las fotos.</p>
+    <div class="card" id="bkdec" hidden>
+      <b>🔐 Copia cifrada</b>
+      <div class="mut mt8">Escribe la contraseña con la que la guardaste.</div>
+      <label class="f" for="bkdpw">Contraseña de la copia</label><input id="bkdpw" type="password" autocomplete="current-password">
+      <div id="bkderr" class="out mt8" role="alert"></div>
+      <div class="row"><button type="button" class="sec" id="bkdno">Cancelar</button><button type="button" id="bkdgo">Descifrar y restaurar</button></div>
+    </div>
+    <p class="note">La copia en archivo incluye caja, servicios, facturas, gasolina (con las fotos de los tickets), hucha y tus datos de emisor. «Copiar como texto» no lleva las fotos. La copia cifrada lleva lo mismo que la de archivo, protegido con tu contraseña.</p>
     <input type="file" id="bkfile" accept="application/json,.json,text/plain" hidden>
 
     <h3 class="sect">Legal</h3>

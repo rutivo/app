@@ -184,3 +184,32 @@ sin vulnerabilidades conocidas en Firebase 10.14.1 ni Tesseract 5.1.1.
   Firestore y el intermediario de vuelos.
 - La página solo pregunta por el vuelo de 8 h antes a 4 h después de la recogida.
 - Pruebas: reglas con el emulador oficial (`tests/rules`), y `tests/e2e/enlace*.e2e.cjs`.
+
+## Rutivo Fortress (diciembre 2026)
+
+- **Cerrar sesión en todos los dispositivos** (Mi cuenta → Seguridad de la cuenta): pide la
+  contraseña y guarda en `users/{uid}/sec/estado` la hora desde la que valen las sesiones (`nb`).
+  Las **reglas** rechazan cualquier sesión iniciada antes (`request.auth.token.auth_time < nb`):
+  un móvil perdido o una sesión copiada ya no puede leer ni escribir nada, aunque su token se
+  renueve. Ese móvil, al abrirse, se da cuenta, sale y borra sus datos (si todo estaba subido).
+  Nadie puede deshacer el cierre ni poner una hora futura.
+- **Historial de seguridad** (`users/{uid}/seg`): entradas con contraseña, dispositivo nuevo,
+  cierre global. Solo se añade, con la hora del servidor; no se puede cambiar. Guarda solo
+  «iPhone · Safari» y un código al azar del dispositivo: **sin contraseñas, tokens, IP ni ubicación**.
+- **Aviso de entrada desde otro dispositivo**: al abrir la app, si alguien entró desde un
+  dispositivo que no es este, se avisa una vez (sin bloquear a nadie).
+- **Copias cifradas** (Más → Copia de seguridad → Exportar copia cifrada): AES-256-GCM con clave
+  PBKDF2-SHA-256 de 600.000 vueltas (WebCrypto, sin librerías). Detecta archivos alterados.
+  Restaurar pide la contraseña; con la mala no cambia nada.
+- **Auditoría automática** (`tests/secretos.test.js`, en cada `npm test` y en GitHub Actions):
+  secretos en el repositorio, CSP, anti-clickjacking, reglas cerradas por defecto, servidor solo
+  para la app, enlaces `noopener`.
+- **Pruebas de ataque**: `tests/rules/reglas.test.mjs` (81 casos en el emulador oficial: aislamiento
+  entre cuentas, sesiones anuladas, historial inalterable…), `tests/e2e/fortaleza.e2e.cjs` (tras
+  cerrar sesión no queda nada privado en el móvil), `tests/e2e/cuenta-segura.e2e.cjs` y
+  `tests/e2e/copia-cifrada.e2e.cjs`.
+
+**Cómo se activa**: primero se publica la app; después se pegan las reglas nuevas
+(`firestore.rules`, copia en `CONFIGURAR-NUBE.md`) en Firebase → Firestore → Reglas → Publicar.
+Las dos versiones son compatibles en ambos sentidos: con las reglas antiguas la app funciona igual
+y solo explica que falta activar las reglas para el historial y el cierre global.

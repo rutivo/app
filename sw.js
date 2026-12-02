@@ -9,7 +9,7 @@
 //
 // VERSION es la huella de todos los archivos de FILES: si cambia cualquiera,
 // hay que regenerarla con `npm run version` (las pruebas fallan si no).
-const VERSION = '7296b3d2b0a0';
+const VERSION = '5bdf142a218c';
 const CACHE = 'rutivo-' + VERSION;
 const FILES = [
   './',
@@ -29,6 +29,7 @@ const FILES = [
   './js/asistente.js',
   './js/backend/claude.js',
   './js/backend/firebase.js',
+  './js/cifrado.js',
   './js/cloud.js',
   './js/cliente.js',
   './js/compensa.js',
