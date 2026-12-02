@@ -100,6 +100,8 @@ export function save() {
   S.ts = Date.now();
   const ok = writeLocal();
   const cloud = onSaved();
+  // Móvil sin espacio: hasta ahora no se avisaba y, sin conexión, lo apuntado se perdía al cerrar.
+  if (!ok && typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('rutivo-sin-espacio', { detail: { cloud: !!cloud } }));
   return ok || !!cloud;
 }
 

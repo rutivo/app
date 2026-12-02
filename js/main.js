@@ -1,6 +1,6 @@
 // © 2026 Alejandro Antonio Fernández Moyano. Todos los derechos reservados. Ver LICENSE.
 // Punto de entrada: carga los datos, conecta las pantallas y pinta la app.
-import { $, $$, onClick } from './dom.js';
+import { $, $$, onClick, toast } from './dom.js';
 import { checkLegal } from './legal.js';
 import { renderReminders, scheduleReminders } from './reminders.js';
 import { loadLocal, migratePhotos, requestPersistentStorage } from './store.js';
@@ -154,3 +154,12 @@ document.addEventListener('keydown', (e) => {
   if (document.querySelector('.siri')) closeAssistant();
 });
 initAccount(render);
+// Móvil sin espacio para guardar: avisar (como mucho una vez cada 10 minutos)
+let lastFull = 0;
+document.addEventListener('rutivo-sin-espacio', (e) => {
+  if (Date.now() - lastFull < 6e5) return;
+  lastFull = Date.now();
+  toast(e.detail && e.detail.cloud
+    ? '⚠️ El móvil no tiene espacio: lo último se guarda solo en tu cuenta. Libera espacio y no cierres la app sin conexión.'
+    : '⚠️ El móvil no tiene espacio: lo último NO se ha podido guardar. Libera espacio o haz una copia de seguridad.');
+});

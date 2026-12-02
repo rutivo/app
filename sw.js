@@ -9,7 +9,7 @@
 //
 // VERSION es la huella de todos los archivos de FILES: si cambia cualquiera,
 // hay que regenerarla con `npm run version` (las pruebas fallan si no).
-const VERSION = '4277eacba10d';
+const VERSION = '04e459c079e3';
 const CACHE = 'rutivo-' + VERSION;
 const FILES = [
   './',
@@ -151,15 +151,21 @@ self.addEventListener('activate', (e) => {
 // Solo se guardan los archivos de la app y las librerías (con su versión en la
 // dirección: no cambian); los mapas y las consultas siempre van a la red.
 const KEEP = [self.location.origin, 'https://cdn.jsdelivr.net/npm'];
+// Librerías con versión EXACTA en la dirección (motor de voz ~20 MB, lector de tickets…): nunca
+// cambian, así que van a una caché aparte que NO se borra al actualizar la app. Antes iban en la
+// caché de cada versión y, tras cada actualización, había que volver a descargarlas.
+const LIBS = 'librerias-fijas-1';
+const FIXED_LIB = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@[a-z0-9._-]+\/)?[a-z0-9._-]+@v?\d+\.\d+\.\d+(-[a-z0-9.]+)?(_[a-z0-9_]+)?\//i;
 
 async function fromCache(req) {
-  const c = await caches.open(CACHE);
+  const c = await caches.open(FIXED_LIB.test(req.url) ? LIBS : CACHE);
   // Las páginas (index.html, legal.html, './') se buscan sin «?…» (p. ej. ?source=pwa)
   const hit = await c.match(req, { ignoreSearch: req.mode === 'navigate' });
   if (hit) return hit;
   try {
     const res = await fetch(req);
-    if (res.ok && (res.type === 'basic' || res.type === 'cors')) c.put(req, res.clone()).catch(() => {});
+    // Solo respuestas completas (200): una descarga cortada o parcial no se guarda
+    if (res.status === 200 && (res.type === 'basic' || res.type === 'cors')) c.put(req, res.clone()).catch(() => {});
     return res;
   } catch (err) {
     if (req.mode === 'navigate') {

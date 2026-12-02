@@ -69,8 +69,21 @@ async function guarded(model, p) {
 }
 let smallBroken = IOS || flag('oidoSoloLigero') === '1';
 
+/** Peso aproximado de cada modelo (MB), para explicar la descarga. */
+export const EAR_MB = { small: 240, base: 77 };
+// Con datos móviles (Android lo dice; iPhone no) o con «ahorro de datos», el grande (~240 MB) NO se
+// descarga sin permiso: mientras tanto las órdenes usan el ligero y el grande baja con WiFi.
+// Si ya se descargó alguna vez, está en el móvil y se usa sin gastar datos.
+const onCellular = () => { try { const c = navigator.connection; return !!c && (c.saveData === true || c.type === 'cellular'); } catch { return false; } };
+const smallCached = () => flag('oidoListo_small') === '1';
+const smallDeferred = () => !ready.small && !smallCached() && onCellular() && flag('oidoGrandeConDatos') !== '1';
+/** Permite (o no) descargar el reconocedor grande con datos móviles. */
+export function allowEarOnCellular(yes = true) { mark('oidoGrandeConDatos', yes ? '1' : null); }
+/** ¿Se está esperando a tener WiFi para descargar el grande? */
+export const earWaitingWifi = () => !smallBroken && smallDeferred();
+
 /** El tamaño que se usa para las órdenes ahora mismo. */
-export const commandModel = () => (smallBroken ? 'base' : 'small');
+export const commandModel = () => (smallBroken || smallDeferred() ? 'base' : 'small');
 export const earReadyFor = (model) => !!ready[model];
 
 /**
@@ -78,12 +91,20 @@ export const earReadyFor = (model) => !!ready[model];
  * Si «small» no se puede cargar, prepara «base» en su lugar.
  */
 export function prepareEar(onProgress = () => {}, model = commandModel()) {
-  if (model === 'small' && smallBroken) model = 'base'; // este móvil no puede con el grande
+  if (model === 'small' && (smallBroken || smallDeferred())) model = 'base'; // este móvil no puede con el grande, o va con datos móviles
   let last = Date.now();
-  progressCb = (p) => { last = Date.now(); onProgress(p); };
+  // Progreso de TODA la descarga (el modelo son varios archivos): {loaded, total, mb, model}
+  const files = {};
+  progressCb = (p) => {
+    last = Date.now();
+    if (p && p.file && p.total) files[p.file] = [p.loaded || 0, p.total];
+    const got = Object.values(files);
+    const loaded = got.reduce((a, f) => a + f[0], 0);
+    onProgress(p && got.length ? { ...p, loaded, total: Math.max(got.reduce((a, f) => a + f[1], 0), (EAR_MB[p.model] || 0) * 1048576), mb: EAR_MB[p.model] || 0 } : p);
+  };
   if (ready[model]) return Promise.resolve();
   if (!loading[model]) {
-    loading[model] = guarded(model, call('load', { src: earSrc(), model })).then(() => { ready[model] = true; }).finally(() => { delete loading[model]; });
+    loading[model] = guarded(model, call('load', { src: earSrc(), model })).then(() => { ready[model] = true; mark('oidoListo_' + model, '1'); }).finally(() => { delete loading[model]; });
   }
   let ok = loading[model];
   if (model === 'small') {
@@ -113,7 +134,7 @@ export async function transcribe(audio, timeoutMs = 45000, { maxTokens = 0, mode
   let use = model === 'small' && smallBroken ? 'base' : model;
   if (use === 'small' && !ready.small) {
     if (!loading.small && !smallBroken) prepareEar(() => {}, 'small').catch(() => {});
-    if (ready.base || !navigator.onLine) use = 'base';
+    if (ready.base || !navigator.onLine || smallDeferred()) use = 'base';
   }
   let timer;
   const limit = new Promise((resolve, reject) => {

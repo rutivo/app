@@ -191,6 +191,25 @@ const open = async (page, app) => { await page.goto(app.url); await page.waitFor
       await A.ctx.close();
       await B.ctx.close();
     }
+
+    // ---------- 4. Móvil sin espacio: se avisa (antes no se decía nada) ----------
+    {
+      const { ctx, page } = await localApp(browser, app);
+      await page.evaluate((st) => localStorage.setItem('cajaTransfer', JSON.stringify(st)), state([]));
+      await open(page, app);
+      for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
+      // A partir de aquí, el almacenamiento del móvil está lleno
+      await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'cajaTransfer') throw new DOMException('lleno', 'QuotaExceededError'); return set.call(this, k, v); }; });
+      await page.evaluate(() => document.querySelector('.tabs [data-v="hoy"]').click());
+      await page.fill('#mi', '12');
+      await page.fill('#mc', 'Carrera');
+      await page.evaluate(() => document.querySelector('#fm').requestSubmit());
+      await page.waitForTimeout(400);
+      const aviso = await page.evaluate(() => document.body.innerText);
+      ok('23 · móvil sin espacio: avisa de que lo último NO se ha guardado', /no tiene espacio/.test(aviso) && /NO se ha podido guardar/.test(aviso), aviso.slice(-200));
+      ok('24 · sin errores', !page.errors.length, page.errors.join(' | '));
+      await ctx.close();
+    }
   } finally {
     await browser.close();
     app.server.close();

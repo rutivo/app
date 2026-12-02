@@ -103,15 +103,27 @@ export function coverage(state, obs, now = new Date()) {
 // ---------- agente Analista de zonas + Predictor ----------
 const dayType = (wd) => (wd >= 5 ? 'finde' : wd === 4 ? 'viernes' : 'lab');
 /** Cuánto pesa un trabajo pasado para estimar el momento `at` (misma franja, mismo día, reciente). */
+// Lo que no cambia de cada trabajo (día de la semana, mediodía, celda) se calcula una sola vez:
+// el aprendizaje vuelve a pintar el mapa decenas de veces con los mismos trabajos.
+const FIXED = new WeakMap();
+function fixed(o) {
+  let x = FIXED.get(o);
+  if (!x || x.f !== o.f || x.lat !== o.lat || x.lon !== o.lon) {
+    x = { f: o.f, lat: o.lat, lon: o.lon, wd: weekdayOf(o.f), noon: new Date(o.f + 'T12:00:00').getTime(), cell: cellOf(o.lat, o.lon) };
+    FIXED.set(o, x);
+  }
+  return x;
+}
 function weight(o, at) {
   const wd = (at.getDay() + 6) % 7;
-  const owd = weekdayOf(o.f);
+  const fx = fixed(o);
+  const owd = fx.wd;
   const dw = owd === wd ? 1 : dayType(owd) === dayType(wd) ? 0.6 : 0.15;
   let dh = Math.abs(o.h - (at.getHours() + at.getMinutes() / 60));
   if (dh > 12) dh = 24 - dh;
   if (dh > 2) return 0;
   const tw = Math.exp(-(dh * dh) / (2 * 0.75 * 0.75));
-  const age = Math.max(0, (at.getTime() - new Date(o.f + 'T12:00:00').getTime()) / 864e5);
+  const age = Math.max(0, (at.getTime() - fixed(o).noon) / 864e5);
   return dw * tw * 0.5 ** (age / 42);
 }
 
@@ -124,7 +136,7 @@ export function heatmap(obs, at = new Date(), factors = {}) {
   const cells = new Map();
   for (const o of obs) {
     const w = weight(o, at);
-    const c = cellOf(o.lat, o.lon);
+    const c = fixed(o).cell;
     const z = cells.get(c.k) || { k: c.k, lat: c.lat, lon: c.lon, score: 0, wsum: 0, isum: 0, n: 0, days: new Set(), total: 0, all: 0, names: {} };
     z.all += 1;
     z.total += o.i;
@@ -222,6 +234,32 @@ export function moveOrWait({ zones, pos, costKm, traffic = 1.1, maxKm = 12 }) {
  * se predice con SOLO los datos anteriores a ese día y se mira si su zona estaba entre las 3 mejores.
  * Con eso se ajusta cada zona: si acierta más de lo esperado, sube; si falla, baja (0,6 – 1,4).
  */
+/**
+ * Las `n` zonas con más puntuación en `at` (lo mismo que `heatmap(obs, at).filter(score > 0).slice(0, n)`,
+ * mismo orden y desempates), pero sin calcular nombres, días ni medias: el aprendizaje lo llama
+ * decenas de veces seguidas y solo necesita saber qué zonas salían arriba.
+ */
+export function topCells(obs, at, n, allBy = null) {
+  const cells = new Map();
+  for (const o of obs) {
+    const w = weight(o, at);
+    const k = fixed(o).cell.k;
+    const z = cells.get(k) || { k, score: 0, all: 0 };
+    z.all += 1;
+    if (w > 0.05) z.score += w;
+    cells.set(k, z);
+  }
+  const list = [];
+  let i = 0;
+  for (const z of cells.values()) {
+    const score = r2(z.score);
+    const c = allBy && allBy.get(z.k);
+    if (score > 0) list.push({ k: z.k, score, all: c ? c[0] : z.all, first: c ? c[1] : i });
+    i += 1;
+  }
+  return list.sort((a, b) => b.score - a.score || b.all - a.all || a.first - b.first).slice(0, n);
+}
+
 export function learn(obs, now = new Date(), prev = {}) {
   const from = isoDay(new Date(now.getTime() - 21 * 864e5));
   const tests = obs.filter((o) => o.f >= from).slice(-60);
@@ -229,11 +267,29 @@ export function learn(obs, now = new Date(), prev = {}) {
   const tries = {};
   let hit = 0;
   let n = 0;
+  // Más rápido, mismo resultado: un trabajo a más de 2 h de la hora probada pesa 0, así que solo se
+  // repasan los de las franjas cercanas (en su orden original); el total por zona, que desempata,
+  // se lleva aparte. Antes se rehacía el mapa entero con todo el historial en cada prueba.
+  const idx = new Map(obs.map((o, i) => [o, i]));
+  const byHour = Array.from({ length: 24 }, () => []);
+  for (const o of obs) byHour[((Math.floor(o.h) % 24) + 24) % 24].push(o);
+  const perDay = new Map(); // trabajos anteriores a cada día probado (y su total por zona): uno por día, no por prueba
   for (const t of tests) {
-    const history = obs.filter((o) => o.f < t.f);
-    if (history.length < 8) continue;
+    let day = perDay.get(t.f);
+    if (!day) {
+      const history = obs.filter((o) => o.f < t.f);
+      const all = new Map(); // zona → [total, orden en que apareció] (desempates igual que el mapa)
+      for (const o of history) { const k = fixed(o).cell.k; const c = all.get(k); if (c) c[0] += 1; else all.set(k, [1, all.size]); }
+      day = { n: history.length, all };
+      perDay.set(t.f, day);
+    }
+    if (day.n < 8) continue;
     const at = new Date(new Date(t.f + 'T00:00:00').getTime() + t.h * 36e5);
-    const top = heatmap(history, at).filter((z) => z.score > 0).slice(0, 3);
+    const hr = at.getHours();
+    const near = [];
+    for (let d = -3; d <= 3; d++) for (const o of byHour[(hr + d + 24) % 24]) if (o.f < t.f) near.push(o);
+    near.sort((x, y) => idx.get(x) - idx.get(y));
+    const top = topCells(near, at, 3, day.all);
     if (!top.length) continue;
     n += 1;
     const k = cellOf(t.lat, t.lon).k;

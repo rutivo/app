@@ -14,8 +14,9 @@ const WORKER = "self.onmessage = (e) => { const { id, type, model } = e.data; se
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
 
-async function open(browser, app, ua, pre = {}) {
+async function open(browser, app, ua, pre = {}, net = null) {
   const ctx = await browser.newContext({ locale: 'es-ES', userAgent: ua, viewport: { width: 390, height: 844 } });
+  if (net) await ctx.addInitScript((n) => Object.defineProperty(navigator, 'connection', { value: n, configurable: true }), net);
   await ctx.route('**/*', (r) => {
     const u = new URL(r.request().url());
     if (u.pathname.endsWith('/js/config.js')) return r.fulfill({ contentType: 'text/javascript', body: CONFIG });
@@ -86,6 +87,23 @@ const models = (page) => page.evaluate(async () => {
     await page.click('#asisbtn'); await page.waitForTimeout(800);
     const txt = await page.evaluate(() => document.body.innerText);
     ok('7 · al tocar el logo explica por qué y cómo usar el asistente', /memoria suficiente/.test(txt));
+    errs.push(...page.errors); await ctx.close();
+    // 9-11 · Android con datos móviles: el grande (~240 MB) no se descarga sin permiso
+    ({ ctx, page } = await open(browser, app, ANDROID, {}, { type: 'cellular', saveData: false }));
+    m = await models(page);
+    ok('9 · con datos móviles NO descarga el grande: las órdenes usan el ligero mientras tanto', m.cmd === 'base' && !m.asked.some((x) => /small/.test(x)) && m.supported, JSON.stringify(m));
+    errs.push(...page.errors); await ctx.close();
+    ({ ctx, page } = await open(browser, app, ANDROID, { oidoGrandeConDatos: '1' }, { type: 'cellular', saveData: false }));
+    m = await models(page);
+    ok('10 · si el conductor lo permite, sí lo descarga con datos', m.cmd === 'small' && m.asked.some((x) => /small/.test(x)), JSON.stringify(m));
+    errs.push(...page.errors); await ctx.close();
+    ({ ctx, page } = await open(browser, app, ANDROID, { oidoListo_small: '1' }, { type: 'cellular', saveData: false }));
+    m = await models(page);
+    ok('11 · si ya estaba descargado en el móvil, lo usa aunque vaya con datos (no gasta datos)', m.cmd === 'small' && m.asked.some((x) => /small/.test(x)), JSON.stringify(m));
+    errs.push(...page.errors); await ctx.close();
+    ({ ctx, page } = await open(browser, app, ANDROID, {}, { type: 'wifi', saveData: false }));
+    m = await models(page);
+    ok('12 · con WiFi, el grande como siempre (y queda apuntado que ya está en el móvil)', m.cmd === 'small' && m.asked.some((x) => /small/.test(x)) && (await page.evaluate(() => localStorage.getItem('oidoListo_small'))) === '1', JSON.stringify(m));
     errs.push(...page.errors); await ctx.close();
     ok('8 · sin errores en las páginas', errs.length === 0, errs.join(' | '));
   } finally {

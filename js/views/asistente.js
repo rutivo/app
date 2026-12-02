@@ -19,7 +19,7 @@ import { save, S } from '../store.js';
 import { esc, fd } from '../utils.js';
 import { openClientLink } from './enlace.js';
 import { openMessages } from './mensajes.js';
-import { amend, execute, undo as undoDone } from '../vozAcciones.js';
+import { amend, execute, jornadaNow, undo as undoDone } from '../vozAcciones.js';
 import { driverName } from '../welcome.js';
 import { goView } from '../nav.js';
 import { companionReply, prefs as cpPrefs } from '../companero.js';
@@ -406,6 +406,10 @@ function handle(text, alternatives = [], conf = 0) {
   } else {
     const entry = { from: 'rutivo', html: rich(r.text) };
     speech = r.speech;
+    if (r.kind === 'jornada') {
+      if (jornadaNow(r.set, r.hm)) rerenderAll();
+      else { entry.html = '⚠️ No he podido guardar la hora de la jornada. Apúntala en la Caja, en «Mi jornada».'; speech = 'No he podido guardarlo. Apúntala en la caja.'; }
+    }
     if (r.kind === 'action') {
       // Solo se dice «apuntado» si de verdad ha quedado guardado
       const d = execute(r.action);
@@ -532,8 +536,9 @@ async function weather(entry, r) {
 
 function earProgress(p) {
   if (earReady || !ui || !p.total || p.total < 5e6) return;
-  const pct = Math.round((p.loaded / p.total) * 100);
-  if (ui.root.dataset.state !== 'listening') setState('thinking', '⬇️ Descargando el oído de Rutivo… ' + pct + ' % (solo la primera vez, ~240 MB; mejor con WiFi)');
+  const pct = Math.min(99, Math.round((p.loaded / p.total) * 100));
+  const mb = p.mb || Math.round(p.total / 1048576);
+  if (ui.root.dataset.state !== 'listening') setState('thinking', '⬇️ Descargando el oído de Rutivo… ' + pct + ' % (' + Math.round(p.loaded / 1048576) + ' de ~' + mb + ' MB, solo la primera vez; mejor con WiFi)');
 }
 
 /** Escucha con el micro propio. `auto`: viene de la conversación (sin toque). */

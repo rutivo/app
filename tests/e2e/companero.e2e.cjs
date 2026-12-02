@@ -34,7 +34,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.goto(app.url);
     await page.waitForTimeout(1500);
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
-    const money = () => page.evaluate(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); return JSON.stringify([d.mov, d.srv, d.gas, d.jor, d.fac]); });
+    const money = () => page.evaluate(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); return JSON.stringify([d.mov, d.srv, d.gas, d.fac, (d.jor || []).filter((j) => j.f !== new Date().toLocaleString('sv-SE').slice(0, 10))]); }); // la jornada de hoy la cambia a propósito la prueba 12b
     const before = await money();
 
     // 1-3 · Ruti vive en el Inicio (tarjeta Rutivo Predict) y los robots en el centro de operaciones
@@ -71,6 +71,9 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     ok('11 · nombre configurable y recordado en la cuenta', name[0] === 'Max' && name[1] === 'Max', JSON.stringify(name));
     txt = await say('¿Cuánto he gastado hoy?', 'Gastos hoy|gastos');
     ok('12 · lo demás lo sigue respondiendo el asistente de siempre (con datos reales)', /Gastos hoy|no has apuntado gastos|0,00/.test(txt), txt.slice(-120));
+    txt = await say('Empieza la jornada', 'Empiezas a las');
+    const jor = await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); const t = new Date().toLocaleString('sv-SE').slice(0, 10); return (d.jor || []).find((j) => j.f === t) || {}; });
+    ok('12b · «Empieza la jornada» guarda la hora de empezar de hoy (como el botón «Ahora»)', /^\d\d:\d\d$/.test(jor.hi || '') && /Empiezas a las/.test(txt) && (await page.inputValue('#jhi')) === jor.hi, JSON.stringify(jor));
     txt = await say('Estoy cansado', 'seguro|seguridad');
     ok('13 · cansado: le aconseja parar en un sitio seguro', /segur/.test(txt));
     // 13b · Con una conversación larga, la barra de abajo (sugerencias, estado, botones) no se corta ni se mueve
@@ -91,7 +94,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.waitForFunction(() => /^Max · /.test(document.querySelector('#enj .enj-line').textContent), null, { timeout: 5000 }).catch(() => {});
     ok('14 · «minimizar» vuelve al Inicio con Ruti (ya llamado Max)', !(await page.$('.siri')) && !!(await page.$('#v-in.on #enj .enj-face')) && /^Max · /.test(await page.textContent('#enj .enj-line')));
 
-    ok('15 · la Caja y los demás datos no han cambiado', (await money()) === before);
+    ok('15 · la Caja y los demás datos no han cambiado (solo la hora de empezar de hoy, pedida en 12b)', (await money()) === before);
     ok('16 · sin errores en la página', errs.length === 0, errs.join(' | '));
   } finally {
     await browser.close();

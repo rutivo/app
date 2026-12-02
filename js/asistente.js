@@ -276,7 +276,7 @@ const reply = (text, speech, extra = {}) => ({ kind: 'answer', text, speech: spe
 // Verbos de "apuntar", con o sin pronombre: apúntame, ingrésame, ponme, mételo…
 const WRITE_VERB = /^(apunta|apuntar|anota|anotar|anade|anadir|contabiliza|contabilizar|pon|poner|mete|meter|registra|registrar|suma|sumar|guarda|guardar|ingresa|ingrese|ingresar|ingres|cobra|carga|cargar|agrega|agregar|incluye|incluir)(me|lo|la|le|melo|mela|selo)?( |$)/;
 const WRITE_PHRASE = /^(me han pagado|me pagaron|me ha pagado|me han dejado|me dejaron|he cobrado|cobre|cobrado|acabo de cobrar|acabo de hacer|he hecho (una carrera|un servicio|un viaje|un traslado)( de)?|he hecho|he gastado|gaste|he pagado|pague|acabo de pagar|he echado|eche|he puesto|he repostado|reposte|repostado|ahorra|ahorrame)( |$)/;
-const QUESTION = /^(cuanto|cuantos|cuantas|cuando|que|quien|quienes|como|cual|cuales|donde|dime|sabes|resumen|dame)( |$)/;
+const QUESTION = /^(cuanto|cuantos|cuantas|cuando|que|quien|quienes|como|cual|cuales|donde|dime|sabes|resumen|dame|(en|a|de|con|para|por) (que|quien|cuanto))( |$)/;
 
 /** ¿Es una orden de apuntar dinero? */
 const WRITE_ANY = /\b(apunt|anot|ingres|registr|anad|agreg|contabiliz)[a-z]*\b|\b(ponme|pon|meteme|mete|sumame|guardame|cobra|cobrado|cobre|pagado|pague|gaste|gastado|echado|eche|reposte|repostado)\b|\bcomo (ingreso|gasto)\b/;
@@ -571,6 +571,18 @@ export function serviceOf(t, state, nowMs) {
   return null;
 }
 
+/**
+ * Servicio próximo (o de las últimas 3 h) cuyo origen o destino se nombra en una PREGUNTA:
+ * «¿a qué hora es lo del aeropuerto?». Si dos servicios encajan, el más cercano en el tiempo.
+ */
+export function serviceByPlace(t, state, nowMs) {
+  if (!/^(a que hora|cuando|cuanto|donde|que hora|como|cual|dime|y )|\b(a que hora|cuando es|cuanto (es|cobro|vale|pagan)|vuelo|telefono)\b/.test(t)) return null;
+  const words = (p) => clean(p).replace(/[^a-z0-9ñ ]/g, ' ').split(/\s+/).filter((w) => w.length >= 4 && !/^(hotel|calle|avenida|plaza|aeropuerto de|desde|hasta)$/.test(w));
+  const live = (state.srv || []).filter((x) => serviceTime(x) > nowMs - 3 * 36e5).sort((a, b) => serviceTime(a) - serviceTime(b));
+  const has = (w) => new RegExp('\\b' + w + '\\b').test(t);
+  return live.find((x) => [x.o, x.d].some((p) => p && (words(p).some(has) || (/aeropuerto/.test(clean(p)) && has('aeropuerto')) || (/hotel/.test(clean(p)) && has('hotel'))))) || null;
+}
+
 const whoOf = (s) => s.pa || s.cl || 'el cliente';
 const WD = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const whenOf = (s, day) => (s.f === day ? 'hoy' : s.f === addDays(day, 1) ? 'mañana' : s.f > day && s.f <= addDays(day, 6) ? 'el ' + WD[new Date(s.f + 'T12:00:00').getDay()] + ' ' + s.f.slice(8) + '/' + s.f.slice(5, 7) : 'el ' + fd(s.f)) + (s.h ? ' a las ' + s.h : '');
@@ -607,7 +619,7 @@ function transferIntent(t, state, now, helpers) {
     }
   }
 
-  const s = serviceOf(t, state, nowMs);
+  let s = serviceOf(t, state, nowMs);
   // Hacer cosas con el servicio (se abren en la app: tú tocas para enviar o llamar)
   if (/\benlace\b/.test(t) && /(manda|mandale|envia|enviale|pasa|pasale|comparte|dale|el enlace)/.test(t)) {
     if (!s) return reply('¿A quién? Dime su nombre, por ejemplo: «Mándale el enlace a John».', '¿A quién se lo mando?');
@@ -643,6 +655,8 @@ function transferIntent(t, state, now, helpers) {
   }
 
   // Preguntas sobre un servicio concreto (con su nombre, o «el próximo», «el cliente»)
+  // o por su lugar: «¿a qué hora es lo del aeropuerto?», «¿cuánto es el de Marbella?» (solo preguntas)
+  if (!s) s = serviceByPlace(t, state, nowMs);
   if (!s) return null;
   const who = whoOf(s);
   if (/\b(vuelo|avion|aterriza|aterrizado|aterrizo|retraso|retrasado|terminal|cinta|llega el|viene con)\b/.test(t)) {
@@ -891,6 +905,30 @@ function answer(t, state, now, helpers) {
     const d = quarterData(state, q);
     return reply('🧾 Trimestre ' + q.replace('-', ' ') + ': ingresos **' + eur(d.income) + '** · base **' + eur(d.base) + '** · IVA (' + d.iva + ' %) **' + eur(d.vat) + '** · gastos ' + eur(d.expenses),
       'En el trimestre llevas ' + spoken(d.income) + ' de ingresos. El IVA es ' + spoken(d.vat));
+  }
+
+  // --- Empezar / terminar la jornada (lo mismo que los botones «Ahora» de Mi jornada) ---
+  const jStart = /^(empieza|empiezo|empezar|comienza|comienzo|comenzar|inicia|inicio|iniciar|arranca|arranco|abre|abro|abrir) (la |mi |el )?(jornada|turno)$|^(empiezo|comienzo|arranco|me pongo) a (trabajar|currar)$/.test(t);
+  const jEnd = /^(termina|termino|terminar|acaba|acabo|acabar|cierra|cierro|cerrar|finaliza|finalizo|finalizar) (la |mi |el )?(jornada|turno)$|^(termino|acabo|dejo) de (trabajar|currar)$/.test(t);
+  if (jStart || jEnd) {
+    const j = (state.jor || []).find((x) => x && x.f === day) || {};
+    const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    if (jStart && j.hi) return reply('🚖 Ya empezaste hoy a las **' + j.hi + '**. Si quieres cambiarla, hazlo en la Caja, en «Mi jornada».', 'Ya empezaste hoy a las ' + j.hi + '.');
+    if (jEnd && j.hf) return reply('🏁 Ya terminaste hoy a las **' + j.hf + '**. Si quieres cambiarla, hazlo en la Caja, en «Mi jornada».', 'Ya terminaste hoy a las ' + j.hf + '.');
+    return jStart
+      ? { kind: 'jornada', set: 'hi', hm, text: '🚖 ¡Buena jornada! Empiezas a las **' + hm + '**. Apunta los km del cuentakilómetros en la Caja.', speech: 'Buena jornada. Empiezas a las ' + hm + '.' }
+      : { kind: 'jornada', set: 'hf', hm, text: '🏁 Jornada terminada a las **' + hm + '**. Apunta los km y toca «Cerrar el día» en la Caja.', speech: 'Jornada terminada a las ' + hm + '.' };
+  }
+  // «¿Cuántas horas llevo?» sin decir periodo: las de HOY, contando la jornada que sigue abierta
+  if (/\b(cuantas horas (llevo|voy|tengo|he hecho|he trabajado|llevamos)|cuanto (tiempo|rato) llevo( trabajando| currando| de jornada)?)\b/.test(t) && ['en total', 'hoy'].includes(periodOf(t, day, '').label)) {
+    const j = (state.jor || []).find((x) => x && x.f === day);
+    if (!j || !j.hi) return reply('⏱️ Hoy no tengo la hora de empezar. Di «empieza la jornada» o apúntala en la Caja, en «Mi jornada».', 'Hoy no tengo la hora de empezar. Di empieza la jornada.');
+    let h = hoursOf(j);
+    if (h === null) { let min = now.getHours() * 60 + now.getMinutes() - (+j.hi.slice(0, 2) * 60 + +j.hi.slice(3, 5)); if (min < 0) min += 1440; h = r2(min / 60); }
+    const net = money(state, { from: day, to: day }).net;
+    const ht = (Math.round(h * 10) / 10).toString().replace('.', ',');
+    return reply('⏱️ Hoy llevas **' + ht + ' h** de jornada' + (j.hf ? ' (de ' + j.hi + ' a ' + j.hf + ')' : ' (desde las ' + j.hi + ')') + (h >= 0.5 ? ' · ' + eur(net / h) + '/h' : '') + '.',
+      'Hoy llevas ' + ht.replace(',', ' coma ') + ' horas' + (h >= 0.5 ? ', a ' + spoken(net / h) + ' la hora' : '') + '.');
   }
 
   // --- Kilómetros y horas ---

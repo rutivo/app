@@ -115,3 +115,24 @@ export function undo(done) {
   }
   return true;
 }
+
+/**
+ * «Empieza / termina la jornada» por voz: lo mismo que los botones «Ahora» de Mi jornada
+ * (hora de hoy en la jornada de hoy; la crea si no existe). `set` = 'hi' o 'hf'.
+ * Nunca pisa una hora ya puesta. Devuelve la hora guardada, o null si no se pudo guardar.
+ */
+export function jornadaNow(set, hm, day = today()) {
+  if (set !== 'hi' && set !== 'hf' || !/^\d\d:\d\d$/.test(String(hm))) return null;
+  S.jor = S.jor || [];
+  let j = S.jor.find((x) => x && x.f === day);
+  const created = !j;
+  if (created) { j = { id: uid(), f: day }; S.jor.push(j); }
+  if (j[set]) return null;
+  j[set] = hm;
+  if (!save()) { // sin espacio: se deshace para no dejarlo a medias
+    delete j[set];
+    if (created) S.jor.splice(S.jor.indexOf(j), 1);
+    return null;
+  }
+  return hm;
+}
