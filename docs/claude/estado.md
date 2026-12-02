@@ -6,3 +6,4 @@
 - Pendiente: copias Firestore (plan Blaze, de pago), pagos/suscripciones, Verifactu (autónomos jul. 2027), NIF en aviso legal.
 - Asistente de voz ESCONDIDO (`js/config.js` → `ASSISTANT_ENABLED = false`): código intacto; poner `true` para volver a enseñarlo. Las pruebas lo siguen probando (su config no lo trae).
 - «Oye Rutivo» sin reinicios (iPhone: solo reconocedor ligero 'base', oido.js): CONFIRMADO por el titular en su iPhone (30/11/2026).
+- Rutivo Fortress (`223bd1f`, publicado `40584cb`): reglas nuevas (sesiones `nb`/auth_time, `seg`, `sec`, enlaces sin uid) PEGADAS por el titular en Firebase (03/12/2026). Antes tenía las reglas antiguas de enlaces con «o».
