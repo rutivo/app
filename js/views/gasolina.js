@@ -97,7 +97,8 @@ async function readReceipt(file) {
 
 export function renderGasolina() {
   const list = [...S.gas].sort((a, b) => b.f.localeCompare(a.f));
-  const month = list.filter((g) => g.f.startsWith(today().slice(0, 7)));
+  const thisMonth = today().slice(0, 7);
+  const month = list.filter((g) => g.f.startsWith(thisMonth));
 
   $('#gres').innerHTML =
     '<div class="mut">Gasolina de este mes</div>' +

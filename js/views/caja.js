@@ -34,7 +34,8 @@ const ICO_CAJA = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" st
 function fxRing() {
   const goal = +S.cfg.objDia || 0;
   if (!goal) return '';
-  const c = cashStats(S.mov.filter((m) => m.f === today()));
+  const hoy = today();
+  const c = cashStats(S.mov.filter((m) => m.f === hoy));
   const net = r2(c.in - c.out);
   const pct = Math.max(0, Math.round((net / goal) * 100));
   const len = 2 * Math.PI * 44;
@@ -72,7 +73,8 @@ function fxSpark(month) {
 function fxStatus() {
   const box = $('#fxst');
   if (!box) return;
-  const j = (S.jor || []).find((x) => x.f === today());
+  const hoyJ = today();
+  const j = (S.jor || []).find((x) => x.f === hoyJ);
   const st = j && j.hi && !j.hf ? ['on', 'En servicio', 'desde las ' + j.hi] : j && j.hf ? ['done', 'Jornada terminada', j.hi + ' – ' + j.hf] : ['off', 'Fuera de servicio', 'Empieza tu jornada abajo'];
   box.innerHTML = '<div class="fx-st"><div><b><span class="fx-dot ' + st[0] + '"></span>' + st[1] + '</b><small>' + esc(st[2]) + '</small></div>' +
     '<svg viewBox="0 0 160 70" aria-hidden="true"><path class="fx-route" d="M4 58 C30 58 34 36 58 40 S88 54 104 30 S132 10 150 12" pathLength="1"/><circle cx="58" cy="40" r="3"/><circle cx="104" cy="30" r="3"/>' +

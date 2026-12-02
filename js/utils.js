@@ -9,8 +9,10 @@ export const eur = (n) => EUR.format(n || 0);
 export const r2 = (n) => Math.round(n * 100) / 100;
 
 /** Fecha local de hoy como "AAAA-MM-DD". */
-export const today = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+export const today = () => {
+  const d = new Date(); // mismo resultado que antes (fecha local), sin crear dos fechas ni texto ISO
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
 
 /** Escapa texto para insertarlo en HTML. */
 export const esc = (s) =>
