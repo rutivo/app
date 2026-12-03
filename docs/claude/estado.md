@@ -7,3 +7,5 @@
 - Asistente de voz ESCONDIDO (`js/config.js` → `ASSISTANT_ENABLED = false`): código intacto; poner `true` para volver a enseñarlo. Las pruebas lo siguen probando (su config no lo trae).
 - «Oye Rutivo» sin reinicios (iPhone: solo reconocedor ligero 'base', oido.js): CONFIRMADO por el titular en su iPhone (30/11/2026).
 - Rutivo Fortress (`223bd1f`, publicado `40584cb`): reglas nuevas (sesiones `nb`/auth_time, `seg`, `sec`, enlaces sin uid) PEGADAS por el titular en Firebase (03/12/2026). Antes tenía las reglas antiguas de enlaces con «o».
+- Actualizaciones por partes (`eb40ce9`): HASHES por archivo en sw.js (npm run version); el móvil reutiliza lo que no cambia. Arreglo de arranque.e2e intermitente.
+- Rama de producción protegida con ruleset (4 checks obligatorios, sin borrado ni force push), creado por el titular. CI ya no publica la huella: solo la comprueba.

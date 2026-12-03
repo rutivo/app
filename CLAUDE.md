@@ -23,3 +23,6 @@ PWA para taxistas/transfers. Titular no técnico: **español, sencillo, sin tecn
   `git fetch -q origin claude/well-coded-application-1bvedo && git merge-base --is-ancestor origin/claude/well-coded-application-1bvedo HEAD && git push origin HEAD:claude/well-coded-application-1bvedo`
 - Repo: `pokeboostmlg-web/Gestor-Transfer-`.
 - Archivo servido nuevo/cambiado → FILES en `sw.js` + `node scripts/version-sw.mjs`.
+- Producción PROTEGIDA (ruleset «Produccion protegida», 03/12/2026): solo acepta commits con las 4 comprobaciones de GitHub en verde
+  (Lógica, Librerías, Reglas, Navegador). Antes de publicar: push a la rama de trabajo, esperar los checks del commit
+  (`gh api repos/rutivo/app/commits/<sha>/check-runs`) y publicar ESE mismo commit. Sin force push ni borrado.
