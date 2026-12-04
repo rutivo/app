@@ -124,3 +124,22 @@ export function tagNew(state, m, now = new Date()) {
   if (m && !m.tu) { const k = shiftForNew(state, m.f, now); if (k) m.tu = k; }
   return m;
 }
+
+/**
+ * Para el predictor: tus turnos cerrados de los últimos `days` días, separando NOCHE (empiezan a las 18:00
+ * o más tarde, o cruzan la medianoche) y DÍA, con su beneficio por hora y la noche de la semana que mejor te va.
+ */
+export function shiftsSummary(state, now = new Date(), days = 90) {
+  const from = new Date(now.getTime() - days * 864e5);
+  const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const done = (state.jor || []).filter((j) => j && j.hi && j.hf && shiftStart(j) >= from && shiftEnd(j) <= now).map((j) => {
+    const st = shiftStats(state, j, now);
+    const s = shiftStart(j);
+    return { j, st, night: s.getHours() >= 18 || st.crosses, wd: s.getDay() };
+  }).filter((x) => x.st.h > 0);
+  const agg = (list) => { const h = sum(list, (x) => x.st.h); const ben = sum(list, (x) => x.st.ben); return { n: list.length, h: r2(h), ben: r2(ben), perH: h ? r2(ben / h) : null }; };
+  const night = agg(done.filter((x) => x.night));
+  const day = agg(done.filter((x) => !x.night));
+  const byWd = DAYS.map((name, wd) => ({ name, ...agg(done.filter((x) => x.night && x.wd === wd)) })).filter((x) => x.n >= 2).sort((a, b) => b.perH - a.perH);
+  return { night, day, bestNight: byWd[0] || null, total: done.length };
+}
