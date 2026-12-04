@@ -1,0 +1,54 @@
+# Datos públicos de la provincia de Málaga para el predictor (trenes de Renfe y agendas de eventos).
+# Cada 6 horas ejecuta scripts/datos-malaga.mjs y guarda el resultado en la rama «datos» (solo esa rama:
+# nunca toca el código ni la rama publicada). La app lo lee de raw.githubusercontent.com.
+# Si una fuente falla, el archivo lo dice en «errores» y se conserva lo demás.
+name: Datos de Málaga
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datos-malaga
+  cancel-in-progress: false
+
+jobs:
+  recoger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Copia anterior (para conservar las ubicaciones ya buscadas)
+        run: |
+          mkdir -p salida
+          git fetch --depth=1 origin datos:datos 2>/dev/null && git show datos:lugares.json > salida/lugares.json 2>/dev/null || echo '{}' > salida/lugares.json
+      - name: Recoger
+        run: node scripts/datos-malaga.mjs salida/malaga.json salida/lugares.json
+      - name: Comprobar que el archivo es válido
+        run: |
+          node -e "
+          const d = JSON.parse(require('fs').readFileSync('salida/malaga.json', 'utf8'));
+          if (d.v !== 1 || !Array.isArray(d.eventos)) throw new Error('formato');
+          if (!d.trenes && !d.eventos.length) throw new Error('ninguna fuente respondió: no se publica (se queda la copia anterior)');
+          console.log('trenes:', d.trenes ? d.trenes.length + ' estaciones' : 'no', '· eventos:', d.eventos.length, '· errores:', d.errores);
+          "
+      - name: Publicar en la rama «datos»
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd salida
+          git init -q -b datos
+          git config user.name 'rutivo-datos'
+          git config user.email 'rutivo-datos@users.noreply.github.com'
+          git add malaga.json lugares.json
+          git commit -q -m "Datos de Málaga $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" datos

@@ -1,7 +1,8 @@
 // Predictor con datos de fuera: solo datos reales con su fuente y hora; lo viejo se marca; nada se promete.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eventsNear, freshness, nextOpportunity, rainSoon, trainWindows } from '../js/oportunidades.js';
+import { eventsNear, freshness, nextOpportunity, rainSoon, stationStatus, stationText, trainWindows } from '../js/oportunidades.js';
+import { validDatos } from '../js/datosFuera.js';
 import { agendaEvents, juntaEvents, mergeEvents, parseCsv, STATIONS, trainArrivals } from '../scripts/datos-malaga.mjs';
 import { shiftsSummary } from '../js/turno.js';
 
@@ -22,6 +23,8 @@ test('llegadas de trenes de las próximas horas (horario oficial) y su frescura'
   assert.equal(freshness(DATOS, NOW).stale, false);
   assert.match(freshness(DATOS, new Date('2026-12-05T10:00:00')).text, /desactualizado/);
   assert.equal(freshness(null, NOW).stale, true);
+  assert.equal(freshness(DATOS, new Date('2026-12-05T10:00:00'), 48).stale, false, 'los horarios de tren valen días: con 19 h no son viejos');
+  assert.equal(freshness(DATOS, new Date('2026-12-07T10:00:00'), 48).stale, true);
 });
 
 test('eventos de hoy y mañana con distancia e impacto ESTIMADO por tipo', () => {
@@ -130,4 +133,28 @@ test('conductor en Ronda: le avisa de los trenes de Ronda y de lo cercano, no de
   assert.ok(r.items.every((i) => i.km < 5));
   // Sin ubicación: no sabe dónde estás, así que enseña todo lo de la provincia
   assert.equal(nextOpportunity({ datos, now: NOW, pos: null, best: [] }).items.length, 4);
+});
+
+test('color de cada estación según la hora: verde llegan ahora · naranja la próxima hora · gris nada', () => {
+  const st = { nombre: 'Málaga María Zambrano', lat: 36.7, lon: -4.4, min: 3, dias: { '2026-12-04': [[18, 1], [19, 5], [22, 1]], '2026-12-05': [[0, 1], [8, 2]] } };
+  const at = (s) => stationStatus(st, new Date(s));
+  assert.deepEqual([at('2026-12-04T18:20:00').level, at('2026-12-04T18:20:00').pico], ['ahora', false]);
+  assert.deepEqual([at('2026-12-04T19:05:00').level, at('2026-12-04T19:05:00').pico], ['ahora', true], 'a las 19 llegan 5: verde y destacado');
+  assert.equal(at('2026-12-04T21:59:00').level, 'pronto', 'a las 21:59 aún no, pero a las 22 sí: naranja');
+  assert.equal(at('2026-12-04T22:00:00').level, 'ahora', 'al dar las 22 cambia a verde');
+  assert.equal(at('2026-12-04T23:30:00').level, 'pronto', 'a las 23:30 el de las 00 h (del día siguiente) ya cuenta');
+  assert.equal(at('2026-12-05T02:00:00').level, 'nada');
+  assert.match(stationText(at('2026-12-05T02:00:00')), /Próxima llegada: 08–09 h \(2 trenes\)/);
+  assert.match(stationText(at('2026-12-04T19:05:00')), /Llegan 5 trenes ahora \(19–20 h\)/);
+  assert.equal(at('2026-12-09T10:00:00').level, 'sin', 'sin horario de ese día no se inventa nada');
+  assert.equal(stationText(at('2026-12-09T10:00:00')), 'Sin horario de hoy (faltan datos)');
+});
+
+test('solo se usan datos con la forma correcta', () => {
+  const good = { v: 1, actualizado: '2026-12-04T15:00:00Z', trenes: [{ nombre: 'Ronda', lat: 36.7, lon: -5.1, dias: {} }], eventos: [] };
+  assert.equal(validDatos(good), true);
+  assert.equal(validDatos({ ...good, v: 2 }), false);
+  assert.equal(validDatos({ ...good, trenes: [{ nombre: 'X', lat: 'a', lon: 1, dias: {} }] }), false);
+  assert.equal(validDatos({ ...good, actualizado: 'ayer' }), false);
+  assert.equal(validDatos(null), false);
 });

@@ -10,6 +10,7 @@
 import { r2 } from './utils.js';
 
 export const STALE_H = 12; // datos de fuera con más de 12 h: «desactualizados»
+export const TRAIN_STALE_H = 48; // los horarios de tren son de 7 días: solo se avisa si tienen más de 2 días
 export const NEAR_KM = 35; // con tu ubicación, solo se avisa de lo que tienes a menos de 35 km
 const SOURCES = { ayto: 'Ayuntamiento de Málaga (datos abiertos)', junta: 'Junta de Andalucía (datos abiertos)' };
 /** Estaciones con sus llegadas (admite el formato antiguo de una sola estación). */
@@ -28,11 +29,11 @@ export function distKm(a, b) {
 }
 
 /** ¿Cómo de recientes son los datos de fuera? {h, stale, text} */
-export function freshness(datos, now = new Date()) {
+export function freshness(datos, now = new Date(), limit = STALE_H) {
   if (!datos || !datos.actualizado) return { h: null, stale: true, text: 'sin datos de fuera' };
   const h = r2((now - new Date(datos.actualizado)) / 36e5);
   const when = new Date(datos.actualizado).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  return { h, stale: h > STALE_H, text: (h > STALE_H ? '⚠️ desactualizado · ' : '') + 'actualizado el ' + when };
+  return { h, stale: h > limit, text: (h > limit ? '⚠️ desactualizado · ' : '') + 'actualizado el ' + when };
 }
 
 /** Llegadas de trenes a una estación (la primera: María Zambrano) en las próximas `hours` horas. */
@@ -97,12 +98,13 @@ export function rainSoon(meteo, now = new Date(), hours = 4) {
 export function nextOpportunity({ datos = null, meteo = null, now = new Date(), pos = null, best = [] } = {}) {
   const items = [];
   const fr = freshness(datos, now);
+  const trainFr = freshness(datos, now, TRAIN_STALE_H);
   for (const st of stations(datos)) {
     const km = pos && st.lat != null ? distKm(pos, st) : null;
     if (km != null && km > NEAR_KM) continue; // en la otra punta de la provincia: no es tu oportunidad
     for (const w of trainWindows(datos, now, 4, st)) {
       if (w.n < (st.min || 3)) continue; // una hora normal no es una «oportunidad»
-      items.push({ kind: 'trenes', at: w.at, title: 'Llegan ' + w.n + ' trenes de larga distancia a ' + st.nombre + ' (' + w.label + ')', why: 'Horario oficial de Renfe; no incluye retrasos. Llegada de viajeros: no es demanda confirmada de taxis.', km, conf: fr.stale ? 'baja' : 'media', source: 'Renfe (datos abiertos)', updated: fr.text });
+      items.push({ kind: 'trenes', at: w.at, title: 'Llegan ' + w.n + ' trenes de larga distancia a ' + st.nombre + ' (' + w.label + ')', why: 'Horario oficial de Renfe; no incluye retrasos. Llegada de viajeros: no es demanda confirmada de taxis.', km, conf: trainFr.stale ? 'baja' : 'media', source: 'Renfe (datos abiertos)', updated: trainFr.text });
     }
   }
   for (const e of eventsNear(datos, now, pos, 1)) {
@@ -126,4 +128,35 @@ export function nextOpportunity({ datos = null, meteo = null, now = new Date(), 
   if (!pos) missing.push('tu ubicación (para las distancias)');
   const rain = rainSoon(meteo, now);
   return { items, top: items[0] || null, missing, rain, fresh: fr };
+}
+
+/**
+ * Estado de una estación AHORA, para el color del mapa (los datos van por horas, sin minutos):
+ *  - 'ahora'  (verde):   llegan trenes en esta hora
+ *  - 'pronto' (naranja): no llegan en esta hora, sí en la siguiente
+ *  - 'nada'   (gris):    nada en esta hora ni en la siguiente
+ *  - 'sin'    (gris):    no hay horario para hoy (datos viejos o sin descargar)
+ * `pico`: en esta hora llegan al menos `min` trenes (más que una hora normal).
+ */
+export function stationStatus(st, now = new Date()) {
+  const slot = (k) => {
+    const d = new Date(now.getTime() + k * 36e5);
+    const f = isoDay(d); const h = d.getHours();
+    const day = st && st.dias && st.dias[f];
+    return { f, h, known: !!day, n: day ? ((day.find((x) => x[0] === h) || [h, 0])[1]) : 0, label: String(h).padStart(2, '0') + '–' + String((h + 1) % 24).padStart(2, '0') + ' h' };
+  };
+  const cur = slot(0); const nx = slot(1);
+  if (!cur.known) return { level: 'sin', cur, nx, next: null, pico: false };
+  let next = null;
+  for (let k = 0; k < 24 && !next; k++) { const w = slot(k); if (w.known && w.n) next = w; }
+  const level = cur.n ? 'ahora' : nx.n ? 'pronto' : 'nada';
+  return { level, cur, nx, next, pico: cur.n >= ((st && st.min) || 3) };
+}
+const trenes = (n) => n + (n === 1 ? ' tren' : ' trenes');
+/** Frase corta del estado de una estación. */
+export function stationText(s) {
+  if (s.level === 'sin') return 'Sin horario de hoy (faltan datos)';
+  if (s.level === 'ahora') return 'Llegan ' + trenes(s.cur.n) + ' ahora (' + s.cur.label + ')' + (s.nx.n ? ' · luego ' + trenes(s.nx.n) + ' (' + s.nx.label + ')' : '');
+  if (s.level === 'pronto') return 'Llegan ' + trenes(s.nx.n) + ' en la próxima hora (' + s.nx.label + ')';
+  return s.next ? 'Próxima llegada: ' + s.next.label + ' (' + trenes(s.next.n) + ')' : 'Sin llegadas en las próximas 24 h';
 }

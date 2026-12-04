@@ -12,6 +12,8 @@ import { esc, eur, today } from '../utils.js';
 import { addrKey, alertOf, bestHours, dailyReport, hm, weekCalendar } from '../zonas.js';
 import { holidayOf } from '../calendario.js';
 import { runSwarmNow, swarmEngine, swarmPos } from './enjambre.js';
+import { cachedDatos, loadDatos } from '../datosFuera.js';
+import { distKm, freshness, stations, stationStatus, stationText, TRAIN_STALE_H } from '../oportunidades.js';
 
 const COLORS = { verde: '#22c55e', naranja: '#f59e0b', rojo: '#ef4444' };
 const MALAGA = [36.7213, -4.4214];
@@ -22,6 +24,9 @@ let map = null;
 let layer = null;
 let lastTop = null;
 let openSec = null; // sección abierta (solo en esta sesión)
+let trainLayer = null;
+let trainTimer = 0;
+let trainHour = '';
 
 /** Coordenadas de las recogidas de tus transfers (90 días). Como mucho 5 direcciones nuevas por análisis. */
 async function geocodeTransfers() {
@@ -107,6 +112,7 @@ export function zonasHTML() {
     '<div id="znfinal"></div>' +
     '<div class="zn-mapw"><div id="znmap" class="zn-map" role="img" aria-label="Mapa de zonas calientes"></div>' +
     '<div class="zn-leg"><span><i style="background:' + COLORS.verde + '"></i>Interesante</span><span><i style="background:' + COLORS.naranja + '"></i>Moderada</span><span><i style="background:' + COLORS.rojo + '"></i>Elevada</span><span><i class="me"></i>Tú</span></div>' +
+    '<div class="zn-leg zn-legtr"><span><b class="zn-tri ahora">🚆</b>llegan trenes ahora</span><span><b class="zn-tri pronto">🚆</b>en la próxima hora</span><span><b class="zn-tri nada">🚆</b>sin llegadas</span></div>' +
     '<small class="zn-note">Actividad <b>estimada</b> con tus trabajos pasados a esta hora: no son pasajeros esperando.</small></div>' +
     '<div id="zntools"></div></div>';
 }
@@ -141,6 +147,8 @@ function tools(res) {
     // 2 · Próxima oportunidad
     out.push(sec('proxima', '📈 Próxima oportunidad', res.preds.map((p) => '<div class="zn-p"><b>' + p.minutes + ' min (' + p.at + ')</b> ' + (p.zones.length ? p.zones.map((z) => esc(z.name) + ' ' + (z.trend === 'sube' || z.trend === 'nueva' ? '↗' : z.trend === 'baja' ? '↘' : '→') + ' ' + conf(z.confidence)).join(' · ') : '<span class="zn-mut">sin datos</span>') + '<small>' + esc(p.basis) + '</small></div>').join('')));
   }
+  // 2b · Trenes que llegan (estaciones de la provincia; el color cambia con la hora)
+  out.push(sec('trenes', '🚆 Trenes que llegan', '<div id="zntr">' + trainsHTML(res) + '</div>'));
   // 3 · Mejores horarios
   const bh = bestHours(S).slice(0, 5);
   out.push(sec('horas', '🕒 Mejores horarios', bh.length ? '<table class="zn-t"><tr><th>Franja</th><th>€ por día</th><th>Días</th></tr>' + bh.map((b) => '<tr><td>' + b.label + '</td><td>' + eur(b.perDay) + '</td><td>' + b.days + '</td></tr>').join('') + '</table><small>Solo cobros con hora (se guarda desde que activas Zonas).</small>' : '<p class="zn-mut">Aún no hay cobros con hora. Activa «Guardar zona y hora de mis cobros»: los cobros antiguos no tienen hora.</p>'));
@@ -166,6 +174,42 @@ function tools(res) {
   // 8 · Ajustes
   out.push(sec('ajustes', '⚙️ Privacidad', '<small>Todo se calcula en tu móvil (0 €). Solo se conecta a OpenStreetMap para el mapa y para localizar direcciones de transfers (cada una una vez, al pulsar el botón). Ningún agente apunta, cobra ni compra nada. La frecuencia de análisis se cambia en Equipo.</small>'));
   return out.join('');
+}
+
+/** Estaciones con su estado de ahora; con tu ubicación, las más cercanas primero. */
+function trainList(res, now = new Date()) {
+  const pos = res && res.pos;
+  return stations(cachedDatos()).map((st) => ({ st, s: stationStatus(st, now), km: pos ? distKm(pos, st) : null }))
+    .sort((a, b) => (a.km == null || b.km == null ? 0 : a.km - b.km));
+}
+function trainsHTML(res) {
+  const d = cachedDatos();
+  const list = trainList(res);
+  if (!list.length) return '<p class="zn-mut">Aún no han llegado los horarios de trenes (hace falta conexión una vez).</p>';
+  const fr = freshness(d, new Date(), TRAIN_STALE_H);
+  return '<ul class="zn-tr">' + list.map(({ st, s, km: k }) => '<li class="' + s.level + (s.pico ? ' pico' : '') + '"><b class="zn-tri ' + s.level + '">🚆</b><span><b>' + esc(st.nombre) + '</b>' + (k != null ? ' · ' + km(Math.round(k * 10) / 10) : '') + '<small>' + esc(stationText(s)) + '</small></span></li>').join('') + '</ul>' +
+    '<small>Horario oficial de Renfe (larga y media distancia), por horas; no incluye retrasos. Llegada de viajeros: no es demanda confirmada de taxis. Horarios ' + esc(fr.text) + '.</small>';
+}
+/** Iconos de tren en el mapa, del color de su estado. */
+function paintTrains(res) {
+  const L = window.L;
+  if (!map || !L || !trainLayer) return;
+  trainLayer.clearLayers();
+  for (const { st, s } of trainList(res)) {
+    L.marker([st.lat, st.lon], { keyboard: false, icon: L.divIcon({ className: 'zn-train ' + s.level + (s.pico ? ' pico' : ''), html: '🚆', iconSize: [30, 30], iconAnchor: [15, 15] }) })
+      .bindTooltip(esc(st.nombre) + ' · ' + esc(stationText(s))).addTo(trainLayer);
+  }
+}
+/** Cada minuto: si ha cambiado la hora, cambia el color de las estaciones (sin mover el mapa). */
+function tickTrains() {
+  const n = new Date();
+  const key = n.toDateString() + n.getHours();
+  if (key === trainHour) return;
+  trainHour = key;
+  const res = zoneView();
+  paintTrains(res);
+  const box = $('#zntr');
+  if (box) box.innerHTML = trainsHTML(res);
 }
 
 function paintMap(res) {
@@ -205,7 +249,13 @@ async function mountMap() {
     L.tileLayer(TILES_BACKUP, { maxZoom: 17, attribution: '© Esri · © OpenStreetMap', className: 'zn-tiles' }).addTo(map);
   });
   layer = L.layerGroup().addTo(map);
+  trainLayer = L.layerGroup().addTo(map);
   paintMap(zoneView());
+  trainHour = '';
+  tickTrains();
+  clearInterval(trainTimer);
+  trainTimer = setInterval(tickTrains, 60e3);
+  loadDatos().then(() => { trainHour = ''; tickTrains(); });
 }
 
 /** Pinta lo que cambia (sin tocar el interruptor ni el mapa ya montado). */
@@ -222,6 +272,9 @@ export function leaveZonas() {
   if (map) { try { map.remove(); } catch { /* ya no estaba */ } }
   map = null;
   layer = null;
+  trainLayer = null;
+  clearInterval(trainTimer);
+  trainTimer = 0;
 }
 
 /** Respuesta corta para el asistente («¿dónde me conviene trabajar?»). */
