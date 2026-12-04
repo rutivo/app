@@ -8,6 +8,7 @@ import { quarterData } from './report.js';
 import { serviceTime } from './trips.js';
 import { MONTHS, eur, fd, quarterOf, r2, sum, titleCase } from './utils.js';
 import { driverName } from './welcome.js';
+import { crossesMidnight, openShift, shiftStats } from './turno.js';
 
 // ---------- texto ----------
 
@@ -911,9 +912,10 @@ function answer(t, state, now, helpers) {
   const jStart = /^(empieza|empiezo|empezar|comienza|comienzo|comenzar|inicia|inicio|iniciar|arranca|arranco|abre|abro|abrir) (la |mi |el )?(jornada|turno)$|^(empiezo|comienzo|arranco|me pongo) a (trabajar|currar)$/.test(t);
   const jEnd = /^(termina|termino|terminar|acaba|acabo|acabar|cierra|cierro|cerrar|finaliza|finalizo|finalizar) (la |mi |el )?(jornada|turno)$|^(termino|acabo|dejo) de (trabajar|currar)$/.test(t);
   if (jStart || jEnd) {
-    const j = (state.jor || []).find((x) => x && x.f === day) || {};
+    const open = openShift(state, now); // un turno abierto (aunque empezara ayer) cuenta como «ya empezado»
+    const j = open || (state.jor || []).find((x) => x && x.f === day) || {};
     const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    if (jStart && j.hi) return reply('🚖 Ya empezaste hoy a las **' + j.hi + '**. Si quieres cambiarla, hazlo en la Caja, en «Mi jornada».', 'Ya empezaste hoy a las ' + j.hi + '.');
+    if (jStart && j.hi) return reply('🚖 Ya empezaste ' + (j.f === day ? 'hoy' : 'ayer') + ' a las **' + j.hi + '**' + (open ? ' y el turno sigue abierto' : '') + '. Si quieres cambiarla, hazlo en la Caja, en «Mi jornada».', 'Ya empezaste ' + (j.f === day ? 'hoy' : 'ayer') + ' a las ' + j.hi + '.');
     if (jEnd && j.hf) return reply('🏁 Ya terminaste hoy a las **' + j.hf + '**. Si quieres cambiarla, hazlo en la Caja, en «Mi jornada».', 'Ya terminaste hoy a las ' + j.hf + '.');
     return jStart
       ? { kind: 'jornada', set: 'hi', hm, text: '🚖 ¡Buena jornada! Empiezas a las **' + hm + '**. Apunta los km del cuentakilómetros en la Caja.', speech: 'Buena jornada. Empiezas a las ' + hm + '.' }
@@ -921,11 +923,11 @@ function answer(t, state, now, helpers) {
   }
   // «¿Cuántas horas llevo?» sin decir periodo: las de HOY, contando la jornada que sigue abierta
   if (/\b(cuantas horas (llevo|voy|tengo|he hecho|he trabajado|llevamos)|cuanto (tiempo|rato) llevo( trabajando| currando| de jornada)?)\b/.test(t) && ['en total', 'hoy'].includes(periodOf(t, day, '').label)) {
-    const j = (state.jor || []).find((x) => x && x.f === day);
+    const j = openShift(state, now) || (state.jor || []).find((x) => x && x.f === day);
     if (!j || !j.hi) return reply('⏱️ Hoy no tengo la hora de empezar. Di «empieza la jornada» o apúntala en la Caja, en «Mi jornada».', 'Hoy no tengo la hora de empezar. Di empieza la jornada.');
     let h = hoursOf(j);
     if (h === null) { let min = now.getHours() * 60 + now.getMinutes() - (+j.hi.slice(0, 2) * 60 + +j.hi.slice(3, 5)); if (min < 0) min += 1440; h = r2(min / 60); }
-    const net = money(state, { from: day, to: day }).net;
+    const net = j.f === day && !crossesMidnight(j, now) ? money(state, { from: day, to: day }).net : shiftStats(state, j, now).ben; // turno de noche: todo el turno
     const ht = (Math.round(h * 10) / 10).toString().replace('.', ',');
     return reply('⏱️ Hoy llevas **' + ht + ' h** de jornada' + (j.hf ? ' (de ' + j.hi + ' a ' + j.hf + ')' : ' (desde las ' + j.hi + ')') + (h >= 0.5 ? ' · ' + eur(net / h) + '/h' : '') + '.',
       'Hoy llevas ' + ht.replace(',', ' coma ') + ' horas' + (h >= 0.5 ? ', a ' + spoken(net / h) + ' la hora' : '') + '.');

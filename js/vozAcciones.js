@@ -8,6 +8,7 @@
 import { S, save } from './store.js';
 import { today, uid } from './utils.js';
 import { stampIncome } from './zonasCaptura.js';
+import { openShift, tagNew } from './turno.js';
 
 const LISTS = new Set(['mov', 'huc', 'srv']);
 
@@ -30,7 +31,7 @@ export function execute(action) {
   const refs = [];
   const items = itemsOf(action).map((it) => ({ id: uid(), ...it }));
   for (const it of items) {
-    S[action.list].push(it);
+    S[action.list].push(action.list === 'mov' ? tagNew(S, it) : it); // turno abierto
     if (action.list === 'mov') stampIncome(it); // Zonas (si está activado)
     refs.push({ list: action.list, id: it.id });
     if (action.gas && action.list === 'mov') {
@@ -52,7 +53,7 @@ function payService({ id, p }) {
   const s = S.srv.find((x) => x.id === id);
   if (!s || s.p !== 'pendiente' || !['efectivo', 'tarjeta'].includes(p)) return null;
   const m = { id: uid(), f: today(), t: 'in', p, i: s.i, c: 'Transfer: ' + (s.cl || s.pa || '') };
-  S.mov.push(m);
+  S.mov.push(tagNew(S, m));
   s.p = p;
   s.mid = m.id;
   if (!save()) {
@@ -124,6 +125,9 @@ export function undo(done) {
 export function jornadaNow(set, hm, day = today()) {
   if (set !== 'hi' && set !== 'hf' || !/^\d\d:\d\d$/.test(String(hm))) return null;
   S.jor = S.jor || [];
+  const open = openShift(S);
+  if (set === 'hi' && open) return null; // ya hay un turno abierto (aunque empezara ayer)
+  if (set === 'hf' && open) day = open.f; // terminar: el turno abierto, aunque empezara ayer
   let j = S.jor.find((x) => x && x.f === day);
   const created = !j;
   if (created) { j = { id: uid(), f: day }; S.jor.push(j); }

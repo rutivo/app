@@ -13,6 +13,7 @@ import { S, save } from '../store.js';
 import { cap, esc, eur, fd, slug, today, uid } from '../utils.js';
 import { DEFAULT_WELCOME_EN, DEFAULT_WELCOME_ES, buildWelcome, welcomeSendTime } from '../welcome.js';
 import { openWorth } from './compensa.js';
+import { tagNew } from '../turno.js';
 
 let rerenderAll = () => {};
 let editingProviderId = null;
@@ -129,7 +130,7 @@ function saveService(e) {
   // Un servicio ya cobrado también entra en la caja del día.
   if (s.p !== 'pendiente') {
     s.mid = uid();
-    S.mov.push({ id: s.mid, f: s.f, t: 'in', p: s.p, i: s.i, c: 'Transfer: ' + s.cl });
+    S.mov.push(tagNew(S, { id: s.mid, f: s.f, t: 'in', p: s.p, i: s.i, c: 'Transfer: ' + s.cl }));
   }
   S.srv.push(s);
   save();
@@ -161,7 +162,7 @@ function setPayment(s, method) {
     movement.p = method;
   } else {
     s.mid = uid();
-    S.mov.push({ id: s.mid, f: today(), t: 'in', p: method, i: s.i, c: 'Transfer: ' + s.cl });
+    S.mov.push(tagNew(S, { id: s.mid, f: today(), t: 'in', p: method, i: s.i, c: 'Transfer: ' + s.cl }));
   }
   s.p = method;
   save();

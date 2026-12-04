@@ -14,6 +14,7 @@ import { hoursOf } from './jornada.js';
 import { bestJourney } from './mejorJornada.js';
 import { r2 } from './utils.js';
 import { bestHours } from './zonas.js';
+import { openShift, shiftStats } from './turno.js';
 
 export const DEFAULT_NAME = 'Ruti';
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[¿?¡!.,;:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -40,6 +41,13 @@ export function vary(list, key, mem = { last: {} }, rnd = Math.random) {
 /** Cómo va el día: beneficio de hoy, frente a lo normal ese día de la semana, objetivo y horas. Datos reales. */
 export function dayStatus(state, now = new Date()) {
   const today = isoDay(now);
+  // Turno abierto que empezó AYER (p. ej. 20:00 → madrugada): se cuenta el turno entero, no el día nuevo a cero
+  const sh = openShift(state, now);
+  if (sh && sh.f !== today) {
+    const st = shiftStats(state, sh, now);
+    const goal = +((state.cfg && state.cfg.objDia) || 0);
+    return { inc: st.inc, out: st.out, net: st.ben, goal, left: goal ? r2(goal - st.ben) : null, hours: st.h, usual: null, weekday: WEEKDAYS[weekdayOf(sh.f)], hasData: st.inc > 0 || st.out > 0, shift: true };
+  }
   const mov = cleanMovements(state.mov).filter((m) => m.f === today);
   const inc = r2(mov.filter((m) => m.t === 'in').reduce((a, m) => a + m.i, 0));
   const out = r2(mov.filter((m) => m.t === 'out').reduce((a, m) => a + m.i, 0));
@@ -173,7 +181,7 @@ export function companionReply(input, state, now = new Date(), mem = { last: {} 
   if (/^(que tal|como) (vamos|voy|va (el dia|la jornada|hoy)|llevo el dia|vamos hoy|voy hoy)( hoy)?$|^que tal (el dia|la jornada|hoy)$/.test(t)) {
     const d = dayStatus(state, now);
     if (!d.hasData) { const s = 'Todavía no hay nada apuntado hoy. En cuanto cobres algo, te voy contando.'; return { text: s, speech: s, mood: 'tranquilo' }; }
-    const parts = ['Llevas ' + eurTxt(d.net) + ' de beneficio hoy'];
+    const parts = ['Llevas ' + eurTxt(d.net) + ' de beneficio ' + (d.shift ? 'en este turno' : 'hoy')];
     const v = ['Llevas ' + eurVoz(d.net) + ' de beneficio'];
     let mood = 'tranquilo';
     if (d.usual) {

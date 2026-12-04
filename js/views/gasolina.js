@@ -8,6 +8,7 @@ import { S, getPhotoLocal, removePhotoLocal, save, savePhotoLocal } from '../sto
 import { cap, esc, eur, fd, sum, today, uid } from '../utils.js';
 import { fuelPdf } from './fuelPdf.js';
 import { firstPageCanvas } from '../pdfLib.js';
+import { tagNew } from '../turno.js';
 
 const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 const TESSERACT_LANG = 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/spa/4.0.0_best_int';
@@ -193,7 +194,7 @@ async function saveFuel(e) {
     }
   }
   // La gasolina también cuenta como gasto en la caja.
-  S.mov.push({ id: g.mid, f: g.f, t: 'out', p: g.p, i: g.i, c: 'Gasolina' + (g.s ? ': ' + g.s : '') });
+  S.mov.push(tagNew(S, { id: g.mid, f: g.f, t: 'out', p: g.p, i: g.i, c: 'Gasolina' + (g.s ? ': ' + g.s : '') }));
   S.gas.push(g);
   save();
   e.target.reset();

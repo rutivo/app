@@ -4,13 +4,27 @@ import { compareDay, dayStats, formatHours, shiftReport, splitDay } from '../jor
 import { accentColor } from '../logo.js';
 import { S, save } from '../store.js';
 import { eur, fd, today, uid } from '../utils.js';
+import { openShift, shiftStats } from '../turno.js';
 
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const kmText = (k) => k.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km';
 const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
 let rerenderAll = () => {};
-const day = () => $('#dia').value;
+// El día que se enseña: el elegido. Pero si es HOY y sigue abierto el turno que empezó ayer
+// (p. ej. de 20:00 a 02:00), se enseña ESE turno: el cambio de fecha no lo reinicia.
+const day = () => { const d = $('#dia').value; const o = openShift(S); return d === today() && o && o.f !== d ? o.f : d; };
+/** Cifras de la jornada `d`: si tiene hora de empezar, las de su TURNO (aunque cruce la medianoche); si no, las del día. */
+function statsFor(d) {
+  // Lo escrito en pantalla si es ESTA jornada la que se ve; si no (p. ej. al finalizar desde el Inicio), la guardada
+  const shown = $('#jor') && $('#jor').dataset.day === d && $('#jki');
+  const saved = jorOf(d) || {};
+  const v = shown ? inputs() : { ki: saved.ki ?? '', kf: saved.kf ?? '', hi: saved.hi || '', hf: saved.hf || '' };
+  if (!v.hi) return dayStats(S.mov, d, v);
+  const j = { ...(jorOf(d) || { f: d }), f: d };
+  for (const [k, x] of Object.entries(v)) { if (x === '' || x === undefined) delete j[k]; else j[k] = k === 'ki' || k === 'kf' ? +x : x; }
+  return shiftStats(S, j);
+}
 const jorOf = (d) => (S.jor || []).find((j) => j.f === d);
 
 function setJornada(d, values) {
@@ -51,7 +65,7 @@ function splitHtml(st) {
 
 /** «Parte de turno»: el resumen del día para mandarlo por WhatsApp (o copiarlo). */
 async function sendReport(d) {
-  const text = shiftReport(dayStats(S.mov, d, inputs()), { hi: $('#jhi').value, hf: $('#jhf').value }, S.mov, S.cfg.repChofer || 0);
+  const text = shiftReport(statsFor(d), { hi: $('#jhi').value, hf: $('#jhf').value }, S.mov, S.cfg.repChofer || 0);
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -60,7 +74,7 @@ async function sendReport(d) {
 
 /** Cifras de la jornada (se recalculan al escribir, sin esperar a guardar). */
 function renderStats() {
-  const st = dayStats(S.mov, day(), inputs());
+  const st = statsFor(day());
   const goal = S.cfg.objDia || 0;
   const pct = goal ? Math.max(0, Math.min(100, Math.round((st.ben / goal) * 100))) : 0;
   $('#jst').innerHTML =
@@ -94,7 +108,7 @@ export function renderJornada() {
   }
   box.dataset.day = d;
   box.innerHTML =
-    '<div class="jor-head"><b>🚖 Mi jornada</b><span class="mut">' + (d === today() ? 'Hoy' : fd(d)) + '</span></div>' +
+    '<div class="jor-head"><b>🚖 Mi jornada</b><span class="mut">' + (d === today() ? 'Hoy' : d !== $('#dia').value ? '🌙 Turno de ayer · sigue abierto' : fd(d)) + '</span></div>' +
     '<div class="row">' +
     '<div><label class="f" for="jki">Km al empezar</label><input id="jki" type="number" inputmode="numeric" min="0" step="1" value="' + (j.ki ?? '') + '"></div>' +
     '<div><label class="f" for="jkf">Km al terminar</label><input id="jkf" type="number" inputmode="numeric" min="0" step="1" value="' + (j.kf ?? '') + '"></div></div>' +
@@ -173,8 +187,9 @@ function phraseFor(c) {
   return c.today.ben >= (c.avgBen || 0) ? '¡Gran día! A descansar, que te lo has ganado. 🚖✨' : 'Día flojo, pero cada día cuenta. ¡Mañana a por más! 💪';
 }
 
-function closeDay(d) {
+export function closeDay(d) {
   const c = compareDay(S, d, S.cfg.objDia || 0);
+  if (jorOf(d) && jorOf(d).hi) c.today = { ...c.today, ...statsFor(d) }; // el turno entero, aunque cruce la medianoche
   const st = c.today;
   const title = 'Cierre del ' + WEEKDAYS[new Date(d + 'T12:00:00').getDay()] + ' ' + fd(d);
   const badges = badgesFor(c);

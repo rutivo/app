@@ -124,7 +124,7 @@ loadLocal();
 initTabs();
 drawFavicon();
 initCaja();
-initInicio();
+initInicio(render);
 initCharts();
 initTransfer(render);
 initGasolina(render);

@@ -35,7 +35,7 @@ export function splitDay(st, pct) {
 
 /** Texto del «parte de turno» listo para pegar en WhatsApp. */
 export function shiftReport(st, jornada, movements, pct = 0) {
-  const day = movements.filter((m) => m.f === st.day && m.t === 'in' && !isTip(m));
+  const day = (st.list || movements.filter((m) => m.f === st.day)).filter((m) => m.t === 'in' && !isTip(m)); // un turno: todos sus apuntes
   const by = (p) => r2(sum(day.filter((m) => m.p === p), (m) => m.i));
   const L = ['🚖 Parte de turno · ' + fd(st.day)];
   if (jornada && jornada.hi && jornada.hf) L.push('🕖 ' + jornada.hi + ' – ' + jornada.hf + (st.h ? ' (' + formatHours(st.h) + ')' : ''));

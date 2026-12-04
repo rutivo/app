@@ -11,6 +11,7 @@ import { renderCharts } from './graficas.js';
 import { renderJornada } from './jornada.js';
 import { renderUpcoming } from './proximos.js';
 import { renderTips } from './tips.js';
+import { tagNew } from '../turno.js';
 
 const statsGrid = (cells) =>
   '<div class="grid">' + cells.map(([value, label, cls]) => '<div><b' + (cls ? ' class="' + cls + '"' : '') + '>' + value + '</b>' + label + '</div>').join('') + '</div>';
@@ -187,7 +188,7 @@ export function initCaja() {
     e.preventDefault();
     const checked = (name) => document.querySelector('input[name=' + name + ']:checked').value;
     const m = { id: uid(), f: $('#dia').value, t: checked('t'), p: checked('p'), i: +$('#mi').value, c: $('#mc').value.trim() };
-    S.mov.push(m);
+    S.mov.push(tagNew(S, m)); // turno abierto (aunque haya cambiado el día)
     stampIncome(m); // Zonas (si está activado): hora ya, zona cuando llegue la ubicación
     save();
     $('#mi').value = '';
