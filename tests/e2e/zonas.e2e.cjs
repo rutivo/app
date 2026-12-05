@@ -85,7 +85,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.click('.tabs button[data-v="hoy"]');
     await page.fill('#mi', '12.5');
     await page.fill('#mc', 'Carrera');
-    await page.click('#fm button');
+    await page.click('#fm button[type=submit]');
     await page.waitForFunction(() => { const d = JSON.parse(localStorage.getItem('cajaTransfer')); const m = d.mov.find((x) => x.c === 'Carrera'); return m && m.z; }, null, { timeout: 8000 }).catch(() => {});
     const m = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).mov.find((x) => x.c === 'Carrera'));
     ok('11 · el cobro guarda hora y zona aproximada; importe intacto', m && /^\d\d:\d\d$/.test(m.h) && m.z === '36.720,-4.422' && m.i === 12.5, JSON.stringify(m));

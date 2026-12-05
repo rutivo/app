@@ -105,7 +105,7 @@ const locked = (p) => p.evaluate(() => !!document.querySelector('#lock'));
     // 6 · Guardar un movimiento y volver a la pantalla principal
     await page.click('.tabs [data-v="hoy"]');
     await page.check('#t1'); await page.check('#p1').catch(() => {});
-    await page.fill('#mi', '12'); await page.fill('#mc', 'Prueba'); await page.click('#fm button');
+    await page.fill('#mi', '12'); await page.fill('#mc', 'Prueba'); await page.click('#fm button[type=submit]');
     await page.waitForTimeout(800);
     ok('6 · guardar un movimiento no bloquea', !(await locked(page)) && /Prueba/.test(await page.evaluate(() => document.body.innerText)));
     ok('7 · sin errores', !errs.length, errs.join(' | ').slice(0, 150));

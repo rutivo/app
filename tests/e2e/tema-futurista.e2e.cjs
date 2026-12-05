@@ -52,7 +52,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.click('label[for="t2"]');
     await page.fill('#mi', '12');
     await page.fill('#mc', 'Peaje');
-    await page.click('#fm button');
+    await page.click('#fm button[type=submit]');
     await page.waitForTimeout(300);
     const added = await page.evaluate(() => JSON.parse(localStorage.getItem('cajaTransfer')).mov.some((m) => m.c === 'Peaje' && m.i === 12));
     ok('8 · guardar un movimiento funciona igual', added);
