@@ -178,6 +178,15 @@ export function renderCaja() {
     : '<span class="mut">Aún no hay movimientos este día. Añade el primero arriba.</span>';
 }
 
+/** Botones de concepto: visibles con «Ingreso»; marcado el que coincide con lo escrito. */
+function quickConcept() {
+  const income = !!document.querySelector('#fm input[name=t][value=in]:checked');
+  const c = $('#mc').value.trim().toLowerCase();
+  $('#mcq').hidden = !income;
+  for (const b of document.querySelectorAll('[data-mcq]')) b.classList.toggle('on', b.dataset.mcq.toLowerCase() === c);
+  $('#mcqn').hidden = !income || c !== 'propina';
+}
+
 export function initCaja() {
   $('#dia').value = today();
   $('#dia').onchange = renderCaja;
@@ -193,8 +202,19 @@ export function initCaja() {
     save();
     $('#mi').value = '';
     $('#mc').value = '';
+    quickConcept();
     renderCaja();
   };
+
+  // Concepto rápido de un ingreso: un toque y se rellena (sin escribir). Solo con «Ingreso».
+  onClick('[data-mcq]', (el) => {
+    $('#mc').value = el.dataset.mcq;
+    quickConcept();
+    if (!$('#mi').value) $('#mi').focus();
+  });
+  $('#mc').addEventListener('input', quickConcept);
+  for (const r of document.querySelectorAll('#fm input[name=t]')) r.addEventListener('change', quickConcept);
+  quickConcept();
 
   onClick('[data-dm]', (el) => {
     S.mov = S.mov.filter((m) => m.id !== el.dataset.dm);

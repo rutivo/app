@@ -509,6 +509,10 @@ button.danger { color: var(--out); }
 .color-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .color-row button { margin: 0; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 3px solid transparent; }
 .color-row button.on { border-color: var(--ink); }
+/* Caja · concepto rápido de un ingreso (Emisora, Parada, App, Propina) */
+.mcq { display: flex; flex-wrap: wrap; gap: 0; margin-top: 2px; } .mcq[hidden] { display: none; }
+.mcq .small-btn.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+#mcqn { font-size: 12.5px; margin-top: 6px; }
 .small-btn {
   margin: 6px 6px 0 0;
   padding: 6px 10px;

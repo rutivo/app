@@ -60,6 +60,8 @@
         <input id="mi" type="number" step="0.01" min="0" inputmode="decimal" required>
         <label class="f" for="mc">Concepto</label>
         <input id="mc" placeholder="Ej.: gasolina, peaje, propina" required>
+        <div class="mcq" id="mcq" role="group" aria-label="Concepto rápido"><button type="button" class="sec small-btn" data-mcq="Emisora">📻 Emisora</button><button type="button" class="sec small-btn" data-mcq="Parada">🚖 Parada</button><button type="button" class="sec small-btn" data-mcq="App">📱 App</button><button type="button" class="sec small-btn" data-mcq="Propina">🙌 Propina</button></div>
+        <div id="mcqn" class="mut" hidden>La propina es tuya: suma al dinero del día, pero no cuenta como carrera ni como recaudación a repartir.</div>
         <button>Guardar movimiento</button>
       </form>
     </div>
