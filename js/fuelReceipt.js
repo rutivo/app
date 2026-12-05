@@ -51,5 +51,9 @@ export function parseFuelReceipt(text) {
     if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) date = y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
   }
 
-  return { amount, liters, station: station ? station.charAt(0) + station.slice(1).toLowerCase() : '', date };
+  // Combustible: diésel (gasóleo, gasoil, diesel) o gasolina (sin plomo 95/98)
+  const all = up.join(' ');
+  const fuel = /GAS[OÓ]LEO|GASOIL|DI[EÉ]SEL|\bGOA\b/.test(all) ? 'diesel' : /SIN PLOMO|GASOLINA|\bSP ?9[58]\b|\b9[58] ?E(5|10)?\b/.test(all) ? 'gasolina' : '';
+
+  return { amount, liters, station: station ? station.charAt(0) + station.slice(1).toLowerCase() : '', date, fuel };
 }

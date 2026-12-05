@@ -15,7 +15,7 @@ BASE IMPONIBLE 41,25
 IVA 21% 8,66
 TOTAL 49,91 EUR
 TARJETA`;
-  assert.deepEqual(parseFuelReceipt(t), { amount: 49.91, liters: 34.21, station: 'Repsol', date: '2026-11-18' });
+  assert.deepEqual(parseFuelReceipt(t), { amount: 49.91, liters: 34.21, station: 'Repsol', date: '2026-11-18', fuel: 'diesel' });
 });
 
 test('ticket con importe y litros en otro formato', () => {
@@ -23,7 +23,7 @@ test('ticket con importe y litros en otro formato', () => {
 18-11-26
 Gasoleo A   30.10 L
 IMPORTE A PAGAR: 45,15 €`;
-  assert.deepEqual(parseFuelReceipt(t), { amount: 45.15, liters: 30.1, station: 'Cepsa', date: '2026-11-18' });
+  assert.deepEqual(parseFuelReceipt(t), { amount: 45.15, liters: 30.1, station: 'Cepsa', date: '2026-11-18', fuel: 'diesel' });
 });
 
 test('sin línea de total usa el mayor importe en euros', () => {
@@ -33,5 +33,14 @@ test('sin línea de total usa el mayor importe en euros', () => {
 });
 
 test('texto vacío no falla', () => {
-  assert.deepEqual(parseFuelReceipt(''), { amount: null, liters: null, station: '', date: '' });
+  assert.deepEqual(parseFuelReceipt(''), { amount: null, liters: null, station: '', date: '', fuel: '' });
+});
+
+test('combustible del ticket: diésel o gasolina (y nada si no lo pone)', () => {
+  assert.equal(parseFuelReceipt('REPSOL\nDIESEL e+ 10\n32,50 L\nTOTAL 49,40 €').fuel, 'diesel');
+  assert.equal(parseFuelReceipt('CEPSA\nGASOLEO A\nTOTAL 60,00').fuel, 'diesel');
+  assert.equal(parseFuelReceipt('PLENOIL\nGASOIL\nTOTAL 40,00').fuel, 'diesel');
+  assert.equal(parseFuelReceipt('BP\nSIN PLOMO 95\nTOTAL 55,00').fuel, 'gasolina');
+  assert.equal(parseFuelReceipt('SHELL\nSP95 E10\nTOTAL 55,00').fuel, 'gasolina');
+  assert.equal(parseFuelReceipt('GALP\nTOTAL 55,00').fuel, '');
 });

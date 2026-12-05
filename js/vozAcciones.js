@@ -36,6 +36,7 @@ export function execute(action) {
     refs.push({ list: action.list, id: it.id });
     if (action.gas && action.list === 'mov') {
       const g = { id: uid(), mid: it.id, f: it.f, i: it.i, l: +action.gas.l || 0, p: it.p, s: String(action.gas.s || '').slice(0, 60) };
+      if (action.gas.ty === 'diesel' || action.gas.ty === 'gasolina') g.ty = action.gas.ty;
       S.gas.push(g);
       refs.push({ list: 'gas', id: g.id });
     }

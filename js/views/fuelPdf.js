@@ -60,7 +60,7 @@ export async function fuelPdf(from, to, progress = () => {}) {
     if (i % 2) { pdf.setFillColor(242, 245, 250); pdf.rect(15, y - 5, W - 30, 7, 'F'); }
     text(String(i + 1), cols[0], { size: 9 });
     text(fd(g.f), cols[1], { size: 9 });
-    text((g.s || 'Gasolinera').slice(0, 34) + (g.ph ? '' : '  (sin foto)'), cols[2], { size: 9 });
+    text(((g.s || 'Gasolinera') + (g.ty === 'diesel' ? ' · Diésel' : g.ty === 'gasolina' ? ' · Gasolina' : '')).slice(0, 34) + (g.ph ? '' : '  (sin foto)'), cols[2], { size: 9 });
     text(liters(g.l), cols[3], { size: 9 });
     text(cap(g.p || ''), cols[4], { size: 9 });
     text(eur(g.i), cols[5], { size: 9, align: 'right' });
@@ -86,7 +86,7 @@ export async function fuelPdf(from, to, progress = () => {}) {
     done++;
     pdf.addPage();
     y = 16;
-    text('Nº ' + n + ' · ' + fd(g.f) + ' · ' + (g.s || 'Gasolinera') + ' · ' + liters(g.l) + ' · ' + cap(g.p || ''), 15, { bold: true, size: 11 });
+    text('Nº ' + n + ' · ' + fd(g.f) + ' · ' + (g.s || 'Gasolinera') + (g.ty === 'diesel' ? ' · Diésel' : g.ty === 'gasolina' ? ' · Gasolina' : '') + ' · ' + liters(g.l) + ' · ' + cap(g.p || ''), 15, { bold: true, size: 11 });
     text(eur(g.i), W - 15, { bold: true, size: 11, align: 'right' });
     const size = src ? await imageSize(src) : null;
     if (!size) {

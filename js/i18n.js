@@ -102,7 +102,7 @@ const D = {
   'Gasoil (€/L)': 'Diesel (€/L)', 'Desgaste (€/km)': 'Wear (€/km)', 'Mínimo €/hora': 'Minimum €/hour', 'Sin conexión para calcular la ruta ahora.': 'No connection to calculate the route right now.',
   'Desde': 'From', 'Hasta': 'To', 'Vuelvo en vacío (cuenta la vuelta)': 'Return empty (count the way back)', 'Mi coche': 'My car', 'Calcular': 'Calculate',
   // Gasolina
-  'Gasolina del vehículo': 'Vehicle fuel', 'Gasolina de este mes': 'Fuel this month', 'Litros': 'Litres', 'Gasolinera': 'Petrol station',
+  'Gasolina del vehículo': 'Vehicle fuel', 'Gasolina de este mes': 'Fuel this month', 'Litros': 'Litres', 'Gasolinera': 'Petrol station', 'Combustible': 'Fuel type', '⛽ Gasolina': '⛽ Petrol', '🛢️ Diésel': '🛢️ Diesel',
   '📷 Foto o PDF del ticket (rellena los datos solo)': '📷 Receipt photo or PDF (fills in the details)', 'Guardar factura de gasolina': 'Save fuel receipt',
   '📤 Tickets para el gestor': '📤 Receipts for your accountant', 'Junta todas las facturas de gasolina en un solo PDF: primero la lista con el total y luego cada ticket en su página.': 'Puts all fuel receipts in one PDF: first the list with the total, then each receipt on its own page.',
   'Periodo': 'Period', 'Este mes': 'This month', 'Mes pasado': 'Last month', 'Este trimestre': 'This quarter', 'Trimestre pasado': 'Last quarter', 'Este año': 'This year', 'Todas': 'All', 'Elegir fechas…': 'Choose dates…',

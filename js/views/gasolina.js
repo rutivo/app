@@ -90,11 +90,15 @@ async function readReceipt(file) {
     if (r.liters) { $('#gl').value = r.liters; found.push(String(r.liters).replace('.', ',') + ' L'); }
     if (r.station && !$('#gs').value) { $('#gs').value = r.station; found.push(r.station); }
     if (r.date) { $('#gf').value = r.date; found.push(fd(r.date)); }
+    if (r.fuel) { $('#gt').value = r.fuel; found.push(fuelName(r.fuel)); }
     status(found.length ? '✓ Leído: ' + found.join(' · ') + '. Revísalo antes de guardar.' : 'No he podido leer los datos. Escríbelos a mano.');
   } catch {
     status('No se pudo leer el ticket (¿sin conexión?). Escribe los datos a mano.');
   }
 }
+
+/** «Gasolina» / «Diésel» (las facturas antiguas no lo tienen: no se pone nada). */
+export const fuelName = (ty) => (ty === 'diesel' ? 'Diésel' : ty === 'gasolina' ? 'Gasolina' : '');
 
 export function renderGasolina() {
   const list = [...S.gas].sort((a, b) => b.f.localeCompare(a.f));
@@ -104,14 +108,16 @@ export function renderGasolina() {
   $('#gres').innerHTML =
     '<div class="mut">Gasolina de este mes</div>' +
     '<div class="big">' + eur(sum(month, (g) => g.i)) + '</div>' +
-    '<div class="mut">' + month.length + ' facturas · ' + sum(month, (g) => g.l).toFixed(1) + ' litros</div>';
+    '<div class="mut">' + month.length + ' facturas · ' + sum(month, (g) => g.l).toFixed(1) + ' litros' +
+    (month.some((g) => g.ty === 'diesel') && month.some((g) => g.ty === 'gasolina')
+      ? ' · gasolina ' + eur(sum(month.filter((g) => g.ty === 'gasolina'), (g) => g.i)) + ' · diésel ' + eur(sum(month.filter((g) => g.ty === 'diesel'), (g) => g.i)) : '') + '</div>';
 
   $('#lg').innerHTML = list.length
     ? list
         .map(
           (g) =>
             '<div class="it"><div>' + (g.s ? esc(g.s) : 'Gasolinera') +
-            '<small>' + fd(g.f) + (g.l ? ' · ' + g.l + ' L' : '') + ' · ' + esc(cap(g.p)) + '</small>' +
+            '<small>' + fd(g.f) + (g.ty ? ' · ' + fuelName(g.ty) : '') + (g.l ? ' · ' + g.l + ' L' : '') + ' · ' + esc(cap(g.p)) + '</small>' +
             (g.ph ? '<button class="sec small-btn" data-ph="' + esc(g.id) + '">Ver factura</button>' : '') +
             '</div><div><b>' + eur(g.i) + '</b><button class="x" data-dg="' + esc(g.id) + '" aria-label="Borrar">×</button></div></div>',
         )
@@ -182,8 +188,9 @@ async function saveFuel(e) {
   e.preventDefault();
   const g = {
     id: uid(), mid: uid(), f: $('#gf').value, i: +$('#gi').value, l: +$('#gl').value || 0,
-    p: $('#gp').value, s: $('#gs').value.trim(),
+    p: $('#gp').value, s: $('#gs').value.trim(), ty: $('#gt').value === 'diesel' ? 'diesel' : 'gasolina',
   };
+  S.cfg.comb = g.ty; // la próxima vez sale el mismo combustible
   const file = $('#gh').files[0];
   if (file) {
     try {
@@ -194,12 +201,13 @@ async function saveFuel(e) {
     }
   }
   // La gasolina también cuenta como gasto en la caja.
-  S.mov.push(tagNew(S, { id: g.mid, f: g.f, t: 'out', p: g.p, i: g.i, c: 'Gasolina' + (g.s ? ': ' + g.s : '') }));
+  S.mov.push(tagNew(S, { id: g.mid, f: g.f, t: 'out', p: g.p, i: g.i, c: 'Gasolina' + (g.ty === 'diesel' ? ' (diésel)' : '') + (g.s ? ': ' + g.s : '') }));
   S.gas.push(g);
   save();
   e.target.reset();
   $('#ocr').textContent = '';
   $('#gf').value = today();
+  $('#gt').value = S.cfg.comb || 'gasolina';
   rerenderAll();
 }
 
@@ -226,6 +234,7 @@ export function initGasolina(rerender) {
   let t = null;
   window.addEventListener('rutivo:sync', () => { clearTimeout(t); t = setTimeout(() => syncPhotos().catch(() => {}), 1500); });
   $('#gf').value = today();
+  $('#gt').value = S.cfg.comb === 'diesel' ? 'diesel' : 'gasolina';
   $('#fg').onsubmit = saveFuel;
   $('#gh').onchange = () => {
     const file = $('#gh').files[0];

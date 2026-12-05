@@ -712,7 +712,7 @@ function answer(t, state, now, helpers) {
     const c = said || (expense ? (cat ? cat[1] : 'Gasto') : income ? income[1] : 'Carrera');
     const type = expense || fuel ? 'out' : 'in';
     // Gasolina: también va a la pantalla Gasolina (con los litros si los dices)
-    const gas = type === 'out' && cat && cat[1] === 'Gasolina' ? { l: litersOf(t), s: '' } : null;
+    const gas = type === 'out' && cat && cat[1] === 'Gasolina' ? { l: litersOf(t), s: '', ty: /\b(diesel|gasoil|gasoleo)\b/.test(t) ? 'diesel' : /\bgasolina\b/.test(t) ? 'gasolina' : '' } : null;
     const base = { f: day, t: type, i: r2(amount), c };
     // Cobrado en dos partes: «60 en efectivo y 40 con tarjeta», «la mitad en cada uno»
     const parts = payParts(t, amount);
