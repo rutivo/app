@@ -2,7 +2,7 @@
 // hora de España sea cual sea el móvil, y en qué punto está el servicio.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STEP, T, clientUrl, decodeLink, encodeLink, linkData, linkMessage, shouldAskFlight, spainClock, spainTime, stageOf } from '../js/enlace.js';
+import { PICKED, STEP, T, clientUrl, decodeLink, encodeLink, linkData, linkMessage, linkRecord, shouldAskFlight, spainClock, spainTime, stageOf } from '../js/enlace.js';
 
 const s = { id: 's1', f: '2026-11-23', h: '10:30', pa: 'MR JOHN SMITH', vu: 'ba 490', o: 'Aeropuerto de Málaga T3', d: 'Puente Romano, Marbella', tl: '+44 7700 900123', i: 95, cl: 'SunTours' };
 const cfg = { nom: 'Alejandro Fernández', punto: 'Terminal 3, puerta 3', coche: 'Toyota Corolla blanco', mat: '1234abc', tel: '+34 600 11 22 33', nif: '12345678Z' };
@@ -136,4 +136,24 @@ test('leer el enlace de la nube (API REST): igual de comprobado, y caducado = na
   assert.equal(fromRest({ fields: { ...doc.fields, exp: { timestampValue: new Date(Date.now() - 1000).toISOString() } } }), null);
   assert.equal(fromRest({}), null);
   assert.equal(fromRest({ fields: { ...doc.fields, d: { stringValue: 'no es json' } } }), null);
+});
+
+test('tu caso (FR2446): llega 13:03 y la aerolínea no confirma → a los 10 min la página del cliente ya pone «aterrizado»', () => {
+  const d = { ...linkData(s, cfg, 'en'), dt: '2026-12-05', h: '12:50', f: 'FR2446' };
+  const fl = { found: true, status: 'EnRoute', arr: { sched: '2026-12-05T11:50:00Z', revised: '2026-12-05T12:03:00Z' } };
+  assert.equal(stageOf(d, fl, Date.parse('2026-12-05T12:11:00Z')), 'flying', '13:11 (8 min): aún en el aire');
+  assert.equal(stageOf(d, fl, Date.parse('2026-12-05T12:16:00Z')), 'landed', '13:16 (13 min): aterrizado');
+  assert.equal(stageOf(d, { ...fl, status: 'Canceled' }, Date.parse('2026-12-05T12:16:00Z')), 'canceled', 'un cancelado nunca sale como aterrizado');
+  for (const l of Object.values(T)) assert.ok(l.landedApprox && l.landedApprox.includes('{t}'));
+});
+
+test('«Cliente recogido»: la página pasa al último paso (Recogido) y se guarda en el enlace de la nube', () => {
+  const d = { ...linkData(s, cfg, 'en'), dt: '2026-12-05', h: '12:50', f: 'FR2446' };
+  const fl = { found: true, status: 'Arrived', arr: { runway: '2026-12-05T12:03:00Z' } };
+  assert.equal(stageOf({ ...d, st: PICKED }, fl, Date.parse('2026-12-05T12:30:00Z')), 'picked');
+  assert.equal(stageOf({ ...d, st: PICKED }, null, Date.parse('2026-12-05T08:00:00Z')), 'picked');
+  assert.equal(STEP.picked, 3);
+  for (const l of Object.values(T)) assert.ok(l.picked && l.pickedS, 'texto en todos los idiomas');
+  assert.equal(linkRecord(d, '', PICKED).st, 'recogido');
+  assert.equal('st' in linkRecord(d, ''), false, 'sin recoger: no se guarda estado');
 });

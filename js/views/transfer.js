@@ -6,7 +6,7 @@ import { $, bottomSheet, confirmTap, confirmTapTimed, onClick, saveFile, toast }
 import { removeLink } from '../cloud.js';
 import { openFlight } from '../flight.js';
 import { openWelcome } from './bienvenida.js';
-import { openClientLink } from './enlace.js';
+import { openClientLink, pushLinkState } from './enlace.js';
 import { openMessages } from './mensajes.js';
 import { mapsUrl } from '../trips.js';
 import { S, save } from '../store.js';
@@ -44,6 +44,14 @@ export function serviceActions(s) {
     html += '<button class="small-btn sec" data-msg="' + id + '">✉️ Mensajes</button>';
   }
   html += '<button class="small-btn sec" data-lnk="' + id + '">🔗 Enlace</button>';
+  // Recogida: el día del servicio (o el siguiente, por los de madrugada). Pone «Recogido» en la página del cliente.
+  const t0 = today();
+  const yesterday = new Date(t0 + 'T12:00:00'); yesterday.setDate(yesterday.getDate() - 1);
+  if (s.rc || s.f === t0 || s.f === yesterday.toISOString().slice(0, 10)) {
+    html += s.rc
+      ? '<button class="small-btn sec" data-rc="' + id + '" aria-pressed="true">✅ Recogido ' + new Date(s.rc).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) + ' · deshacer</button>'
+      : '<button class="small-btn" data-rc="' + id + '">🙋 Cliente recogido</button>';
+  }
   return html + '</div>';
 }
 
@@ -468,6 +476,22 @@ export function initTransfer(rerender) {
   onClick('[data-wm]', (el) => {
     const s = byId(el.dataset.wm);
     if (s) openWelcome(s);
+  });
+  onClick('[data-rc]', async (el) => {
+    const s = byId(el.dataset.rc);
+    if (!s) return;
+    if (s.rc) delete s.rc;
+    else s.rc = Date.now();
+    save();
+    rerenderAll();
+    const done = !!s.rc;
+    const ok = await pushLinkState(s);
+    if (ok === null) toast(done ? '✅ Recogido.' : 'Recogida deshecha.');
+    else if (ok) toast(done ? '✅ Recogido. La página de tu cliente ya pone «Recogido».' : 'Recogida deshecha. La página de tu cliente vuelve a como estaba.');
+    else {
+      toast('Guardado en la app. La página de tu cliente se actualizará en cuanto vuelva la conexión.');
+      window.addEventListener('online', () => { if (!!s.rc === done) pushLinkState(s); }, { once: true });
+    }
   });
   onClick('[data-lnk]', (el) => {
     const s = byId(el.dataset.lnk);

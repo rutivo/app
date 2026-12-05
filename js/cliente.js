@@ -4,6 +4,7 @@
 // interpreta como HTML. No usa cuentas, ni Firebase, ni guarda nada.
 import { APP_CHECK_SITE_KEY, FIREBASE_CONFIG, FIREBASE_SDK, FLIGHT_API } from './config.js';
 import { STEP, T, decodeLink, fromRest, isLinkId, shouldAskFlight, spainClock, spainTime, stageOf } from './enlace.js';
+import { probablyLanded } from './flightStatus.js';
 
 const app = document.getElementById('app');
 const REFRESH_MS = 3 * 6e4;
@@ -38,7 +39,7 @@ function flightCard(data, t) {
   const a = f && f.arr;
   const at = a && (a.runway || a.revised || a.predicted || a.sched);
   if (at) {
-    const when = fill(a.runway ? t.landedAt : t.landsAt, { t: spainClock(Date.parse(at)) }) + ' (' + t.local + ')';
+    const when = fill(a.runway ? t.landedAt : probablyLanded(f) ? t.landedApprox : t.landsAt, { t: spainClock(Date.parse(at)) }) + ' (' + t.local + ')';
     left.appendChild(el('div', 'mut', when + (a.terminal ? ' · ' + fill(t.terminal, { x: a.terminal }) : '')));
   }
   row.appendChild(left);
@@ -215,7 +216,7 @@ async function start() {
     document.body.prepend(bar);
   }
   const hash = location.hash.replace(/^#/, '');
-  const data = isLinkId(hash) ? await fromCloud(hash) : decodeLink(hash);
+  let data = isLinkId(hash) ? await fromCloud(hash) : decodeLink(hash);
   if (!data || (!data.d && !data.p && !data.dt && !data.ph)) {
     const lang = (navigator.language || 'en').slice(0, 2);
     app.textContent = '';
@@ -227,6 +228,8 @@ async function start() {
   render(data);
   setInterval(async () => {
     if (document.visibilityState !== 'visible') return;
+    // Enlace corto: se vuelve a leer (así sale «Recogido» en cuanto el conductor lo marca)
+    if (isLinkId(hash)) { const fresh = await fromCloud(hash); if (fresh) data = fresh; }
     await askFlight(data);
     render(data);
   }, REFRESH_MS);

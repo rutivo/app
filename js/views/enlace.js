@@ -3,7 +3,7 @@
 // revisas tus datos (teléfono, coche, punto de encuentro) y se lo mandas por WhatsApp.
 import { bottomSheet, toast } from '../dom.js';
 import { canShortLink, saveLink } from '../cloud.js';
-import { CLOUD_PHOTO_MAX, PHOTO_MAX, clientUrl, linkData, linkExpiry, linkMessage, linkRecord, newLinkId, photoPart, shortUrl } from '../enlace.js';
+import { CLOUD_PHOTO_MAX, PHOTO_MAX, PICKED, clientUrl, linkData, linkExpiry, linkMessage, linkRecord, newLinkId, photoPart, shortUrl } from '../enlace.js';
 import { MSG_LANGS } from '../mensajes.js';
 import { S, save } from '../store.js';
 import { esc } from '../utils.js';
@@ -59,6 +59,16 @@ async function copy(text) {
   }
 }
 
+/**
+ * Avisa a la página del cliente de que ya está recogido (o lo deshace). Solo con enlace corto (en la nube).
+ * Devuelve true si la página ya lo dice, false si no se pudo (sin conexión) y null si no hay enlace en la nube.
+ */
+export async function pushLinkState(s) {
+  if (!s.lk || !canShortLink()) return null;
+  const data = linkData(s, S.cfg, S.cfg.ml || 'en');
+  return saveLink(s.lk, linkRecord(data, S.cfg.pfoto, s.rc ? PICKED : ''), linkExpiry(data));
+}
+
 /** Abre el panel del enlace del servicio `s`. */
 export function openClientLink(s) {
   let lang = S.cfg.ml || 'en';
@@ -102,7 +112,7 @@ export function openClientLink(s) {
   const upload = async () => {
     const mine = ++round;
     const data = linkData(s, S.cfg, lang);
-    const ok = await saveLink(s.lk, linkRecord(data, S.cfg.pfoto), linkExpiry(data));
+    const ok = await saveLink(s.lk, linkRecord(data, S.cfg.pfoto, s.rc ? PICKED : ''), linkExpiry(data));
     if (mine !== round) return; // ya hay otro cambio guardándose
     if (ok) return setReady(true);
     // Sin conexión: el enlace largo (lleva los datos dentro y la foto en pequeño), para no dejarte sin enviar
