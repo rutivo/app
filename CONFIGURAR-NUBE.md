@@ -58,9 +58,37 @@ service cloud.firestore {
       return isOwner(uid) && fresh(uid);
     }
 
+    // ---------- EQUIPO: un titular y sus trabajadores ----------
+    // Cada trabajador tiene SU cuenta (sus datos, solo suyos). Al aceptar una invitación hecha para su
+    // email, su titular puede LEER (nunca cambiar) su caja y sus jornadas, mientras esté activo.
+    function memberPath(t, w) {
+      return /databases/$(database)/documents/equipos/$(t)/miembros/$(w);
+    }
+    function invPath(code) {
+      return /databases/$(database)/documents/invitaciones/$(code);
+    }
+    // ¿Quien pregunta es el titular de este trabajador, con el trabajador activo?
+    function teamOwnerOf(w) {
+      return request.auth != null && request.auth.uid != w && fresh(request.auth.uid)
+        && exists(memberPath(request.auth.uid, w)) && get(memberPath(request.auth.uid, w)).data.on == true;
+    }
+    // Email confirmado de quien pregunta (en minúsculas), o '' si no lo tiene
+    function myEmail() {
+      return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email is string
+        ? request.auth.token.email.lower() : '';
+    }
+    // Nombre (obligatorio), apellidos y documento identificativo (opcionales), con tamaño limitado
+    function validPerson(x) {
+      return x.n is string && x.n.size() > 0 && x.n.size() <= 60
+        && (!('a' in x) || (x.a is string && x.a.size() <= 80))
+        && (!('id' in x) || (x.id is string && x.id.size() <= 30));
+    }
+
     // Datos de la app troceados: "meta", "cfg", "mov-2026-11", "fac-2026", "prv-all"…
     match /users/{uid}/data/{part} {
       allow read, delete: if owner(uid);
+      // Su titular: solo la caja y las jornadas de un mes (ni ajustes, ni facturas, ni clientes), solo leer
+      allow get: if teamOwnerOf(uid) && part.matches('^(mov|jor)-[0-9]{4}-[0-9]{2}$');
       allow create, update: if owner(uid)
         && part.matches('^(meta|cfg|(mov|srv|gas|huc|jor|prv|fac)-[0-9a-z-]{3,7})$')
         && request.resource.data.keys().hasOnly(['j', 'ts'])
@@ -144,6 +172,60 @@ service cloud.firestore {
         && request.resource.data.k is string && request.resource.data.k.matches('^[A-Za-z0-9]{8,16}$');
       allow update: if false;
       allow delete: if owner(uid); // solo al borrar la cuenta entera
+    }
+
+    // Invitaciones a un equipo: código secreto de 24 letras/números. La crea el titular para el email
+    // del trabajador; solo la ven el titular y la persona con ESE email confirmado; caduca en ≤ 15 días.
+    match /invitaciones/{code} {
+      allow get: if request.auth != null && (resource.data.t == request.auth.uid || (myEmail() != '' && resource.data.e == myEmail()));
+      allow list: if request.auth != null && resource.data.t == request.auth.uid;
+      allow create: if request.auth != null && owner(request.auth.uid) && code.matches('^[A-Za-z0-9]{24}$')
+        && request.resource.data.keys().hasOnly(['t', 'tn', 'n', 'a', 'id', 'e', 'exp'])
+        && request.resource.data.keys().hasAll(['t', 'n', 'e', 'exp'])
+        && request.resource.data.t == request.auth.uid
+        && validPerson(request.resource.data)
+        && (!('tn' in request.resource.data) || (request.resource.data.tn is string && request.resource.data.tn.size() <= 60))
+        && request.resource.data.e is string && request.resource.data.e.size() <= 120
+        && request.resource.data.e.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$') && request.resource.data.e == request.resource.data.e.lower()
+        && request.resource.data.e != myEmail()
+        && request.resource.data.exp is timestamp && request.resource.data.exp > request.time
+        && request.resource.data.exp < request.time + duration.value(15, 'd');
+      allow update: if false;
+      allow delete: if request.auth != null && (resource.data.t == request.auth.uid || (myEmail() != '' && resource.data.e == myEmail()));
+    }
+
+    // Miembros del equipo de un titular (equipos/{titular}/miembros/{trabajador}).
+    match /equipos/{t}/miembros/{w} {
+      allow get: if owner(t) || owner(w);
+      allow list: if owner(t);
+      // Solo el propio trabajador, aceptando una invitación válida de ESE titular para SU email; los datos
+      // son los de la invitación y la invitación se gasta en la misma operación (no se puede reutilizar).
+      allow create: if owner(w) && w != t && myEmail() != ''
+        && request.resource.data.keys().hasOnly(['n', 'a', 'id', 'e', 'on', 'desde', 'inv'])
+        && request.resource.data.inv is string && request.resource.data.inv.matches('^[A-Za-z0-9]{24}$')
+        && exists(invPath(request.resource.data.inv))
+        && get(invPath(request.resource.data.inv)).data.t == t
+        && get(invPath(request.resource.data.inv)).data.e == myEmail()
+        && get(invPath(request.resource.data.inv)).data.exp > request.time
+        && request.resource.data.e == myEmail()
+        && request.resource.data.n == get(invPath(request.resource.data.inv)).data.n
+        && request.resource.data.get('a', '') == get(invPath(request.resource.data.inv)).data.get('a', '')
+        && request.resource.data.get('id', '') == get(invPath(request.resource.data.inv)).data.get('id', '')
+        && request.resource.data.on == true
+        && request.resource.data.desde == request.time
+        && !existsAfter(invPath(request.resource.data.inv));
+      // El titular: nombre, apellidos, documento y activo/inactivo. Nunca el email, el alta ni la invitación.
+      allow update: if owner(t) && validPerson(request.resource.data) && request.resource.data.on is bool
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n', 'a', 'id', 'on']);
+      // Lo quitan el titular («eliminar») o el trabajador («salir del equipo»)
+      allow delete: if owner(t) || owner(w);
+    }
+    // En la zona del trabajador: «estoy en el equipo de…» (para que su app lo sepa). Solo si de verdad lo está.
+    match /users/{uid}/equipo/{t} {
+      allow read, delete: if owner(uid);
+      allow create: if owner(uid) && existsAfter(memberPath(t, uid))
+        && request.resource.data.keys().hasOnly(['tn'])
+        && (!('tn' in request.resource.data) || (request.resource.data.tn is string && request.resource.data.tn.size() <= 60));
     }
 
     // Cualquier otra ruta: prohibida.

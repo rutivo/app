@@ -196,15 +196,145 @@ export async function deleteAccount(password, beforeDelete, linkIds = []) {
   const marks = await fs.getDocs(fs.collection(db, 'users', user.uid, 'enlaces')).catch(() => ({ docs: [] }));
   const ids = new Set([...linkIds, ...marks.docs.map((d) => d.id)].filter((id) => /^[A-Za-z0-9]{20}$/.test(id)));
   await Promise.allSettled([...ids].map((id) => fs.deleteDoc(fs.doc(db, 'enlaces', id))));
-  for (const name of ['data', 'fotos', 'enlaces', 'seg', 'sec']) {
+  await teamCleanup(fs, db, user.uid);
+  for (const name of ['data', 'fotos', 'enlaces', 'seg', 'sec', 'equipo']) {
     // Las marcas de enlaces solo existen con las reglas nuevas: con las antiguas no se pueden
     // ni leer ni crear (no hay ninguna), así que ese «no» no debe impedir borrar la cuenta.
     // Datos y fotos, en cambio, se borran sí o sí: si falla, no se borra la cuenta.
     const snap = await fs.getDocs(fs.collection(db, 'users', user.uid, name))
-      .catch((e) => { if ((name === 'enlaces' || name === 'seg' || name === 'sec') && e && e.code === 'permission-denied') return { docs: [] }; throw e; }); // reglas antiguas
+      .catch((e) => { if ((name === 'enlaces' || name === 'seg' || name === 'sec' || name === 'equipo') && e && e.code === 'permission-denied') return { docs: [] }; throw e; }); // reglas antiguas
     await Promise.all(snap.docs.map((d) => fs.deleteDoc(d.ref)));
   }
   await auth.deleteUser(user);
+}
+
+// ---------- EQUIPO (titular y trabajadores; ver firestore.rules) ----------
+//   invitaciones/{código}              invitación para el email de un trabajador (caduca en 14 días)
+//   equipos/{titular}/miembros/{uid}   trabajadores del titular (nombre, apellidos, documento, activo)
+//   users/{uid}/equipo/{titular}       en la zona del trabajador: «estoy en el equipo de…»
+const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : t && t.__ts ? t.__ts : +t || 0);
+const INVITE_DAYS = 14;
+
+/** Quién ha entrado: {uid, email (minúsculas), verified} o null. */
+export async function whoAmI() {
+  const { authInstance } = await load();
+  const u = authInstance.currentUser;
+  return u ? { uid: u.uid, email: String(u.email || '').toLowerCase(), verified: !!u.emailVerified } : null;
+}
+async function me() {
+  const s = await load();
+  const u = s.authInstance.currentUser;
+  if (!u) throw Object.assign(new Error('Sin sesión'), { code: 'unauthenticated' });
+  return { ...s, u };
+}
+
+/** Invita a un trabajador (datos ya comprobados con cleanWorker). Devuelve {code, exp}. */
+export async function teamInvite(code, data, tn = '') {
+  const { fs, db, u } = await me();
+  const exp = Date.now() + INVITE_DAYS * 864e5;
+  const doc = { t: u.uid, ...data, exp: fs.Timestamp.fromMillis(exp) };
+  if (tn) doc.tn = String(tn).slice(0, 60);
+  await fs.setDoc(fs.doc(db, 'invitaciones', code), doc);
+  return { code, exp };
+}
+/** Tus invitaciones sin aceptar (las caducadas también, para poder borrarlas). */
+export async function teamInvites() {
+  const { fs, db, u } = await me();
+  const snap = await fs.getDocs(fs.query(fs.collection(db, 'invitaciones'), fs.where('t', '==', u.uid)));
+  return snap.docs.map((d) => { const v = d.data(); return { code: d.id, n: v.n, a: v.a || '', id: v.id || '', e: v.e, exp: ms(v.exp) }; });
+}
+export async function teamCancelInvite(code) {
+  const { fs, db } = await me();
+  await fs.deleteDoc(fs.doc(db, 'invitaciones', code));
+}
+/** Tus trabajadores: [{uid, n, a, id, e, on, desde}]. */
+export async function teamMembers() {
+  const { fs, db, u } = await me();
+  const snap = await fs.getDocs(fs.collection(db, 'equipos', u.uid, 'miembros'));
+  return snap.docs.map((d) => { const v = d.data(); return { uid: d.id, n: v.n, a: v.a || '', id: v.id || '', e: v.e, on: v.on === true, desde: ms(v.desde) }; });
+}
+/** Cambia nombre, apellidos, documento o activo/inactivo de un trabajador. */
+export async function teamUpdateMember(w, patch) {
+  const { fs, db, u } = await me();
+  const ok = Object.fromEntries(Object.entries(patch).filter(([k]) => ['n', 'a', 'id', 'on'].includes(k)));
+  await fs.updateDoc(fs.doc(db, 'equipos', u.uid, 'miembros', w), ok);
+}
+/** Quita a un trabajador del equipo (sus datos siguen siendo suyos, en su cuenta). */
+export async function teamRemoveMember(w) {
+  const { fs, db, u } = await me();
+  await fs.deleteDoc(fs.doc(db, 'equipos', u.uid, 'miembros', w));
+}
+/** Lee la caja y las jornadas de un trabajador (solo esos meses). Devuelve {mov, jor}. Sin permiso: error. */
+export async function teamWorkerData(w, keys) {
+  const { fs, db } = await me();
+  const out = { mov: [], jor: [] };
+  const snaps = await Promise.all(keys.map((k) => fs.getDoc(fs.doc(db, 'users', w, 'data', k))));
+  snaps.forEach((s, i) => {
+    if (!s.exists()) return;
+    try { const v = JSON.parse(s.data().j); if (Array.isArray(v)) out[keys[i].split('-')[0]].push(...v); } catch { /* documento raro: se ignora */ }
+  });
+  return out;
+}
+/** Una invitación para ti (con tu email confirmado), o null si no existe, no es tuya o caducó. */
+export async function readInvite(code) {
+  const { fs, db, u } = await me();
+  try { await u.getIdToken(true); } catch { /* sin conexión: se intenta igual */ } // email recién confirmado
+  try {
+    const s = await fs.getDoc(fs.doc(db, 'invitaciones', code));
+    if (!s.exists()) return null;
+    const v = s.data();
+    return ms(v.exp) > Date.now() ? { code, t: v.t, tn: v.tn || '', n: v.n, a: v.a || '', id: v.id || '', e: v.e, exp: ms(v.exp) } : null;
+  } catch (e) {
+    if (e && e.code === 'permission-denied') return null;
+    throw e;
+  }
+}
+/** Acepta la invitación: entra en el equipo, la invitación se gasta y se apunta en tu zona. Todo o nada. */
+export async function acceptInvite(inv) {
+  const { fs, db, u } = await me();
+  const b = fs.writeBatch(db);
+  const m = { n: inv.n, e: inv.e, on: true, desde: fs.serverTimestamp(), inv: inv.code };
+  if (inv.a) m.a = inv.a;
+  if (inv.id) m.id = inv.id;
+  b.set(fs.doc(db, 'equipos', inv.t, 'miembros', u.uid), m);
+  b.delete(fs.doc(db, 'invitaciones', inv.code));
+  b.set(fs.doc(db, 'users', u.uid, 'equipo', inv.t), inv.tn ? { tn: inv.tn } : {});
+  await b.commit();
+}
+/** Rechazar una invitación (se borra). */
+export async function declineInvite(code) {
+  const { fs, db } = await me();
+  await fs.deleteDoc(fs.doc(db, 'invitaciones', code));
+}
+/**
+ * Equipos de los que formas parte: [{t, tn, on, n}]. Si un titular te quitó, se limpia tu marca.
+ */
+export async function myTeams() {
+  const { fs, db, u } = await me();
+  const snap = await fs.getDocs(fs.collection(db, 'users', u.uid, 'equipo'));
+  const out = [];
+  for (const d of snap.docs) {
+    const m = await fs.getDoc(fs.doc(db, 'equipos', d.id, 'miembros', u.uid)).catch(() => null);
+    if (m && m.exists()) out.push({ t: d.id, tn: d.data().tn || '', on: m.data().on === true, n: m.data().n });
+    else if (m) await fs.deleteDoc(d.ref).catch(() => {});
+  }
+  return out;
+}
+/** Salir del equipo de un titular (deja de ver tus datos). */
+export async function leaveTeam(t) {
+  const { fs, db, u } = await me();
+  await fs.deleteDoc(fs.doc(db, 'equipos', t, 'miembros', u.uid));
+  await fs.deleteDoc(fs.doc(db, 'users', u.uid, 'equipo', t)).catch(() => {});
+}
+/** Al borrar la cuenta: sale de sus equipos y, como titular, quita a sus trabajadores e invitaciones. */
+async function teamCleanup(fs, db, uid) {
+  const quiet = (p) => p.catch(() => ({ docs: [] })); // reglas anteriores (sin equipos): no hay nada
+  const mine = await quiet(fs.getDocs(fs.collection(db, 'users', uid, 'equipo')));
+  await Promise.allSettled(mine.docs.map((d) => fs.deleteDoc(fs.doc(db, 'equipos', d.id, 'miembros', uid))));
+  const workers = await quiet(fs.getDocs(fs.collection(db, 'equipos', uid, 'miembros')));
+  await Promise.allSettled(workers.docs.map((d) => fs.deleteDoc(d.ref)));
+  const invs = await quiet(fs.getDocs(fs.query(fs.collection(db, 'invitaciones'), fs.where('t', '==', uid))));
+  await Promise.allSettled(invs.docs.map((d) => fs.deleteDoc(d.ref)));
 }
 
 /**

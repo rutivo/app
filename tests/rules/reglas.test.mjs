@@ -2,7 +2,7 @@
 // No toca el proyecto real (proyecto «demo-»). Uso (desde la raíz):
 //   npx firebase emulators:exec --config tests/rules/firebase.json --project demo-rutivo "node tests/rules/reglas.test.mjs"
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, where, writeBatch } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 
 const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
@@ -136,6 +136,83 @@ await t('seguridad: otro conductor NO lee tu historial', assertFails(getDocs(col
 await t('seguridad: otro conductor NO escribe en tu historial', assertFails(setDoc(doc(ajeno, 'users', 'u3', 'seg', 'e0000005'), ev())));
 await t('seguridad: otro conductor NO lee tu estado', assertFails(getDoc(sec(ajeno, 'u3'))));
 await t('seguridad: los conductores sin cierre siguen igual (u1)', assertSucceeds(getDocs(collection(u1, 'users', 'u1', 'data'))));
+
+// ---------- EQUIPO: titular (T) y dos trabajadores (W1, W2) ----------
+const who = (uid, email, verified = true) => env.authenticatedContext(uid, { email, email_verified: verified }).firestore();
+const T = who('tit', 'titular@ejemplo.com');
+const W1 = who('w1', 'ana@ejemplo.com');
+const W2 = who('w2', 'luis@ejemplo.com');
+const W1sin = who('w1', 'ana@ejemplo.com', false); // email sin confirmar
+const FALSO = who('w9', 'ana@ejemplo.com'.toUpperCase()); // mismo email en mayúsculas, otra cuenta (no confirmada aparte)
+const I1 = 'Inv1Inv1Inv1Inv1Inv1Inv1';
+const I2 = 'Inv2Inv2Inv2Inv2Inv2Inv2';
+const I3 = 'Inv3Inv3Inv3Inv3Inv3Inv3';
+const in7 = () => Timestamp.fromMillis(Date.now() + 7 * 864e5);
+const inv = (extra = {}) => ({ t: 'tit', tn: 'Alejandro', n: 'Ana', a: 'García', e: 'ana@ejemplo.com', exp: in7(), ...extra });
+const accept = (db, w, code, data = {}) => {
+  const b = writeBatch(db);
+  b.set(doc(db, 'equipos', 'tit', 'miembros', w), { n: 'Ana', a: 'García', e: 'ana@ejemplo.com', on: true, desde: serverTimestamp(), inv: code, ...data });
+  b.delete(doc(db, 'invitaciones', code));
+  b.set(doc(db, 'users', w, 'equipo', 'tit'), { tn: 'Alejandro' });
+  return b.commit();
+};
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  for (const [w, j] of [['w1', '[{"id":"a","i":100}]'], ['w2', '[{"id":"b","i":40}]']]) {
+    await setDoc(doc(db, 'users/' + w + '/data/mov-2026-12'), { j });
+    await setDoc(doc(db, 'users/' + w + '/data/jor-2026-12'), { j: '[]' });
+    await setDoc(doc(db, 'users/' + w + '/data/cfg'), { j: '{"cfg":{"nif":"12345678Z"}}' });
+    await setDoc(doc(db, 'users/' + w + '/data/fac-2026'), { j: '[]' });
+  }
+});
+// Invitar
+await t('equipo: el titular invita a Ana (su email)', assertSucceeds(setDoc(doc(T, 'invitaciones', I1), inv())));
+await t('equipo: NO se invita en nombre de otro titular', assertFails(setDoc(doc(W2, 'invitaciones', I2), inv({ t: 'tit' }))));
+await t('equipo: NO una invitación de más de 15 días', assertFails(setDoc(doc(T, 'invitaciones', I2), inv({ exp: Timestamp.fromMillis(Date.now() + 20 * 864e5) }))));
+await t('equipo: NO un email mal escrito o con mayúsculas', assertFails(setDoc(doc(T, 'invitaciones', I2), inv({ e: 'Ana@Ejemplo.com' }))));
+await t('equipo: NO campos de más en la invitación', assertFails(setDoc(doc(T, 'invitaciones', I2), inv({ rol: 'admin' }))));
+await t('equipo: el titular ve sus invitaciones', assertSucceeds(getDocs(query(collection(T, 'invitaciones'), where('t', '==', 'tit')))));
+await t('equipo: otro NO lista las invitaciones del titular', assertFails(getDocs(query(collection(W2, 'invitaciones'), where('t', '==', 'tit')))));
+await t('equipo: Ana (email confirmado) ve SU invitación', assertSucceeds(getDoc(doc(W1, 'invitaciones', I1))));
+await t('equipo: Luis NO ve la invitación de Ana', assertFails(getDoc(doc(W2, 'invitaciones', I1))));
+await t('equipo: con el email sin confirmar, NO', assertFails(getDoc(doc(W1sin, 'invitaciones', I1))));
+// Aceptar
+await t('equipo: Luis NO acepta la invitación de Ana', assertFails(accept(W2, 'w2', I1, { e: 'luis@ejemplo.com' })));
+await t('equipo: Ana NO acepta cambiando su nombre o su email', assertFails(accept(W1, 'w1', I1, { n: 'Jefa' })));
+await t('equipo: NO se entra sin gastar la invitación', assertFails(setDoc(doc(W1, 'equipos', 'tit', 'miembros', 'w1'), { n: 'Ana', a: 'García', e: 'ana@ejemplo.com', on: true, desde: serverTimestamp(), inv: I1 })));
+await t('equipo: NO se mete a otro (Ana no puede dar de alta a Luis)', assertFails(accept(W1, 'w2', I1)));
+await t('equipo: Ana acepta (entra, gasta la invitación y se apunta en su zona)', assertSucceeds(accept(W1, 'w1', I1)));
+await t('equipo: la invitación ya NO sirve otra vez', assertFails(accept(FALSO, 'w9', I1)));
+await t('equipo: Luis: invitación y aceptación', assertSucceeds(setDoc(doc(T, 'invitaciones', I2), inv({ n: 'Luis', a: 'Pérez', e: 'luis@ejemplo.com' }))));
+await t('equipo: Luis entra', assertSucceeds(accept(W2, 'w2', I2, { n: 'Luis', a: 'Pérez', e: 'luis@ejemplo.com' })));
+// Lo que ve cada uno
+await t('equipo: el titular lee la caja de Ana', assertSucceeds(getDoc(doc(T, 'users', 'w1', 'data', 'mov-2026-12'))));
+await t('equipo: el titular lee las jornadas de Luis', assertSucceeds(getDoc(doc(T, 'users', 'w2', 'data', 'jor-2026-12'))));
+await t('equipo: el titular NO lee los ajustes (NIF…) de Ana', assertFails(getDoc(doc(T, 'users', 'w1', 'data', 'cfg'))));
+await t('equipo: el titular NO lee las facturas de Ana', assertFails(getDoc(doc(T, 'users', 'w1', 'data', 'fac-2026'))));
+await t('equipo: el titular NO lista toda la zona de Ana', assertFails(getDocs(collection(T, 'users', 'w1', 'data'))));
+await t('equipo: el titular NO cambia la facturación de Ana', assertFails(setDoc(doc(T, 'users', 'w1', 'data', 'mov-2026-12'), { j: '[]' })));
+await t('equipo: el titular NO borra la caja de Ana', assertFails(deleteDoc(doc(T, 'users', 'w1', 'data', 'mov-2026-12'))));
+await t('equipo: Ana NO lee la caja de Luis', assertFails(getDoc(doc(W1, 'users', 'w2', 'data', 'mov-2026-12'))));
+await t('equipo: Ana NO cambia la caja de Luis', assertFails(setDoc(doc(W1, 'users', 'w2', 'data', 'mov-2026-12'), { j: '[]' })));
+await t('equipo: Ana NO ve la lista del equipo', assertFails(getDocs(collection(W1, 'equipos', 'tit', 'miembros'))));
+await t('equipo: Ana NO ve la ficha de Luis', assertFails(getDoc(doc(W1, 'equipos', 'tit', 'miembros', 'w2'))));
+await t('equipo: Ana ve SU ficha', assertSucceeds(getDoc(doc(W1, 'equipos', 'tit', 'miembros', 'w1'))));
+await t('equipo: Ana NO se reactiva ni se cambia sus datos', assertFails(setDoc(doc(W1, 'equipos', 'tit', 'miembros', 'w1'), { n: 'Ana', a: 'García', e: 'ana@ejemplo.com', on: true, inv: I1 }, { merge: true })));
+await t('equipo: Ana NO lee las jornadas del titular', assertFails(getDoc(doc(W1, 'users', 'tit', 'data', 'mov-2026-12'))));
+await t('equipo: el titular lista su equipo', assertSucceeds(getDocs(collection(T, 'equipos', 'tit', 'miembros'))));
+await t('equipo: otro titular NO lee a Ana', assertFails(getDoc(doc(u1, 'users', 'w1', 'data', 'mov-2026-12'))));
+// Desactivar, cambiar, eliminar, salir
+await t('equipo: el titular desactiva a Luis', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w2'), { on: false }, { merge: true })));
+await t('equipo: desactivado, el titular YA NO lee su caja', assertFails(getDoc(doc(T, 'users', 'w2', 'data', 'mov-2026-12'))));
+await t('equipo: el titular lo vuelve a activar y cambia sus apellidos', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w2'), { on: true, a: 'Pérez Ruiz' }, { merge: true })));
+await t('equipo: el titular NO cambia el email de Ana', assertFails(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w1'), { e: 'otro@ejemplo.com' }, { merge: true })));
+await t('equipo: Luis sale del equipo', assertSucceeds(deleteDoc(doc(W2, 'equipos', 'tit', 'miembros', 'w2'))));
+await t('equipo: fuera del equipo, el titular YA NO lee a Luis', assertFails(getDoc(doc(T, 'users', 'w2', 'data', 'mov-2026-12'))));
+await t('equipo: el titular elimina a Ana', assertSucceeds(deleteDoc(doc(T, 'equipos', 'tit', 'miembros', 'w1'))));
+await t('equipo: eliminada, el titular YA NO lee a Ana', assertFails(getDoc(doc(T, 'users', 'w1', 'data', 'mov-2026-12'))));
+await t('equipo: NO apuntarse «en el equipo de» sin estarlo', assertFails(setDoc(doc(W2, 'users', 'w2', 'equipo', 'otro'), { tn: 'X' })));
+await t('equipo: el titular cancela una invitación', assertSucceeds(setDoc(doc(T, 'invitaciones', I3), inv()).then(() => deleteDoc(doc(T, 'invitaciones', I3)))));
 
 await env.cleanup();
 console.log(res.filter(Boolean).length + '/' + res.length + ' passed');

@@ -16,7 +16,7 @@ const APP_JS = 'export const initializeApp = (c) => ({ c });';
 const AUTH_JS = `
 // Hora de entrada de la sesión (auth_time): la de este «móvil», guardada en su sessionStorage
 const AT = () => +(sessionStorage.getItem('__at') || 1000);
-const U = () => ({ uid: self.__uid || 'u1', email: (self.__uid || 'u1') + '@prueba.test', emailVerified: !!self.__verificado, reload: async () => {}, getIdTokenResult: async () => ({ claims: { auth_time: AT() } }) });
+const U = () => ({ uid: self.__uid || 'u1', email: self.__email || (self.__uid || 'u1') + '@prueba.test', emailVerified: !!self.__verificado, reload: async () => {}, getIdToken: async () => 't', getIdTokenResult: async () => ({ claims: { auth_time: AT() } }) });
 const A = { get currentUser() { return U(); }, languageCode: '' };
 export const getAuth = () => A;
 export const onAuthStateChanged = (a, f) => setTimeout(() => f(sessionStorage.getItem('__fuera') ? null : U()));
@@ -33,20 +33,23 @@ const H = '${API}';
 export const getFirestore = () => ({});
 export const Timestamp = { fromMillis: (ms) => ({ __ts: ms }) };
 export const serverTimestamp = () => ({ __ts: Date.now() });
-export const query = (col) => col;
+export const where = (f, op, v) => ({ where: [f, op, v] });
+export const query = (col, ...c) => ({ path: col.path, where: (c.find((x) => x && x.where) || {}).where || null });
 export const orderBy = () => null;
 export const limit = () => null;
 export const collection = (db, ...p) => ({ path: p.join('/') });
 export const doc = (base, ...p) => { const path = base && base.path ? base.path + '/' + p.join('/') : p.join('/'); return { path, id: path.split('/').pop() }; };
 async function call(op, p, body) {
-  const r = await fetch(H + op + '?p=' + encodeURIComponent(p), { method: 'POST', headers: { 'content-type': 'application/json', 'x-uid': self.__uid || 'u1', 'x-at': sessionStorage.getItem('__at') || '1000' }, body: JSON.stringify(body || null) });
+  const mail = self.__verificado ? String(self.__email || (self.__uid || 'u1') + '@prueba.test').toLowerCase() : '';
+  const r = await fetch(H + op + '?p=' + encodeURIComponent(p), { method: 'POST', headers: { 'content-type': 'application/json', 'x-uid': self.__uid || 'u1', 'x-email': mail, 'x-at': sessionStorage.getItem('__at') || '1000' }, body: JSON.stringify(body || null) });
   const j = await r.json();
   if (j.error) { const e = new Error(j.error.message); e.code = j.error.code; throw e; }
   return j;
 }
-export async function getDocs(col) { const j = await call('list', col.path); return { docs: j.docs.map((d) => ({ id: d.id, ref: { path: col.path + '/' + d.id }, data: () => d.data })) }; }
+export async function getDocs(col) { const j = await call('list', col.path, col.where ? { where: col.where } : null); return { docs: j.docs.map((d) => ({ id: d.id, ref: { path: col.path + '/' + d.id }, data: () => d.data })) }; }
 export const setDoc = (ref, data) => call('set', ref.path, data);
 export const deleteDoc = (ref) => call('del', ref.path);
+export const updateDoc = (ref, data) => call('upd', ref.path, data);
 export async function getDoc(ref) { const j = await call('get', ref.path); return { exists: () => j.data != null, data: () => j.data }; }
 // Lote de escrituras (todo o nada, como Firestore)
 export function writeBatch() {
@@ -75,6 +78,7 @@ const NO = { code: 'permission-denied', message: 'Missing or insufficient permis
 /** Las mismas comprobaciones que firestore.rules (y el límite de tamaño de Firestore). */
 function check(uid, op, p, body, at = 1000, db = new Map()) {
   const m = p.match(/^users\/([^/]+)\/(data|fotos|seg|sec)(?:\/([^/]+))?$/);
+  if (m && m[1] !== uid && op === 'get' && m[2] === 'data' && /^(mov|jor)-\d{4}-\d{2}$/.test(m[3] || '') && (db.get('equipos/' + uid + '/miembros/' + m[1]) || {}).on === true) return null;
   if (!m || m[1] !== uid) return { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
   const [, , coll, id] = m;
   // «Cerrar sesión en todos»: una sesión anterior a «nb» ya no puede nada (salvo leer el estado)
@@ -139,6 +143,53 @@ function linkRule(uid, op, p, body, before, after) {
   return okLink ? null : NO;
 }
 
+// ---------- EQUIPO: como firestore.rules (invitaciones, miembros y la marca del trabajador) ----------
+const teamPath = (p) => /^(invitaciones|equipos)(\/|$)/.test(p) || /^users\/[^/]+\/equipo(\/|$)/.test(p);
+const tsOf = (x) => (x && typeof x.__ts === 'number' ? x.__ts : null);
+const person = (x) => typeof x.n === 'string' && x.n.length > 0 && x.n.length <= 60 && (!('a' in x) || (typeof x.a === 'string' && x.a.length <= 80)) && (!('id' in x) || (typeof x.id === 'string' && x.id.length <= 30));
+function teamRule(uid, email, op, p, body, before, after) {
+  const now = Date.now();
+  let m;
+  if ((m = /^invitaciones(?:\/([^/]+))?$/.exec(p))) {
+    const code = m[1];
+    if (op === 'list') return body && body.where && body.where[0] === 't' && body.where[2] === uid ? null : NO;
+    const cur = before.get(p);
+    const mine = cur && (cur.t === uid || (email && cur.e === email));
+    if (op === 'get' || op === 'del') return mine ? null : NO;
+    if (op !== 'set' || before.has(p)) return NO;
+    const b = body || {};
+    const ok = /^[A-Za-z0-9]{24}$/.test(code) && Object.keys(b).every((k) => ['t', 'tn', 'n', 'a', 'id', 'e', 'exp'].includes(k)) && b.t === uid && person(b) &&
+      (!('tn' in b) || (typeof b.tn === 'string' && b.tn.length <= 60)) && typeof b.e === 'string' && b.e.length <= 120 && /^[^@ ]+@[^@ ]+[.][^@ ]+$/.test(b.e) &&
+      b.e === b.e.toLowerCase() && b.e !== email && tsOf(b.exp) > now && tsOf(b.exp) < now + 15 * 864e5;
+    return ok ? null : NO;
+  }
+  if ((m = /^equipos\/([^/]+)\/miembros(?:\/([^/]+))?$/.exec(p))) {
+    const [, t, w] = m;
+    if (op === 'list') return uid === t ? null : NO;
+    if (op === 'get' || op === 'del') return uid === t || uid === w ? null : NO;
+    const cur = before.get(p);
+    if (op === 'upd') {
+      if (!cur || uid !== t || !Object.keys(body || {}).every((k) => ['n', 'a', 'id', 'on'].includes(k))) return NO;
+      const next = { ...cur, ...body };
+      return person(next) && typeof next.on === 'boolean' ? null : NO;
+    }
+    if (op !== 'set' || cur) return NO;
+    const b = body || {};
+    const inv = before.get('invitaciones/' + b.inv);
+    const ok = uid === w && w !== t && email && Object.keys(b).every((k) => ['n', 'a', 'id', 'e', 'on', 'desde', 'inv'].includes(k)) && /^[A-Za-z0-9]{24}$/.test(b.inv || '') &&
+      inv && inv.t === t && inv.e === email && tsOf(inv.exp) > now && b.e === email && b.n === inv.n && (b.a || '') === (inv.a || '') && (b.id || '') === (inv.id || '') &&
+      b.on === true && Math.abs(tsOf(b.desde) - now) < 5000 && !after.has('invitaciones/' + b.inv);
+    return ok ? null : NO;
+  }
+  if ((m = /^users\/([^/]+)\/equipo(?:\/([^/]+))?$/.exec(p))) {
+    const [, u, t] = m;
+    if (u !== uid) return NO;
+    if (op !== 'set') return null;
+    return after.has('equipos/' + t + '/miembros/' + uid) && Object.keys(body || {}).every((k) => k === 'tn') ? null : NO;
+  }
+  return NO;
+}
+
 function createFirestore() {
   const db = new Map(); // ruta completa → datos
   const state = { offline: false, reject: new Map(), writes: [], ops: {} };
@@ -154,9 +205,20 @@ function createFirestore() {
       const uid = r.request().headers()['x-uid'];
       const at = +(r.request().headers()['x-at'] || 1000);
       const body = JSON.parse(r.request().postData() || 'null');
+      const email = r.request().headers()['x-email'] || '';
       const reply = (o) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
       const forced = state.reject.get(p.split('/').pop());
       if (forced && op === 'set') return reply({ error: forced });
+      // Equipo: como firestore.rules
+      if (teamPath(p) && op !== 'commit') {
+        const err = teamRule(uid, email, op, p, body, db, op === 'set' ? new Map([...db, [p, body]]) : db);
+        if (err) return reply({ error: err });
+        if (op === 'list') return reply({ docs: [...db].filter(([k, v]) => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/') && (!body || !body.where || v[body.where[0]] === body.where[2])).map(([k, v]) => ({ id: k.split('/').pop(), data: v })) });
+        if (op === 'get') return reply({ data: db.has(p) ? db.get(p) : null });
+        if (op === 'set') { db.set(p, body); state.writes.push(p); return reply({ ok: true }); }
+        if (op === 'upd') { db.set(p, { ...db.get(p), ...body }); return reply({ ok: true }); }
+        if (op === 'del') { db.delete(p); return reply({ ok: true }); }
+      }
       // Enlaces para el cliente y su marca de dueño: como firestore.rules
       if (linkPath(p) && op !== 'commit') {
         const err = linkRule(uid, op, p, body, db, op === 'set' ? new Map([...db, [p, body]]) : db);
@@ -179,7 +241,7 @@ function createFirestore() {
         for (const o of body.ops) { if (o.op === 'set') after.set(o.path, o.data); else after.delete(o.path); }
         for (const o of body.ops) {
           const kind = o.op === 'set' ? 'set' : 'del';
-          const e = linkPath(o.path) ? linkRule(uid, kind, o.path, o.data, db, after) : check(uid, kind, o.path, o.data, at, db);
+          const e = teamPath(o.path) ? teamRule(uid, email, kind, o.path, o.data, db, after) : linkPath(o.path) ? linkRule(uid, kind, o.path, o.data, db, after) : check(uid, kind, o.path, o.data, at, db);
           if (e) return reply({ error: e });
         }
         // Si el lote incluye un documento rechazado, se rechaza todo el lote (como Firestore)
@@ -213,7 +275,7 @@ function serveApp() {
  * Un «móvil»: contexto de navegador con su propio almacenamiento, conectado al
  * Firestore simulado como el usuario `uid`. `local`: datos que ya tenía el móvil.
  */
-async function device(browser, app, store, { uid = 'u1', local = null, owner = true, name = '' } = {}) {
+async function device(browser, app, store, { uid = 'u1', local = null, owner = true, name = '', email = '', verified = false, hash = '' } = {}) {
   const ctx = await browser.newContext({ locale: 'es-ES', timezoneId: 'Europe/Madrid', viewport: { width: 400, height: 860 } });
   let off = false; // sin conexión SOLO este móvil
   const log = [];
@@ -238,15 +300,17 @@ async function device(browser, app, store, { uid = 'u1', local = null, owner = t
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
-  await page.addInitScript(([uid, local, owner]) => {
+  await page.addInitScript(([uid, local, owner, email, verified]) => {
     self.__uid = uid;
+    if (email) self.__email = email;
+    if (verified) self.__verificado = true;
     if (sessionStorage.getItem('__iniciado')) return; // solo la primera carga
     sessionStorage.setItem('__iniciado', '1');
     for (const [k, v] of [['tipInstall', '1'], ['legalAcepta', '1'], ['lastBackup', String(Date.now())], ['oyeRutivo', '0']]) localStorage.setItem(k, v);
     if (local) localStorage.setItem('cajaTransfer', JSON.stringify(local));
     if (owner) localStorage.setItem('cajaOwner', uid);
-  }, [uid, local, owner]);
-  await page.goto(app.url);
+  }, [uid, local, owner, email, verified]);
+  await page.goto(app.url + hash);
   /** Corta o devuelve la conexión de este móvil (como el modo avión). */
   const setOffline = async (v) => {
     off = v;

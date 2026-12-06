@@ -1955,3 +1955,25 @@ body.en-open { overflow: hidden; }
 .enj-face .cp-ring i { width: 7px; height: 7px; margin: -3.5px; }
 .enj-ruti .enj-rec { margin: 0; }
 .enj-kpi { grid-template-columns: 1fr 1fr; }
+
+/* ---------- EQUIPO (Más → Equipo): mismos colores y tarjetas que el resto ---------- */
+#eq .card > b:first-child { display: block; margin-bottom: 4px; }
+.eq-inv { border: 1px solid var(--acc); }
+.eq-f .eq-chips { display: flex; flex-wrap: wrap; }
+.eq-chips .small-btn.on, .eq-f .small-btn.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+.eq-f select { margin-bottom: 6px; }
+.eq-best { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--acc) 12%, transparent); }
+.eq-bars { display: grid; gap: 8px; margin: 8px 0 4px; }
+.eq-bar { display: grid; grid-template-columns: minmax(70px, 34%) 1fr auto; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 4px 0; background: none !important; border: 0; color: inherit !important; text-align: left; box-shadow: none !important; font-size: 13px; }
+.eq-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eq-bar i { display: block; height: 12px; border-radius: 6px; min-width: 4px; }
+.eq-bar b { font-variant-numeric: tabular-nums; }
+.eq-chart { width: 100%; height: auto; display: block; margin: 8px 0 4px; }
+.eq-chart text { font-size: 9px; fill: var(--mut, #8fa9cf); }
+.eq-chart .eq-hit { cursor: pointer; }
+.eq-chart .eq-hit.on { fill: rgba(127, 160, 220, .12); }
+#eqbarinfo { font-size: 12.5px; min-height: 1.4em; }
+.eq-tw { overflow-x: auto; }
+.eq-t { min-width: 520px; }
+.eq-t tr.tot td { font-weight: 700; border-top: 1px solid rgba(70, 150, 255, .35); }
+#eq .it .tag { margin-right: 6px; }

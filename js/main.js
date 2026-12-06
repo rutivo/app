@@ -26,6 +26,7 @@ import { initUpcoming } from './views/proximos.js';
 import { closeAssistant, initAssistant } from './views/asistente.js';
 import { initTips } from './views/tips.js';
 import { initTransfer, renderTransfer } from './views/transfer.js';
+import { initEquipo, renderEquipo } from './views/equipo.js';
 
 // Seguridad: Rutivo no se deja abrir dentro de otra web (clickjacking: una página
 // falsa encima que te hace tocar botones sin darte cuenta). GitHub Pages no deja
@@ -53,6 +54,7 @@ function render() {
   renderSwarm();
   renderAccount();
   renderThemeChoice();
+  renderEquipo();
   renderReminders();
   if (cloudEnabled() || !accountsEnabled()) setTimeout(checkLegal, 800); // con cuenta: cuando ya están sus datos
   scheduleReminders();
@@ -97,6 +99,7 @@ function initTabs() {
   onClick('[data-ango]', (el) => openSwarm(el.dataset.ango));
   $('#acctbtn').onclick = () => showView('cu');
   $('#cuback').onclick = () => showView(lastTab === 'cu' ? 'mas' : lastTab);
+  $('#eqback').onclick = () => showView('mas');
   onClick('[data-gotab]', (el) => showView(el.dataset.gotab));
 }
 
@@ -153,6 +156,7 @@ document.addEventListener('keydown', (e) => {
   if ($('#invwrap') && $('#invwrap').classList.contains('on')) { $('#cl').click(); return; }
   if (document.querySelector('.siri')) closeAssistant();
 });
+initEquipo(showView); // antes de la cuenta: una invitación abierta lleva a Equipo al entrar
 initAccount(render);
 // Móvil sin espacio para guardar: avisar (como mucho una vez cada 10 minutos)
 let lastFull = 0;
