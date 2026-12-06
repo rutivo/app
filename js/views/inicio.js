@@ -79,7 +79,15 @@ export function initInicio(rerender) {
     }
     if (!jornadaNow('hi', hm)) return toast(open ? 'Ya tienes un turno abierto.' : 'No se pudo iniciar el turno.');
     rerenderAll();
-    toast('▶️ Turno iniciado a las ' + hm + '. Sigue abierto aunque pase la medianoche, hasta que lo finalices.');
+    // Del tirón: a Caja → Mi jornada, con la hora ya puesta (se puede cambiar) y listo para escribir los km
+    goView('hoy');
+    setTimeout(() => {
+      const j = $('#jor');
+      if (j) j.scrollIntoView({ block: 'start' });
+      const k = $('#jki');
+      if (k && !k.value) k.focus();
+    }, 120);
+    toast('▶️ Turno iniciado a las ' + hm + '. Apunta los km del cuentakilómetros (y cambia la hora si empezaste antes).');
   });
   // Con un turno abierto, el tiempo trabajado se va actualizando
   setInterval(() => { if (document.visibilityState === 'visible' && openShift(S) && document.querySelector('#v-in.on')) renderInicio(); }, 60000);
