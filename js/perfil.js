@@ -44,7 +44,7 @@ function window2y() {
  */
 export async function enterProfile(m) {
   if (busy) return false;
-  if (cur && cur.uid === m.uid) return true;
+  if (cur && cur.uid === m.uid) { updateProfile(m); return true; }
   busy = true;
   notify();
   try {
@@ -73,6 +73,17 @@ export async function enterProfile(m) {
     rerender();
     notify();
   }
+}
+
+/** Cambiaron sus permisos o su nombre (Equipo): se aplican ya al perfil que estás viendo. */
+export function updateProfile(m) {
+  if (!cur || !m || cur.uid !== m.uid) return;
+  const can = !!(m.pm && m.pm.apuntar);
+  const name = (m.n + (m.a ? ' ' + m.a : '')).trim();
+  if (can === cur.can && name === cur.name) return;
+  cur.can = can;
+  cur.name = name;
+  notify();
 }
 
 /** Vuelve a tu perfil: lo tuyo, tal cual estaba, y tu sincronización sigue. */

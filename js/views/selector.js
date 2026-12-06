@@ -5,7 +5,7 @@ import { accountsEnabled } from './cuenta.js';
 import { $, bottomSheet, onClick, toast } from '../dom.js';
 import { S } from '../store.js';
 import { esc } from '../utils.js';
-import { currentProfile, enterProfile, exitProfile, onProfileChange, switching } from '../perfil.js';
+import { currentProfile, enterProfile, exitProfile, onProfileChange, switching, updateProfile } from '../perfil.js';
 
 const MEMBERS = 'equipoMiembros'; // [{uid, n, a, on, pm}] de tu equipo (para pintar al momento)
 const PERMS = 'equipoPermisos'; // en la app del trabajador: lo que su titular le ha quitado {srv, fac, an}
@@ -21,6 +21,10 @@ const me = () => (S.cfg && S.cfg.nom ? S.cfg.nom.trim().split(/\s+/)[0] : '') ||
 /** Guarda la lista de tu equipo (la llama Equipo al leerla de la nube). */
 export function cacheMembers(list) {
   write(MEMBERS, (list || []).map((m) => ({ uid: m.uid, n: m.n, a: m.a || '', on: !!m.on, pm: m.pm || {} })));
+  const p = currentProfile();
+  const m = p && (list || []).find((x) => x.uid === p.uid);
+  if (m && m.on) updateProfile(m);
+  else if (p && !m) { exitProfile(); toast('Ese trabajador ya no está en tu equipo: vuelves a tu perfil.'); }
   paintBar();
 }
 

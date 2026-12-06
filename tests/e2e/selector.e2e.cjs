@@ -132,6 +132,24 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     const fa = await A.page.evaluate(() => getComputedStyle(document.querySelector('.mas-list [data-v="fa"]')).display);
     ok('22 · en la app de Ana ya no sale Facturas; lo demás sí', fa === 'none' && (await A.page.evaluate(() => getComputedStyle(document.querySelector('.tabs [data-v="hoy"]')).display)) !== 'none');
 
+    // 7b · Le doy el permiso MIENTRAS le estoy viendo: se aplica al momento (sin volver a elegirle)
+    await pick('w1');
+    ok('22b · viendo a Ana: «solo ver»', /ANA GARCÍA 👁️ solo ver/.test(await bar()), await bar());
+    await p.click('#perfilbtn'); await p.waitForSelector('.bsheet [data-pfgo="perm"]'); await p.click('.bsheet [data-pfgo="perm"]');
+    await p.waitForSelector('#eq [data-eqpm="w1"]', { timeout: 10000 });
+    await p.click('#eq [data-eqpm="w1"]');
+    await p.waitForSelector('.bsheet [data-pmk="apuntar"]');
+    await p.check('.bsheet [data-pmk="apuntar"]', { force: true });
+    await p.click('#eqpmsave');
+    await until(async () => /ANA GARCÍA ✏️ puedes apuntar por él/.test(await bar()));
+    ok('22c · al guardar el permiso, la barra pasa a «puedes apuntar» sin volver a elegirla', /ANA GARCÍA ✏️ puedes apuntar por él/.test(await bar()), await bar());
+    await caja();
+    await p.fill('#mi', '15'); await p.click('[data-mcq="App"]'); await p.click('#fm button[type=submit]');
+    await until(() => cloudOf('w1').length === 3);
+    ok('22d · y ya apunta en la caja de Ana', cloudOf('w1').some((m) => m.i === 15 && m.c === 'App'), JSON.stringify(cloudOf('w1').map((m) => m.i)));
+    await p.click('#perfilbar [data-pf=""]');
+    await p.waitForTimeout(600);
+
     // 8 · Cerrar y abrir la app del titular: todo en su sitio
     await p.reload(); await p.waitForTimeout(2500);
     c = await caja();
