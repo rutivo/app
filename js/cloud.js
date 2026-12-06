@@ -316,10 +316,24 @@ async function syncOnce(force = false) {
 let running = null;
 let again = false;
 let forceNext = false;
+let paused = false; // selector de usuario: viendo a un trabajador, tu sincronización espera
+
+/** Para tu sincronización (tras terminar la que esté en marcha). Lo pendiente se sube al reanudar. */
+export async function pauseSync() {
+  paused = true;
+  clearTimeout(timer);
+  if (running) await running.catch(() => {});
+}
+/** Vuelve a sincronizar (y sube lo que hubiera pendiente). */
+export function resumeSync() {
+  paused = false;
+  if (remote) requestSync();
+}
 
 /** Sincroniza (de una en una; si se pide otra mientras tanto, se repite al acabar). */
 function requestSync(force = false) {
   if (!remote) return Promise.resolve(true);
+  if (paused) { pending = true; return Promise.resolve(true); }
   forceNext = forceNext || force;
   if (running) { again = true; return running; }
   busy = true;

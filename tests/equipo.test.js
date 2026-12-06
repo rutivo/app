@@ -86,3 +86,20 @@ test('invitaciones: código secreto, datos limpios y enlace', () => {
   assert.equal(inviteFromHash('#equipo=' + code), code);
   assert.equal(inviteFromHash('#equipo=corto'), '');
 });
+
+test('selector: desde la vista de un trabajador solo se sube lo NUEVO; lo suyo de antes no se borra ni se cambia', async () => {
+  const { guestChanges, mergeRecords, groupByShard } = await import('../js/equipo.js');
+  const snap = { mov: [{ id: 'a', f: '2026-12-01', t: 'in', i: 50 }, { id: 'b', f: '2026-12-01', t: 'in', i: 30 }], jor: [{ id: 'j', f: '2026-12-01', hi: '08:00' }] };
+  const now = {
+    mov: [{ id: 'a', f: '2026-12-01', t: 'in', i: 999 }, { id: 'n', f: '2026-12-02', t: 'in', i: 20 }], // a cambiado, b borrado, n nuevo
+    jor: [{ id: 'j', f: '2026-12-01', hi: '08:00', hf: '16:00' }], // fin de jornada
+  };
+  const ch = guestChanges(snap, now);
+  assert.deepEqual(ch.add.mov.map((x) => x.id), ['n']);
+  assert.deepEqual(ch.add.jor.map((x) => x.hf), ['16:00'], 'cerrar su jornada sí');
+  assert.deepEqual(ch.blocked.map((x) => x.id + ':' + x.why).sort(), ['a:cambiado', 'b:borrado']);
+  // Lo apuntado en esta sesión (p. ej. la zona que llega luego) sí se puede volver a subir
+  assert.deepEqual(guestChanges({ mov: [{ id: 'n', f: '2026-12-02', i: 20 }], jor: [] }, { mov: [{ id: 'n', f: '2026-12-02', i: 20, z: '36.7,-4.4' }], jor: [] }, new Set(['n'])).add.mov.length, 1);
+  assert.deepEqual(mergeRecords([{ id: 'b', i: 1 }, { id: 'a', i: 1 }], [{ id: 'a', i: 2 }, { id: 'c', i: 3 }]), [{ id: 'a', i: 2 }, { id: 'b', i: 1 }, { id: 'c', i: 3 }]);
+  assert.deepEqual(Object.keys(groupByShard({ mov: [{ id: 'x', f: '2026-12-05' }, { id: 'y', f: 'mal' }], jor: [{ id: 'z', f: '2026-11-30' }] })).sort(), ['jor-2026-11', 'mov-2026-12']);
+});

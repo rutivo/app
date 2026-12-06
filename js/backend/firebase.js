@@ -251,12 +251,12 @@ export async function teamCancelInvite(code) {
 export async function teamMembers() {
   const { fs, db, u } = await me();
   const snap = await fs.getDocs(fs.collection(db, 'equipos', u.uid, 'miembros'));
-  return snap.docs.map((d) => { const v = d.data(); return { uid: d.id, n: v.n, a: v.a || '', id: v.id || '', e: v.e, on: v.on === true, desde: ms(v.desde) }; });
+  return snap.docs.map((d) => { const v = d.data(); return { uid: d.id, n: v.n, a: v.a || '', id: v.id || '', e: v.e, on: v.on === true, pm: v.pm || {}, desde: ms(v.desde) }; });
 }
 /** Cambia nombre, apellidos, documento o activo/inactivo de un trabajador. */
 export async function teamUpdateMember(w, patch) {
   const { fs, db, u } = await me();
-  const ok = Object.fromEntries(Object.entries(patch).filter(([k]) => ['n', 'a', 'id', 'on'].includes(k)));
+  const ok = Object.fromEntries(Object.entries(patch).filter(([k]) => ['n', 'a', 'id', 'on', 'pm'].includes(k)));
   await fs.updateDoc(fs.doc(db, 'equipos', u.uid, 'miembros', w), ok);
 }
 /** Quita a un trabajador del equipo (sus datos siguen siendo suyos, en su cuenta). */
@@ -274,6 +274,31 @@ export async function teamWorkerData(w, keys) {
     try { const v = JSON.parse(s.data().j); if (Array.isArray(v)) out[keys[i].split('-')[0]].push(...v); } catch { /* documento raro: se ignora */ }
   });
   return out;
+}
+/**
+ * Selector de usuario: apunta lo nuevo en la caja y la jornada de un trabajador (con permiso «apuntar»).
+ * Como otro móvil suyo: en una transacción, junta por id y sube la marca de versión (su app lo recoge).
+ */
+export async function teamWorkerWrite(w, add) {
+  const { fs, db } = await me();
+  const { groupByShard, mergeRecords, stable } = await import('../equipo.js');
+  const groups = groupByShard(add);
+  const keys = Object.keys(groups);
+  if (!keys.length) return;
+  const ref = (k) => fs.doc(db, 'users', w, 'data', k);
+  await fs.runTransaction(db, async (tx) => {
+    const meta = await tx.get(ref('meta'));
+    const cur = {};
+    for (const k of keys) {
+      const s = await tx.get(ref(k));
+      let list = [];
+      try { list = s.exists() ? JSON.parse(s.data().j) : []; } catch { list = []; }
+      cur[k] = Array.isArray(list) ? list : [];
+    }
+    for (const k of keys) tx.set(ref(k), { j: stable(mergeRecords(cur[k], groups[k])) });
+    const ts = meta.exists() && typeof meta.data().ts === 'number' ? meta.data().ts : 0;
+    tx.set(ref('meta'), { ts: Math.max(Date.now(), ts + 1) });
+  });
 }
 /** Una invitación para ti (con tu email confirmado), o null si no existe, no es tuya o caducó. */
 export async function readInvite(code) {
@@ -315,7 +340,7 @@ export async function myTeams() {
   const out = [];
   for (const d of snap.docs) {
     const m = await fs.getDoc(fs.doc(db, 'equipos', d.id, 'miembros', u.uid)).catch(() => null);
-    if (m && m.exists()) out.push({ t: d.id, tn: d.data().tn || '', on: m.data().on === true, n: m.data().n });
+    if (m && m.exists()) out.push({ t: d.id, tn: d.data().tn || '', on: m.data().on === true, n: m.data().n, pm: m.data().pm || {} });
     else if (m) await fs.deleteDoc(d.ref).catch(() => {});
   }
   return out;

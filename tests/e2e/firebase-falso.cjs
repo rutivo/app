@@ -78,7 +78,16 @@ const NO = { code: 'permission-denied', message: 'Missing or insufficient permis
 /** Las mismas comprobaciones que firestore.rules (y el límite de tamaño de Firestore). */
 function check(uid, op, p, body, at = 1000, db = new Map()) {
   const m = p.match(/^users\/([^/]+)\/(data|fotos|seg|sec)(?:\/([^/]+))?$/);
-  if (m && m[1] !== uid && op === 'get' && m[2] === 'data' && /^(mov|jor)-\d{4}-\d{2}$/.test(m[3] || '') && (db.get('equipos/' + uid + '/miembros/' + m[1]) || {}).on === true) return null;
+  // Equipo: su titular lee caja, jornadas y marca de versión de su trabajador activo; con el permiso «apuntar», escribe ahí
+  if (m && m[1] !== uid && m[2] === 'data') {
+    const mem = db.get('equipos/' + uid + '/miembros/' + m[1]) || {};
+    const part = /^(mov|jor)-\d{4}-\d{2}$/.test(m[3] || '') || m[3] === 'meta';
+    if (op === 'get' && mem.on === true && part) return null;
+    const b = body || {};
+    if (op === 'set' && mem.on === true && (mem.pm || {}).apuntar === true && part && Object.keys(b).every((k) => k === 'j' || k === 'ts') &&
+      (!('j' in b) || (typeof b.j === 'string' && b.j.length < 1000000)) && (!('ts' in b) || typeof b.ts === 'number')) return null;
+    return NO;
+  }
   if (!m || m[1] !== uid) return { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
   const [, , coll, id] = m;
   // «Cerrar sesión en todos»: una sesión anterior a «nb» ya no puede nada (salvo leer el estado)
@@ -169,9 +178,10 @@ function teamRule(uid, email, op, p, body, before, after) {
     if (op === 'get' || op === 'del') return uid === t || uid === w ? null : NO;
     const cur = before.get(p);
     if (op === 'upd') {
-      if (!cur || uid !== t || !Object.keys(body || {}).every((k) => ['n', 'a', 'id', 'on'].includes(k))) return NO;
+      if (!cur || uid !== t || !Object.keys(body || {}).every((k) => ['n', 'a', 'id', 'on', 'pm'].includes(k))) return NO;
       const next = { ...cur, ...body };
-      return person(next) && typeof next.on === 'boolean' ? null : NO;
+      const pmOk = !('pm' in next) || (next.pm && typeof next.pm === 'object' && Object.entries(next.pm).every(([k, v]) => ['apuntar', 'srv', 'fac', 'an'].includes(k) && typeof v === 'boolean'));
+      return person(next) && typeof next.on === 'boolean' && pmOk ? null : NO;
     }
     if (op !== 'set' || cur) return NO;
     const b = body || {};

@@ -5,6 +5,7 @@
 // del equipo. Mismas cuentas que el resto de la app: el dinero sale solo de la caja (mov) y una propina
 // no es una carrera ni recaudación. Nada se modifica: solo se lee y se suma.
 import { isTip } from './jornada.js';
+import { stable } from './sync/merge.js';
 import { kmOf } from './trips.js';
 import { r2, sum } from './utils.js';
 
@@ -135,3 +136,40 @@ export function cleanWorker({ n = '', a = '', id = '', e = '' } = {}, mine = '')
 export const inviteUrl = (base, code) => base.replace(/[#?].*$/, '').replace(/\/?$/, '/') + '#equipo=' + code;
 /** Código de invitación de una dirección («…#equipo=CÓDIGO»), o ''. */
 export const inviteFromHash = (hash) => { const m = /(?:^#?|&)equipo=([A-Za-z0-9]{24})(?:&|$)/.exec(String(hash || '').replace(/^#/, '')); return m ? m[1] : ''; };
+
+// ---------- selector de usuario: apuntar en la cuenta de un trabajador ----------
+const withId = (l) => (l || []).filter((x) => x && typeof x === 'object' && x.id != null);
+/**
+ * Qué ha cambiado en la vista de un trabajador desde que se leyó de su cuenta (`snap`) hasta ahora (`now`).
+ * - add: lo NUEVO (y, en jornadas o en lo apuntado en esta sesión —`mine`—, lo cambiado): se puede subir.
+ * - blocked: lo que ya tenía y se ha borrado o cambiado: eso solo lo puede hacer el trabajador.
+ */
+export function guestChanges(snap, now, mine = new Set()) {
+  const out = { add: { mov: [], jor: [] }, blocked: [] };
+  for (const k of ['mov', 'jor']) {
+    const before = new Map(withId(snap[k]).map((x) => [x.id, stable(x)]));
+    const cur = new Map(withId(now[k]).map((x) => [x.id, x]));
+    for (const id of before.keys()) if (!cur.has(id)) out.blocked.push({ k, id, why: 'borrado' });
+    for (const [id, x] of cur) {
+      if (!before.has(id)) out.add[k].push(x);
+      else if (before.get(id) !== stable(x)) {
+        if (k === 'jor' || mine.has(id)) out.add[k].push(x);
+        else out.blocked.push({ k, id, why: 'cambiado' });
+      }
+    }
+  }
+  return out;
+}
+/** Junta registros en una lista por su id (los nuevos se añaden, los que ya estaban se sustituyen). */
+export function mergeRecords(list, items) {
+  const m = new Map(withId(list).map((x) => [x.id, x]));
+  for (const x of withId(items)) m.set(x.id, x);
+  return [...m.values()].sort((a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
+}
+/** Documentos de la nube a los que va cada registro («mov-2026-12», «jor-2026-12»). */
+export function groupByShard(add) {
+  const g = {};
+  for (const k of ['mov', 'jor']) for (const x of withId(add[k])) { const ym = String(x.f || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(ym)) (g[k + '-' + ym] ||= []).push(x); }
+  return g;
+}
+export { stable };

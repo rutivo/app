@@ -72,6 +72,16 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid != w && fresh(request.auth.uid)
         && exists(memberPath(request.auth.uid, w)) && get(memberPath(request.auth.uid, w)).data.on == true;
     }
+    // ¿Y además le ha dado permiso para apuntar en su caja y su jornada (selector de usuario)?
+    function teamWriter(w) {
+      return teamOwnerOf(w) && get(memberPath(request.auth.uid, w)).data.get('pm', {}).get('apuntar', false) == true;
+    }
+    // Permisos de un trabajador: solo estos, y solo sí/no
+    function validPerms(p) {
+      return p is map && p.keys().hasOnly(['apuntar', 'srv', 'fac', 'an'])
+        && (!('apuntar' in p) || p.apuntar is bool) && (!('srv' in p) || p.srv is bool)
+        && (!('fac' in p) || p.fac is bool) && (!('an' in p) || p.an is bool);
+    }
     // Email confirmado de quien pregunta (en minúsculas), o '' si no lo tiene
     function myEmail() {
       return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email is string
@@ -87,8 +97,15 @@ service cloud.firestore {
     // Datos de la app troceados: "meta", "cfg", "mov-2026-11", "fac-2026", "prv-all"…
     match /users/{uid}/data/{part} {
       allow read, delete: if owner(uid);
-      // Su titular: solo la caja y las jornadas de un mes (ni ajustes, ni facturas, ni clientes), solo leer
-      allow get: if teamOwnerOf(uid) && part.matches('^(mov|jor)-[0-9]{4}-[0-9]{2}$');
+      // Su titular: solo la caja y las jornadas de un mes (ni ajustes, ni facturas, ni clientes) y la marca de versión
+      allow get: if teamOwnerOf(uid) && (part.matches('^(mov|jor)-[0-9]{4}-[0-9]{2}$') || part == 'meta');
+      // …y, SOLO con el permiso «apuntar» activado para ese trabajador (él lo ve en su app), escribir en esa caja y jornada (como otro móvil
+      // suyo: con la marca de versión, para que su app lo junte). Nunca ajustes, facturas ni nada más; nunca borrar.
+      allow create, update: if teamWriter(uid)
+        && (part.matches('^(mov|jor)-[0-9]{4}-[0-9]{2}$') || part == 'meta')
+        && request.resource.data.keys().hasOnly(['j', 'ts'])
+        && (!('j' in request.resource.data) || (request.resource.data.j is string && request.resource.data.j.size() < 1000000))
+        && (!('ts' in request.resource.data) || request.resource.data.ts is number);
       allow create, update: if owner(uid)
         && part.matches('^(meta|cfg|(mov|srv|gas|huc|jor|prv|fac)-[0-9a-z-]{3,7})$')
         && request.resource.data.keys().hasOnly(['j', 'ts'])
@@ -214,9 +231,10 @@ service cloud.firestore {
         && request.resource.data.on == true
         && request.resource.data.desde == request.time
         && !existsAfter(invPath(request.resource.data.inv));
-      // El titular: nombre, apellidos, documento y activo/inactivo. Nunca el email, el alta ni la invitación.
+      // El titular: nombre, apellidos, documento, activo/inactivo y permisos. Nunca el email, el alta ni la invitación.
       allow update: if owner(t) && validPerson(request.resource.data) && request.resource.data.on is bool
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n', 'a', 'id', 'on']);
+        && (!('pm' in request.resource.data) || validPerms(request.resource.data.pm))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n', 'a', 'id', 'on', 'pm']);
       // Lo quitan el titular («eliminar») o el trabajador («salir del equipo»)
       allow delete: if owner(t) || owner(w);
     }

@@ -9,6 +9,7 @@ import { accountsEnabled } from './cuenta.js';
 import { $, bottomSheet, confirmTapTimed, onClick, toast } from '../dom.js';
 import { S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
+import { applyWorkerPerms, cacheMembers } from './selector.js';
 import { TEAM_PERIODS, cleanWorker, inviteFromHash, inviteUrl, newInviteCode, shardKeys, stepFor, teamRange, teamSeries, teamSummary } from '../equipo.js';
 
 const PENDING = 'equipoInv'; // invitación abierta en este móvil, pendiente de aceptar
@@ -55,6 +56,8 @@ async function load(force = false) {
     if (code) st.pending = !me.verified ? { unverified: true } : (await fb.readInvite(code)) || { invalid: true };
     try {
       [st.teams, st.members, st.invites] = await Promise.all([fb.myTeams(), fb.teamMembers(), fb.teamInvites()]);
+      cacheMembers(st.members); // para el selector de usuario
+      applyWorkerPerms(st.teams); // lo que tu titular te deja ver (si trabajas para alguien)
     } catch (e) {
       if (!denied(e)) throw e;
       st.rulesOld = true; // las reglas de Firebase aún no tienen «equipo»
@@ -106,7 +109,8 @@ function inviteCard() {
 function teamsCard() {
   if (!st.teams.length) return '';
   return st.teams.map((t) => '<div class="card"><b>🤝 Trabajas en el equipo de ' + esc(t.tn || 'tu titular') + '</b>' +
-    '<p class="mut">' + (t.on ? 'Tu titular ve tu caja y tus jornadas (solo verlas). Lo demás es solo tuyo.' : 'Tu titular te tiene en pausa: ahora no ve tus datos.') + '</p>' +
+    '<p class="mut">' + (t.on ? 'Tu titular ve tu caja y tus jornadas' + (t.pm && t.pm.apuntar ? ' y puede apuntar cobros y jornadas por ti (no borrar ni cambiar lo tuyo).' : ' (solo verlas).') + ' Lo demás es solo tuyo.' : 'Tu titular te tiene en pausa: ahora no ve tus datos.') + '</p>' +
+    (t.on && t.pm && ['srv', 'fac', 'an'].some((k) => t.pm[k] === false) ? '<p class="mut">Tu titular ha ocultado: ' + [['srv', 'Servicios'], ['fac', 'Facturas'], ['an', 'Análisis']].filter(([k]) => t.pm[k] === false).map(([, l]) => l).join(', ') + '.</p>' : '') +
     '<button type="button" class="sec" data-eqsalir="' + esc(t.t) + '">Salir del equipo</button></div>').join('');
 }
 
@@ -186,6 +190,7 @@ function manage() {
     '<small>' + esc(m.e) + (m.id ? ' · ' + esc(m.id) : '') + (m.desde ? ' · desde el ' + fd(new Date(m.desde).toISOString().slice(0, 10)) : '') + '</small>' +
     '<span class="tag' + (m.on ? ' ok' : '') + '">' + (m.on ? 'Activo' : 'Inactivo') + '</span>' +
     '<div><button type="button" class="small-btn sec" data-eqed="' + esc(m.uid) + '">✏️ Editar</button>' +
+    '<button type="button" class="small-btn sec" data-eqpm="' + esc(m.uid) + '">🔐 Permisos</button>' +
     '<button type="button" class="small-btn sec" data-eqon="' + esc(m.uid) + '">' + (m.on ? '🔴 Desactivar' : '🟢 Activar') + '</button>' +
     '<button type="button" class="small-btn sec" data-eqdel="' + esc(m.uid) + '">🗑 Eliminar</button></div></div></div>').join('');
   const inv = st.invites.map((v) => '<div class="it"><div>⏳ ' + esc(fullName(v)) + '<small>' + esc(v.e) + ' · ' + (v.exp > Date.now() ? 'pendiente, caduca el ' + fd(new Date(v.exp).toISOString().slice(0, 10)) : 'caducada') + '</small>' +
@@ -243,6 +248,33 @@ function shareInvite(v) {
   sheet.querySelector('#eqcopy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Enlace copiado ✓'); } catch { toast(url); } };
 }
 
+/** Permisos de un trabajador: si puedes apuntar por él (selector de usuario) y qué ve en su app. */
+function permsMember(m) {
+  const pm = { apuntar: false, srv: true, fac: true, an: true, ...(m.pm || {}) };
+  const sw = (k, t, sub) => '<label class="zn-sw"><input type="checkbox" data-pmk="' + k + '"' + (pm[k] ? ' checked' : '') + '><span><b>' + t + '</b><small>' + sub + '</small></span></label>';
+  const sheet = bottomSheet('<h2>🔐 Permisos de ' + esc(fullName(m)) + '</h2>' +
+    sw('apuntar', 'Puedo apuntar por él', 'Desde el selector de usuario, apuntar cobros y jornadas en SU cuenta. Nunca borrar ni cambiar lo suyo. Él lo ve en su app.') +
+    '<h3>Qué ve en su app</h3>' +
+    sw('srv', 'Servicios y transfers', 'Panel Transfer, próximos y lista de servicios.') +
+    sw('fac', 'Facturas', 'Crear y enviar facturas.') +
+    sw('an', 'Análisis', 'Gráficas, zonas y agentes.') +
+    '<small class="mut">Caja, jornada e inicio los tiene siempre.</small><button type="button" id="eqpmsave">Guardar permisos</button><button type="button" class="sec" data-close>Cerrar</button>');
+  sheet.querySelector('#eqpmsave').onclick = async () => {
+    const next = {};
+    sheet.querySelectorAll('[data-pmk]').forEach((i) => { next[i.dataset.pmk] = i.checked; });
+    try { await fb.teamUpdateMember(m.uid, { pm: next }); toast('🔐 Permisos de ' + m.n + ' guardados.'); sheet.querySelector('[data-close]').click(); load(true); }
+    catch { toast('No se pudo guardar. Revisa la conexión (o faltan las reglas nuevas de Firebase).'); }
+  };
+}
+
+/** Abre Equipo con la facturación de un trabajador (desde el selector). */
+export function showWorkerBilling(uid) {
+  ui.who = uid || '';
+  ui.bar = null;
+  go('eq');
+  load(true);
+}
+
 function editMember(m) {
   const sheet = bottomSheet('<h2>✏️ ' + esc(fullName(m)) + '</h2><form id="eqedit">' +
     '<label class="f" for="eqen">Nombre</label><input id="eqen" required maxlength="60" value="' + esc(m.n) + '">' +
@@ -293,6 +325,7 @@ export function initEquipo(showView) {
     if (!confirmTapTimed(el, '¿Seguro? Toca otra vez para salir', 'Tu titular dejará de ver tus datos.')) return;
     try { await fb.leaveTeam(el.dataset.eqsalir); toast('Has salido del equipo.'); load(true); } catch { toast('No se pudo. Revisa la conexión.'); }
   });
+  onClick('[data-eqpm]', (el) => { const m = st.members.find((x) => x.uid === el.dataset.eqpm); if (m) permsMember(m); });
   onClick('[data-eqed]', (el) => { const m = st.members.find((x) => x.uid === el.dataset.eqed); if (m) editMember(m); });
   onClick('[data-eqon]', async (el) => {
     const m = st.members.find((x) => x.uid === el.dataset.eqon);

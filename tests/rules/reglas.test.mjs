@@ -214,6 +214,38 @@ await t('equipo: eliminada, el titular YA NO lee a Ana', assertFails(getDoc(doc(
 await t('equipo: NO apuntarse «en el equipo de» sin estarlo', assertFails(setDoc(doc(W2, 'users', 'w2', 'equipo', 'otro'), { tn: 'X' })));
 await t('equipo: el titular cancela una invitación', assertSucceeds(setDoc(doc(T, 'invitaciones', I3), inv()).then(() => deleteDoc(doc(T, 'invitaciones', I3)))));
 
+// ---------- SELECTOR DE USUARIO: el titular apunta por su trabajador solo con permiso ----------
+const W5 = who('w5', 'eva@ejemplo.com');
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, 'equipos/tit/miembros/w5'), { n: 'Eva', e: 'eva@ejemplo.com', on: true, inv: I3 });
+  await setDoc(doc(db, 'users/w5/data/mov-2026-12'), { j: '[]' });
+  await setDoc(doc(db, 'users/w5/data/meta'), { ts: 1 });
+  await setDoc(doc(db, 'users/w5/data/cfg'), { j: '{}' });
+});
+const evaMov = (db) => doc(db, 'users', 'w5', 'data', 'mov-2026-12');
+await t('selector: el titular lee la marca de versión de Eva', assertSucceeds(getDoc(doc(T, 'users', 'w5', 'data', 'meta'))));
+await t('selector: SIN permiso, el titular NO apunta en la caja de Eva', assertFails(setDoc(evaMov(T), { j: '[{"id":"x","i":20}]' })));
+await t('selector: el titular le da (y se da) el permiso «apuntar»', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { pm: { apuntar: true, fac: false } }, { merge: true })));
+await t('selector: NO permisos inventados', assertFails(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { pm: { admin: true } }, { merge: true })));
+await t('selector: NO permisos que no sean sí/no', assertFails(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { pm: { apuntar: 'si' } }, { merge: true })));
+await t('selector: Eva NO se cambia los permisos', assertFails(setDoc(doc(W5, 'equipos', 'tit', 'miembros', 'w5'), { pm: { fac: true } }, { merge: true })));
+await t('selector: con permiso, el titular apunta en la caja de Eva (transacción con la marca de versión)', assertSucceeds(runTransaction(T, async (tx) => {
+  await tx.get(doc(T, 'users', 'w5', 'data', 'meta'));
+  await tx.get(evaMov(T));
+  tx.set(evaMov(T), { j: '[{"id":"x","i":20}]' });
+  tx.set(doc(T, 'users', 'w5', 'data', 'meta'), { ts: 2 });
+})));
+await t('selector: …y en su jornada de un mes', assertSucceeds(setDoc(doc(T, 'users', 'w5', 'data', 'jor-2026-12'), { j: '[]' })));
+await t('selector: NUNCA en sus ajustes', assertFails(setDoc(doc(T, 'users', 'w5', 'data', 'cfg'), { j: '{}' })));
+await t('selector: NUNCA en sus facturas', assertFails(setDoc(doc(T, 'users', 'w5', 'data', 'fac-2026'), { j: '[]' })));
+await t('selector: NUNCA borrar su caja', assertFails(deleteDoc(evaMov(T))));
+await t('selector: NUNCA campos raros', assertFails(setDoc(evaMov(T), { j: '[]', otro: 1 })));
+await t('selector: otro conductor NO apunta en la caja de Eva', assertFails(setDoc(evaMov(u1), { j: '[]' })));
+await t('selector: desactivada, el titular ya NO apunta', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { on: false }, { merge: true })).then(() => assertFails(setDoc(evaMov(T), { j: '[]' }))));
+await t('selector: quitado el permiso (y activa), ya NO apunta', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { on: true, pm: { apuntar: false } }, { merge: true })).then(() => assertFails(setDoc(evaMov(T), { j: '[]' }))));
+await t('selector: Eva sigue con su caja (la de verdad)', assertSucceeds(setDoc(evaMov(W5), { j: '[{"id":"x","i":20}]' })));
+
 await env.cleanup();
 console.log(res.filter(Boolean).length + '/' + res.length + ' passed');
 process.exit(res.every(Boolean) ? 0 : 1);

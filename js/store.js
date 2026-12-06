@@ -76,8 +76,16 @@ export function loadLocal() {
   if (S.cfg.iva === undefined) S.cfg.iva = 10;
 }
 
+// Selector de usuario: mientras el titular VE a un trabajador, S tiene los datos de ese trabajador.
+// Entonces nada se guarda en este móvil ni en tu cuenta: cada «guardar» lo decide perfil.js
+// (subir lo nuevo a la cuenta del trabajador, si hay permiso). Así nunca se mezclan los datos.
+let guest = null;
+export function setGuest(g) { guest = g; }
+export const isGuest = () => !!guest;
+
 /** Guarda en local sin marcar cambio (tras cargar de la nube). */
 export function writeLocal() {
+  if (guest) return true; // viendo a un trabajador: lo tuyo sigue intacto en el móvil
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(S));
     return true;
@@ -97,6 +105,7 @@ export function setSaveListener(fn) {
  * (ni en el dispositivo ni en la cuenta).
  */
 export function save() {
+  if (guest) return guest.save() !== false;
   S.ts = Date.now();
   const ok = writeLocal();
   const cloud = onSaved();
@@ -111,7 +120,7 @@ export function clearLocal() {
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
     for (const k of keys) {
-      if (k === STORAGE_KEY || k.startsWith(PHOTO_PREFIX) || k === 'avFired' || k === BACKUP_KEY || k === MIGRATED_KEY || k === 'fotosNube' || k === 'bloqueo' || k === 'bloqueoFallos') localStorage.removeItem(k);
+      if (k === STORAGE_KEY || k.startsWith(PHOTO_PREFIX) || k === 'avFired' || k === BACKUP_KEY || k === MIGRATED_KEY || k === 'fotosNube' || k === 'bloqueo' || k === 'bloqueoFallos' || k === 'equipoMiembros' || k === 'equipoPermisos') localStorage.removeItem(k);
     }
   } catch {
     /* sin almacenamiento */

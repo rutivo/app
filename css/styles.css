@@ -1977,3 +1977,31 @@ body.en-open { overflow: hidden; }
 .eq-t { min-width: 520px; }
 .eq-t tr.tot td { font-weight: 700; border-top: 1px solid rgba(70, 150, 255, .35); }
 #eq .it .tag { margin-right: 6px; }
+
+/* ---------- Selector de usuario: «USUARIO ACTUAL» (mismo estilo que el resto) ---------- */
+.perfil-bar { position: sticky; top: calc(4px + env(safe-area-inset-top, 0px)); z-index: 8; display: flex; gap: 8px; align-items: center; margin: 0 52px 10px 0; }
+.perfil-bar[hidden] { display: none; }
+.perfil-btn { flex: 1; display: flex; align-items: center; gap: 10px; margin: 0; padding: 7px 12px; border-radius: 16px; text-align: left; background: var(--card, rgba(10, 24, 60, .75)) !important; color: inherit !important; border: 1px solid rgba(70, 150, 255, .35); box-shadow: none !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); min-width: 0; }
+.perfil-btn .pf-ico { font-size: 20px; }
+.perfil-btn .pf-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.perfil-btn .pf-txt small { font-size: 10px; letter-spacing: .08em; color: var(--mut, #8fa9cf); }
+.perfil-btn .pf-txt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perfil-btn .pf-tag { font-style: normal; font-size: 11px; }
+.perfil-btn .pf-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.perfil-bar.otro .perfil-btn { border-color: #f59e0b; box-shadow: 0 0 0 1px #f59e0b inset, 0 0 18px rgba(245, 158, 11, .25) !important; }
+.perfil-bar.otro .pf-tag { color: #fbbf24; }
+.perfil-back { margin: 0; padding: 10px; border-radius: 14px; white-space: nowrap; font-size: 12.5px; width: auto; flex: none; }
+.pf-wait { font-size: 18px; }
+.pf-list { display: grid; gap: 8px; margin: 8px 0 12px; }
+.pf-item { display: flex; flex-direction: column; align-items: flex-start; margin: 0; padding: 11px 14px; border-radius: 14px; text-align: left; background: var(--card, rgba(10, 24, 60, .55)) !important; color: inherit !important; border: 1px solid rgba(70, 150, 255, .25); box-shadow: none !important; }
+.pf-item small { color: var(--mut, #8fa9cf); font-size: 12px; font-weight: 400; }
+.pf-item.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset !important; }
+.pf-item[disabled] { opacity: .5; }
+.pf-admin { display: grid; gap: 6px; }
+.pf-admin button { margin: 0; }
+/* Viendo a un trabajador: solo lo que es suyo (caja, jornada, inicio, análisis); lo tuyo, escondido */
+body.perfil-otro .tabs [data-v="sv"], body.perfil-otro .segnav [data-v="ga"], body.perfil-otro .mas-list [data-v="fa"],
+body.perfil-otro .mas-list [data-mas="prv"], body.perfil-otro .mas-list [data-mas="cu"], body.perfil-otro .mas-list [data-mas="seg"],
+body.perfil-otro .mas-list [data-mas="logo"], body.perfil-otro .mas-list [data-mas="bk"], body.perfil-otro #acctbtn { display: none !important; }
+/* App del trabajador: lo que su titular no le deja ver */
+body.sin-srv .tabs [data-v="sv"], body.sin-fac .mas-list [data-v="fa"], body.sin-an .tabs [data-v="an"] { display: none !important; }
