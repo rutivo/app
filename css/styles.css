@@ -2005,3 +2005,4 @@ body.perfil-otro .mas-list [data-mas="prv"], body.perfil-otro .mas-list [data-ma
 body.perfil-otro .mas-list [data-mas="logo"], body.perfil-otro .mas-list [data-mas="bk"], body.perfil-otro #acctbtn { display: none !important; }
 /* App del trabajador: lo que su titular no le deja ver */
 body.sin-srv .tabs [data-v="sv"], body.sin-fac .mas-list [data-v="fa"], body.sin-an .tabs [data-v="an"] { display: none !important; }
+.pf-pend { opacity: .7; border-style: dashed !important; }

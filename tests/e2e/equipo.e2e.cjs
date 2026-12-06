@@ -60,6 +60,17 @@ const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now()
     ok('3 · las dos invitaciones salen como pendientes', /⏳ Ana García ana@ejemplo\.com · pendiente/.test(t) && /⏳ Luis Pérez luis@ejemplo\.com · pendiente/.test(t), t.slice(-300));
     ok('4 · en la nube: dos invitaciones del titular y nadie en el equipo aún', [...store.db.keys()].filter((k) => k.startsWith('invitaciones/')).length === 2 && ![...store.db.keys()].some((k) => k.startsWith('equipos/')));
 
+    // 2b · «Cambiar de usuario» está en Más aunque nadie haya aceptado aún (y dice quién está pendiente)
+    await T.page.evaluate(() => document.querySelector('.tabs [data-v="mas"]').click());
+    await T.page.waitForTimeout(300);
+    const masItem = await T.page.evaluate(() => { const b = document.querySelector('#masperfil'); return b && !b.hidden ? b.innerText.replace(/\s+/g, ' ') : ''; });
+    ok('4b · en Más sale «Cambiar de usuario» aunque aún no haya trabajadores', /Cambiar de usuario/.test(masItem) && /aún sin trabajadores/.test(masItem), masItem);
+    await T.page.click('#masperfil');
+    await T.page.waitForSelector('.bsheet .pf-list');
+    const sel = await T.page.evaluate(() => document.querySelector('.bsheet').innerText.replace(/\s+/g, ' '));
+    ok('4c · el selector dice que Ana y Luis están pendientes de aceptar, y deja añadir', /Ana García Invitación pendiente/.test(sel) && /Luis Pérez Invitación pendiente/.test(sel) && /Añadir usuario/.test(sel), sel.slice(0, 260));
+    await T.page.click('.bsheet [data-close]');
+
     // 3 · Cada trabajador, en SU móvil y con SU cuenta, abre el enlace y acepta
     const A = await device(browser, app, store, { uid: 'w1', email: 'ana@ejemplo.com', verified: true, local: base('Ana'), hash: '#equipo=' + codeOf(mailAna) });
     await ready(A);

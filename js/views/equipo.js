@@ -9,7 +9,7 @@ import { accountsEnabled } from './cuenta.js';
 import { $, bottomSheet, confirmTapTimed, onClick, toast } from '../dom.js';
 import { S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
-import { applyWorkerPerms, cacheMembers } from './selector.js';
+import { applyWorkerPerms, cacheInvites, cacheMembers } from './selector.js';
 import { TEAM_PERIODS, cleanWorker, inviteFromHash, inviteUrl, newInviteCode, shardKeys, stepFor, teamRange, teamSeries, teamSummary } from '../equipo.js';
 
 const PENDING = 'equipoInv'; // invitación abierta en este móvil, pendiente de aceptar
@@ -56,6 +56,7 @@ async function load(force = false) {
     if (code) st.pending = !me.verified ? { unverified: true } : (await fb.readInvite(code)) || { invalid: true };
     try {
       [st.teams, st.members, st.invites] = await Promise.all([fb.myTeams(), fb.teamMembers(), fb.teamInvites()]);
+      cacheInvites(st.invites);
       cacheMembers(st.members); // para el selector de usuario
       applyWorkerPerms(st.teams); // lo que tu titular te deja ver (si trabajas para alguien)
     } catch (e) {
