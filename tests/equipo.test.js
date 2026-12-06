@@ -83,6 +83,9 @@ test('invitaciones: código secreto, datos limpios y enlace', () => {
   assert.match(cleanWorker({ n: 'Yo', e: 'yo@b.es' }, 'YO@b.es').error, /tu email/);
   const code = 'AbCdEfGhIjKlMnOpQrStUvWx';
   assert.equal(inviteUrl('https://rutivo.github.io/app/#algo', code), 'https://rutivo.github.io/app/#equipo=' + code);
+  // App instalada en la pantalla de inicio (se abre como index.html): antes salía «index.html/#…» → error 404
+  assert.equal(inviteUrl('https://rutivo.github.io/app/index.html', code), 'https://rutivo.github.io/app/#equipo=' + code);
+  assert.equal(inviteUrl('https://rutivo.github.io/app/index.html?source=pwa#x', code), 'https://rutivo.github.io/app/#equipo=' + code);
   assert.equal(inviteFromHash('#equipo=' + code), code);
   assert.equal(inviteFromHash('#equipo=corto'), '');
 });

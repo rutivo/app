@@ -133,7 +133,8 @@ export function cleanWorker({ n = '', a = '', id = '', e = '' } = {}, mine = '')
 }
 
 /** Enlace de invitación (se abre la app y acepta quien tenga ese email). */
-export const inviteUrl = (base, code) => base.replace(/[#?].*$/, '').replace(/\/?$/, '/') + '#equipo=' + code;
+// La carpeta de la app, aunque se abra como «…/index.html?…» (app instalada en la pantalla de inicio)
+export const inviteUrl = (base, code) => new URL('./', base.replace(/[#?].*$/, '')).href + '#equipo=' + code;
 /** Código de invitación de una dirección («…#equipo=CÓDIGO»), o ''. */
 export const inviteFromHash = (hash) => { const m = /(?:^#?|&)equipo=([A-Za-z0-9]{24})(?:&|$)/.exec(String(hash || '').replace(/^#/, '')); return m ? m[1] : ''; };
 
