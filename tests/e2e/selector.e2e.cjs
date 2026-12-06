@@ -36,8 +36,13 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     await ready(T);
     const bar = () => p.evaluate(() => { const b = document.querySelector('#perfilbar'); return b && !b.hidden ? b.innerText.replace(/\s+/g, ' ') : ''; });
     const caja = async () => { await p.evaluate(() => document.querySelector('.tabs [data-v="hoy"]').click()); await p.waitForTimeout(300); return p.evaluate(() => document.querySelector('#lm').innerText.replace(/\s+/g, ' ') + ' | ' + document.querySelector('#res').innerText.replace(/\s+/g, ' ')); };
+    // El selector: en Más («Cambiar de usuario»); viendo a un trabajador, también en la barra de arriba
+    const openSel = async () => {
+      if (await p.isVisible('#perfilbtn')) await p.click('#perfilbtn');
+      else { await p.evaluate(() => document.querySelector('.tabs [data-v="mas"]').click()); await p.waitForTimeout(250); await p.click('#masperfil'); }
+    };
     const pick = async (uid) => {
-      await p.click('#perfilbtn');
+      await openSel();
       await p.waitForSelector('.bsheet [data-pf]', { timeout: 5000 });
       await p.click('.bsheet [data-pf="' + uid + '"]');
       await p.waitForTimeout(1200);
@@ -46,9 +51,11 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     const cloudOf = (uid) => { const d = store.db.get('users/' + uid + '/data/mov-' + MONTH); return d ? JSON.parse(d.j) : []; };
 
     // 1 · La barra con el usuario actual
-    await until(async () => /ALEJANDRO/.test(await bar()));
-    ok('1 · arriba sale «USUARIO ACTUAL: ALEJANDRO» (el titular con equipo)', /USUARIO ACTUAL ALEJANDRO/.test(await bar()), await bar());
-    await p.click('#perfilbtn');
+    await p.evaluate(() => document.querySelector('.tabs [data-v="mas"]').click());
+    await until(() => p.isVisible('#masperfil'));
+    const item = await p.evaluate(() => document.querySelector('#masperfil').innerText.replace(/\s+/g, ' '));
+    ok('1 · en Más sale «Cambiar de usuario · Usuario actual: Alejandro (administrador) · 3 trabajadores»; arriba nada', /Cambiar de usuario/.test(item) && /Usuario actual: Alejandro \(administrador\) · 3 trabajadores/.test(item) && (await bar()) === '', item);
+    await p.click('#masperfil');
     await p.waitForSelector('.bsheet [data-pf]');
     const list = await p.evaluate(() => [...document.querySelectorAll('.bsheet .pf-item')].map((b) => b.innerText.replace(/\s+/g, ' ') + (b.disabled ? ' [no]' : '')));
     ok('2 · el selector lista: Alejandro (Administrador), Ana, Luis y Eva (inactiva, no se puede elegir)', list.length === 4 && /Alejandro.*Administrador/.test(list[0]) && list.some((x) => /Ana García.*solo ver/.test(x)) && list.some((x) => /Luis Pérez.*puedes apuntar/.test(x)) && list.some((x) => /Eva Ruiz.*Inactivo.*\[no\]/.test(x)), JSON.stringify(list));
@@ -92,7 +99,7 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     await p.click('#perfilbar [data-pf=""]');
     await p.waitForTimeout(800);
     c = await caja();
-    ok('14 · «Mi perfil»: vuelvo a ALEJANDRO con mis 100 € (ni Ana ni Luis)', /USUARIO ACTUAL ALEJANDRO/.test(await bar()) && /100,00/.test(c) && !/Parada|Emisora/.test(c), c.slice(0, 160));
+    ok('14 · «Mi perfil»: vuelvo a lo mío (la barra naranja desaparece) con mis 100 € (ni Ana ni Luis)', (await bar()) === '' && /100,00/.test(c) && !/Parada|Emisora/.test(c), c.slice(0, 160));
     ok('15 · lo mío en el móvil, exactamente igual que antes de cambiar', JSON.parse(await p.evaluate(() => localStorage.getItem('cajaTransfer'))).mov.map((m) => m.id).join() === JSON.parse(mine0).mov.map((m) => m.id).join());
     await sleep(2500);
     const myCloud = cloudOf('tit');
@@ -116,7 +123,7 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     ok('20 · Luis (trabajador) no tiene selector: solo es él', !(await L.page.evaluate(() => { const b = document.querySelector('#perfilbar'); return b && !b.hidden; })));
 
     // 7 · Permisos de lo que ve el trabajador en su app (desde el selector → Gestionar permisos)
-    await p.click('#perfilbtn');
+    await openSel();
     await p.waitForSelector('.bsheet [data-pfgo="perm"]');
     await p.click('.bsheet [data-pfgo="perm"]');
     await p.waitForSelector('#eq [data-eqpm="w1"]', { timeout: 10000 });
@@ -153,7 +160,7 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     // 8 · Cerrar y abrir la app del titular: todo en su sitio
     await p.reload(); await p.waitForTimeout(2500);
     c = await caja();
-    ok('23 · al volver a abrir, el titular está en SU perfil con sus datos', /USUARIO ACTUAL ALEJANDRO/.test(await bar()) && /100,00/.test(c));
+    ok('23 · al volver a abrir, el titular está en SU perfil con sus datos', (await bar()) === '' && /100,00/.test(c));
     ok('24 · sin errores en ninguna app', ![T, L, A].some((d) => d.page.errors.length), [T, L, A].map((d) => d.page.errors.join(' | ')).join(' / '));
   } finally {
     await browser.close();

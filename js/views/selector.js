@@ -43,13 +43,21 @@ function paintPerms() {
   if (hidden) go('in');
 }
 
-/** Pinta la barra (solo si tienes trabajadores o estás viendo a uno). */
+/**
+ * El selector está en Más («🔄 Cambiar de usuario», si tienes trabajadores). Arriba solo sale la barra
+ * mientras ves a un trabajador (naranja, con su nombre y «Mi perfil»): así nunca te confundes de usuario.
+ */
 export function paintBar() {
   const bar = $('#perfilbar');
   if (!bar) return;
   const p = currentProfile();
   const members = read(MEMBERS, []);
-  if (!p && !members.length) { bar.hidden = true; return; }
+  const item = $('#masperfil');
+  if (item) {
+    item.hidden = !p && !members.length;
+    $('#masperfilsub').textContent = 'Usuario actual: ' + (p ? p.name : me() + ' (administrador)') + ' · ' + members.length + (members.length === 1 ? ' trabajador' : ' trabajadores');
+  }
+  if (!p) { bar.hidden = true; return; }
   bar.hidden = false;
   bar.classList.toggle('otro', !!p);
   bar.innerHTML = '<button type="button" class="perfil-btn" id="perfilbtn" aria-haspopup="dialog">' +
@@ -114,6 +122,7 @@ export function initSelector(showView, workerBilling) {
   onProfileChange(paintBar);
   let first = true;
   window.addEventListener('rutivo:sync', () => { if (first) { first = false; refresh(); } });
+  onClick('#masperfil', () => { refresh(); openSheet(); });
   onClick('#perfilbtn', () => { refresh().then(() => { if (document.querySelector('.bsheet[data-pfsheet]')) { closeSheet(); openSheet(); } }); openSheet(); });
   onClick('[data-pf]', (el) => { if (!el.disabled) choose(el.dataset.pf); });
   onClick('[data-pfgo]', (el) => {
