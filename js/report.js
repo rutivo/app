@@ -17,7 +17,8 @@ export function quarterData(state, q) {
     q, movs, gas, invoices, iva,
     income: r2(c.in), base, vat: r2(c.in - base), expenses: r2(c.out),
     card: r2(c.inCard), cash: r2(c.inCash),
-    fuel: r2(sum(gas, (g) => g.i)), fuelLiters: r2(sum(gas, (g) => g.l || 0)),
+    fuel: r2(sum(gas, (g) => g.i)), fuelLiters: r2(sum(gas.filter((g) => g.ty !== 'electrica'), (g) => g.l || 0)),
+    fuelKwh: r2(sum(gas.filter((g) => g.ty === 'electrica'), (g) => g.l || 0)),
     invoiced: r2(sum(invoices, (f) => invoiceTotals(f).t)),
   };
 }
@@ -32,7 +33,7 @@ export function quarterCsv(state, q) {
     row(['Base imponible', money(d.base)]),
     row(['IVA ' + d.iva + '%', money(d.vat)]),
     row(['Gastos', money(d.expenses)]),
-    row(['Gasolina', money(d.fuel), r2(d.fuelLiters) + ' L']),
+    row(['Combustible', money(d.fuel), r2(d.fuelLiters) + ' L' + (d.fuelKwh ? ' · ' + r2(d.fuelKwh) + ' kWh' : '')]),
     row(['Facturas emitidas', money(d.invoiced)]),
     '',
     row(['Movimientos']),
@@ -43,9 +44,9 @@ export function quarterCsv(state, q) {
     row(['Número', 'Fecha', 'Cliente', 'NIF cliente', 'Base', 'IVA', 'Total']),
     ...d.invoices.map((f) => { const t = invoiceTotals(f); return row([f.num, fd(f.fecha), f.cl.nom, f.cl.nif, money(t.b), money(t.v), money(t.t)]); }),
     '',
-    row(['Gasolina']),
-    row(['Fecha', 'Gasolinera', 'Litros', 'Pago', 'Importe']),
-    ...d.gas.map((g) => row([fd(g.f), g.s || '', g.l || '', g.p, money(g.i)])),
+    row(['Combustible']),
+    row(['Fecha', 'Gasolinera', 'Tipo', 'Litros / kWh', 'Pago', 'Importe']),
+    ...d.gas.map((g) => row([fd(g.f), g.s || '', { gasolina: 'Gasolina', diesel: 'Diésel', glp: 'GLP', electrica: 'Carga eléctrica' }[g.ty] || '', g.l ? g.l + (g.ty === 'electrica' ? ' kWh' : ' L') : '', g.p, money(g.i)])),
   ];
   return '﻿' + lines.join('\r\n');
 }

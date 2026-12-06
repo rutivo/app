@@ -297,7 +297,7 @@ export function isWrite(t) {
 }
 
 const EXPENSES = [
-  [/gasolina|gasoil|gasoleo|diesel|combustible|reposta|repostado|reposte|repostaje|echado|eche/, 'Gasolina'], [/peaje|autopista|ap ?7/, 'Peaje'],
+  [/gasolina|gasoil|gasoleo|diesel|combustible|\bglp\b|autogas|carga electrica|recarga electrica|recarga del coche|reposta|repostado|reposte|repostaje|echado|eche/, 'Gasolina'], [/peaje|autopista|ap ?7/, 'Peaje'],
   [/parking|aparcamiento|aparcar|garaje|cochera|parquimetro|zona azul/, 'Parking'], [/lavado|lavar|lavadero|lavacoches|tunel de lavado|aspirado/, 'Lavado'], [/\bitv\b/, 'ITV'],
   [/taller|mecanico|revision|aceite|neumatico|rueda|frenos|bateria|pinchazo|chapa|pintura|embrague|filtro/, 'Taller'], [/comida|almuerzo|desayuno|cena|cafe|bocadillo|menu|merienda|tapa|pincho|refresco|bebida|\bagua\b/, 'Comida'],
   [/gestor|gestoria|asesoria|asesor/, 'Gestoría'],
@@ -379,7 +379,7 @@ export function conceptOf(original, state = null) {
   t = ws.join(' ');
   if (!t || t.split(' ').length > 7) return '';
   const words = learnFix(t.split(' '), state);
-  if (words.length === 1 && /^(gasoil|diesel|combustible|gasolina|gasofa|repostado|repostar|reposte|repostaje)$/.test(words[0])) return 'Gasolina';
+  if (words.length === 1 && /^(gasoil|diesel|combustible|gasolina|gasofa|glp|autogas|repostado|repostar|reposte|repostaje)$/.test(words[0])) return 'Gasolina';
   // Si dices un concepto que ya usaste (aunque se oiga un poco distinto), se escribe igual que siempre
   if (state && state.mov) {
     const key = (x) => normalize(x).replace(/[^a-z0-9]/g, '');
@@ -709,10 +709,12 @@ function answer(t, state, now, helpers) {
     const fuel = false;
     const income = INCOMES.find(([re]) => re.test(t));
     const said = conceptOf(helpers.original || t, state);
-    const c = said || (expense ? (cat ? cat[1] : 'Gasto') : income ? income[1] : 'Carrera');
+    const ty0 = /\b(glp|autogas)\b/.test(t) ? 'glp' : /carga electrica|recarga|\bkwh\b/.test(t) ? 'electrica' : '';
+    const fuelC = ty0 && cat && cat[1] === 'Gasolina' && (!said || /^(gasolina|carga( el[eé]ctrica)?|recarga|glp|autog[aá]s)$/i.test(said.trim())) ? (ty0 === 'glp' ? 'Combustible (GLP)' : 'Combustible (carga eléctrica)') : '';
+    const c = fuelC || said || (expense ? (cat ? cat[1] : 'Gasto') : income ? income[1] : 'Carrera');
     const type = expense || fuel ? 'out' : 'in';
     // Gasolina: también va a la pantalla Gasolina (con los litros si los dices)
-    const gas = type === 'out' && cat && cat[1] === 'Gasolina' ? { l: litersOf(t), s: '', ty: /\b(diesel|gasoil|gasoleo)\b/.test(t) ? 'diesel' : /\bgasolina\b/.test(t) ? 'gasolina' : '' } : null;
+    const gas = type === 'out' && cat && cat[1] === 'Gasolina' ? { l: litersOf(t), s: '', ty: ty0 || (/\b(diesel|gasoil|gasoleo)\b/.test(t) ? 'diesel' : /\bgasolina\b/.test(t) ? 'gasolina' : '') } : null;
     const base = { f: day, t: type, i: r2(amount), c };
     // Cobrado en dos partes: «60 en efectivo y 40 con tarjeta», «la mitad en cada uno»
     const parts = payParts(t, amount);
@@ -795,7 +797,7 @@ function answer(t, state, now, helpers) {
   if (/(rentab|margen|beneficio|me sale a cuenta|gano (por|a la) (hora|kilometro)|cuanto gano por)/.test(t)) {
     const p = periodOf(t, day, 'mes');
     const m = money(state, p);
-    const fuel = r2(sum(state.mov.filter((x) => x.t === 'out' && inRange(x.f, p) && /^gasolina/i.test(x.c || '')), (x) => x.i));
+    const fuel = r2(sum(state.mov.filter((x) => x.t === 'out' && inRange(x.f, p) && /^(gasolina|combustible)/i.test(x.c || '')), (x) => x.i));
     const jor = (state.jor || []).filter((j) => inRange(j.f, p));
     const km = r2(sum(jor, (j) => (j.kf > j.ki ? j.kf - j.ki : 0)));
     const h = r2(sum(jor, (j) => hoursOf(j) || 0));
@@ -892,7 +894,7 @@ function answer(t, state, now, helpers) {
     // ya tiene su gasto en la caja, y también cuenta lo apuntado a mano en la caja)
     const total = r2(sum(state.mov.filter((m) => m.t === 'out' && inRange(m.f, p) && categoryOf(m.c) === 'gasolina'), (m) => m.i));
     const list = (state.gas || []).filter((g) => inRange(g.f, p));
-    const withL = list.filter((g) => +g.l > 0);
+    const withL = list.filter((g) => +g.l > 0 && g.ty !== 'electrica'); // las recargas van en kWh
     const liters = r2(sum(withL, (g) => +g.l));
     const perL = liters ? sum(withL, (g) => g.i) / liters : 0;
     return reply('⛽ Gasolina ' + p.label + ': **' + eur(total) + '**' + (liters ? ' · ' + String(liters).replace('.', ',') + ' L' : '') + ' · ' + list.length + (list.length === 1 ? ' ticket' : ' tickets') + (liters ? ' · ' + eur(perL) + '/L de media' : ''),

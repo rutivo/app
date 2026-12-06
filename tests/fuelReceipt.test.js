@@ -44,3 +44,9 @@ test('combustible del ticket: diésel o gasolina (y nada si no lo pone)', () => 
   assert.equal(parseFuelReceipt('SHELL\nSP95 E10\nTOTAL 55,00').fuel, 'gasolina');
   assert.equal(parseFuelReceipt('GALP\nTOTAL 55,00').fuel, '');
 });
+
+test('GLP (autogás) y carga eléctrica (con sus kWh)', () => {
+  assert.equal(parseFuelReceipt('REPSOL\nAUTOGAS GLP\n40,10 L\nTOTAL 38,50 €').fuel, 'glp');
+  const ev = parseFuelReceipt('IBERDROLA\nRECARGA VEHICULO ELECTRICO\nENERGIA 32,40 kWh\nTOTAL 14,26 €');
+  assert.deepEqual([ev.fuel, ev.liters, ev.amount], ['electrica', 32.4, 14.26]);
+});

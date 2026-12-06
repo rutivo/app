@@ -39,7 +39,9 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await toGas();
 
     const opts = await page.$$eval('#gt option', (o) => o.map((x) => x.value + ':' + x.textContent));
-    ok('1 · hay un selector de combustible con Gasolina y Diésel', opts.join('|') === 'gasolina:⛽ Gasolina|diesel:🛢️ Diésel', opts.join('|'));
+    ok('1 · hay un selector de combustible con Gasolina, Diésel, GLP y Carga eléctrica', opts.join('|') === 'gasolina:⛽ Gasolina|diesel:🛢️ Diésel|glp:🔥 GLP (autogás)|electrica:⚡ Carga eléctrica', opts.join('|'));
+    const names = await page.evaluate(() => [document.querySelector('.segnav [data-v="ga"]').textContent, document.querySelector('#v-ga h1').textContent]);
+    ok('1b · la pestaña y la pantalla se llaman «Combustible»', names[0] === '⛽ Combustible' && names[1] === 'Combustible del vehículo', JSON.stringify(names));
     ok('2 · por defecto, Gasolina', (await page.inputValue('#gt')) === 'gasolina');
     let list = await page.textContent('#lg');
     ok('3 · un ticket antiguo (sin combustible) se ve igual que antes', /Cepsa/.test(list) && !/Diésel|Gasolina ·/.test(list), list.replace(/\s+/g, ' ').slice(0, 120));
@@ -54,7 +56,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     const g = d.gas.find((x) => x.s === 'Repsol');
     ok('4 · el ticket se guarda como diésel', g && g.ty === 'diesel' && g.i === 50 && g.l === 30, JSON.stringify(g));
     const m = d.mov.find((x) => g && x.id === g.mid);
-    ok('5 · y en la Caja sale como gasto «Gasolina (diésel): Repsol» de 50 €', m && m.c === 'Gasolina (diésel): Repsol' && m.t === 'out' && m.i === 50, JSON.stringify(m));
+    ok('5 · y en la Caja sale como gasto «Combustible (diésel): Repsol» de 50 €', m && m.c === 'Combustible (diésel): Repsol' && m.t === 'out' && m.i === 50, JSON.stringify(m));
     list = await page.textContent('#lg');
     ok('6 · en la lista pone «Diésel»', /Repsol[\s\S]*Diésel · 30 L/.test(list), list.replace(/\s+/g, ' ').slice(0, 160));
     ok('7 · el selector se queda en Diésel para el siguiente ticket', (await page.inputValue('#gt')) === 'diesel');
@@ -67,13 +69,27 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.waitForTimeout(400);
     d = await data();
     const g2 = d.gas.find((x) => x.i === 20);
-    ok('9 · un ticket de gasolina se guarda como gasolina (concepto de Caja de siempre)', g2 && g2.ty === 'gasolina' && d.mov.find((x) => x.id === g2.mid).c === 'Gasolina', JSON.stringify(g2));
+    ok('9 · un ticket de gasolina se guarda como gasolina («Combustible (gasolina)» en la Caja)', g2 && g2.ty === 'gasolina' && d.mov.find((x) => x.id === g2.mid).c === 'Combustible (gasolina)', JSON.stringify(g2));
     const sum2 = await page.textContent('#gres');
     ok('10 · con los dos tipos en el mes, el resumen los separa', /gasolina 20,00\s€ · diésel 50,00\s€/.test(sum2), sum2.replace(/\s+/g, ' '));
 
     await page.reload(); await page.waitForTimeout(1200);
     await toGas();
     ok('11 · tras cerrar y abrir la app, recuerda el último combustible (Gasolina)', (await page.inputValue('#gt')) === 'gasolina');
+    // Carga eléctrica: en kWh (no litros) y aparte en el resumen
+    await page.selectOption('#gt', 'electrica');
+    ok('11b · con «Carga eléctrica» la casilla pasa de Litros a kWh', (await page.textContent('#gllab')) === 'kWh');
+    await page.fill('#gi', '12'); await page.fill('#gl', '30'); await page.fill('#gs', 'Iberdrola');
+    await page.evaluate(() => document.querySelector('#fg').requestSubmit());
+    await page.waitForTimeout(400);
+    d = await data();
+    const ev = d.gas.find((x) => x.s === 'Iberdrola');
+    ok('11c · la recarga se guarda como eléctrica, con sus kWh y su gasto «Combustible (carga eléctrica): Iberdrola»', ev && ev.ty === 'electrica' && ev.l === 30 && d.mov.find((x) => x.id === ev.mid).c === 'Combustible (carga eléctrica): Iberdrola', JSON.stringify(ev));
+    const sum3 = (await page.textContent('#gres')).replace(/\s+/g, ' ');
+    ok('11d · el resumen suma litros y kWh por separado (55 L · 30 kWh) y cada tipo su dinero', /55\.0 litros · 30\.0 kWh/.test(sum3) && /carga eléctrica 12,00\s€/.test(sum3), sum3);
+    ok('11e · en la lista pone «30 kWh»', /Iberdrola[\s\S]*Carga eléctrica · 30 kWh/.test(await page.textContent('#lg')));
+    await page.selectOption('#gt', 'glp');
+    ok('11f · con GLP vuelve a «Litros»', (await page.textContent('#gllab')) === 'Litros');
     ok('12 · sin errores en la página', errs.length === 0, errs.join(' | '));
   } finally {
     await browser.close();

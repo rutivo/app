@@ -50,7 +50,7 @@ export function cleanJornadas(jor) {
 /** Gasolina con litros válidos (solo para consumo y precio por litro, nunca para el dinero). */
 export function cleanFuel(gas) {
   return (gas || []).filter((g) => g && DAY_RE.test(String(g.f)) && Number(g.i) > 0)
-    .map((g) => ({ f: g.f, i: Number(g.i), l: Number(g.l) > 0 ? Number(g.l) : null, s: String(g.s || '').trim(), mid: g.mid }));
+    .map((g) => ({ f: g.f, i: Number(g.i), l: Number(g.l) > 0 && g.ty !== 'electrica' ? Number(g.l) : null, s: String(g.s || '').trim(), mid: g.mid })); // recargas: kWh, no litros
 }
 
 /** Cifras de un periodo [from, to]. */
@@ -266,9 +266,9 @@ export function dataAudit(state, today) {
   const paidNoCash = (state.srv || []).filter((s) => s && s.p && s.p !== 'pendiente' && Number(s.i) > 0 && (!s.mid || !movIds.has(s.mid)));
   if (paidNoCash.length) issues.push({ id: 'srvcaja', level: 'aviso', area: 'Transfer', n: paidNoCash.length, text: paidNoCash.length + ' servicio(s) marcados como cobrados sin su ingreso en la Caja: ese dinero no cuenta en el Radar.' });
   const fuelNoCash = (state.gas || []).filter((g) => g && Number(g.i) > 0 && (!g.mid || !movIds.has(g.mid)));
-  if (fuelNoCash.length) issues.push({ id: 'gascaja', level: 'aviso', area: 'Gasolina', n: fuelNoCash.length, text: fuelNoCash.length + ' repostaje(s) sin su gasto en la Caja: ese gasto no cuenta en el Radar.' });
-  const noLiters = (state.gas || []).filter((g) => g && g.f >= from && Number(g.i) > 0 && !(Number(g.l) > 0)).length;
-  if (noLiters) issues.push({ id: 'litros', level: 'info', area: 'Gasolina', n: noLiters, text: noLiters + ' repostaje(s) sin litros: no se puede calcular el consumo con ellos.' });
+  if (fuelNoCash.length) issues.push({ id: 'gascaja', level: 'aviso', area: 'Combustible', n: fuelNoCash.length, text: fuelNoCash.length + ' repostaje(s) sin su gasto en la Caja: ese gasto no cuenta en el Radar.' });
+  const noLiters = (state.gas || []).filter((g) => g && g.f >= from && g.ty !== 'electrica' && Number(g.i) > 0 && !(Number(g.l) > 0)).length;
+  if (noLiters) issues.push({ id: 'litros', level: 'info', area: 'Combustible', n: noLiters, text: noLiters + ' repostaje(s) sin litros: no se puede calcular el consumo con ellos.' });
   const badJor = (state.jor || []).filter((j) => j && j.f >= from && j.f < today && ((j.ki !== undefined && j.ki !== '' && j.kf !== undefined && j.kf !== '' && !(+j.kf > +j.ki)) || (j.hi && !j.hf))).length;
   if (badJor) issues.push({ id: 'jornada', level: 'info', area: 'Jornada', n: badJor, text: badJor + ' jornada(s) incompletas (sin hora de fin o km al terminar menores que al empezar).' });
   const worked = workedDays(mov, addDays(today, -89), today).size;

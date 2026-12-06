@@ -205,7 +205,7 @@ function profileCard() {
   );
 }
 
-const AREA = { mov: 'Caja', srv: 'Servicio', fac: 'Factura', gas: 'Gasolina', huc: 'Hucha', prv: 'Proveedor', jor: 'Jornada', cfg: 'Ajustes', cli: 'Cliente' };
+const AREA = { mov: 'Caja', srv: 'Servicio', fac: 'Factura', gas: 'Combustible', huc: 'Hucha', prv: 'Proveedor', jor: 'Jornada', cfg: 'Ajustes', cli: 'Cliente' };
 const FIELD = { i: 'importe', c: 'concepto', p: 'pago', f: 'fecha', h: 'hora', t: 'tipo', o: 'origen', d: 'destino', pa: 'pasajero', vu: 'vuelo', cl: 'cliente', num: 'número' };
 const short = (v) => {
   if (v == null) return '(borrado)';

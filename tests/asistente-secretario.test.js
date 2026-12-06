@@ -45,6 +45,10 @@ test('frases del encargo: apuntar', () => {
   assert.equal(ask('apunta 50 euros de diésel con tarjeta', state, NOW).action.gas.ty, 'diesel', 'y el diésel, como diésel');
   assert.equal(ask('apunta 50 euros de gasoil en efectivo', state, NOW).action.gas.ty, 'diesel');
   assert.equal(ask('apunta 30 euros de combustible con tarjeta', state, NOW).action.gas.ty, '', 'si no lo dices, no se inventa');
+  const glp = ask('apunta 35 euros de glp con tarjeta', state, NOW);
+  assert.deepEqual([glp.action.gas.ty, it(glp)[0][3]], ['glp', 'Combustible (GLP)']);
+  const ev = ask('apunta 15 euros de carga eléctrica con tarjeta', state, NOW);
+  assert.deepEqual([ev.action.gas.ty, it(ev)[0][3]], ['electrica', 'Combustible (carga eléctrica)']);
   const [q2, e] = talk('Añade un gasto de 12 euros', 'en efectivo');
   assert.equal(q2.kind, 'answer');
   assert.deepEqual(it(e), [['out', 12, 'efectivo', 'Gasto']]);

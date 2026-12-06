@@ -38,7 +38,7 @@
 
   <!-- ============ CAJA ============ -->
   <section class="v" id="v-hoy">
-    <div class="segnav" role="tablist" aria-label="Caja"><button type="button" data-v="hoy" class="on">💶 Caja</button><button type="button" data-v="ga">⛽ Gasolina</button></div>
+    <div class="segnav" role="tablist" aria-label="Caja"><button type="button" data-v="hoy" class="on">💶 Caja</button><button type="button" data-v="ga">⛽ Combustible</button></div>
     <div class="caja-main">
     <h1>Caja diaria</h1>
     <div class="card" id="mes"></div>
@@ -145,8 +145,8 @@
 
   <!-- ============ GASOLINA ============ -->
   <section class="v" id="v-ga">
-    <div class="segnav" role="tablist" aria-label="Caja"><button type="button" data-v="hoy">💶 Caja</button><button type="button" data-v="ga" class="on">⛽ Gasolina</button></div>
-    <h1>Gasolina del vehículo</h1>
+    <div class="segnav" role="tablist" aria-label="Caja"><button type="button" data-v="hoy">💶 Caja</button><button type="button" data-v="ga" class="on">⛽ Combustible</button></div>
+    <h1>Combustible del vehículo</h1>
     <div class="card" id="gres"></div>
     <div class="card">
       <form id="fg">
@@ -155,14 +155,14 @@
           <div><label class="f" for="gi">Importe (€)</label><input id="gi" type="number" step="0.01" min="0" inputmode="decimal" required></div>
         </div>
         <div class="row">
-          <div><label class="f" for="gl">Litros</label><input id="gl" type="number" step="0.01" min="0" inputmode="decimal"></div>
+          <div><label class="f" for="gl" id="gllab">Litros</label><input id="gl" type="number" step="0.01" min="0" inputmode="decimal"></div>
           <div><label class="f" for="gp">Pago</label><select id="gp"><option value="tarjeta">Tarjeta</option><option value="efectivo">Efectivo</option></select></div>
         </div>
-        <label class="f" for="gt">Combustible</label><select id="gt"><option value="gasolina">⛽ Gasolina</option><option value="diesel">🛢️ Diésel</option></select>
+        <label class="f" for="gt">Combustible</label><select id="gt"><option value="gasolina">⛽ Gasolina</option><option value="diesel">🛢️ Diésel</option><option value="glp">🔥 GLP (autogás)</option><option value="electrica">⚡ Carga eléctrica</option></select>
         <label class="f" for="gs">Gasolinera</label><input id="gs">
         <label class="f" for="gh">📷 Foto o PDF del ticket (rellena los datos solo)</label><input type="file" id="gh" accept="image/*,application/pdf">
         <div id="ocr" class="mut mt8" role="status"></div>
-        <button>Guardar factura de gasolina</button>
+        <button>Guardar ticket de combustible</button>
       </form>
     </div>
     <div class="card" id="gpack">

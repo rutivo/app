@@ -124,7 +124,7 @@ export function pct(now, before) {
 // ---------- gastos por categoría ----------
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 export const CATEGORIES = [
-  { id: 'gasolina', name: 'Gasolina', re: /gasolin|gasoil|gasoleo|diesel|combustible|repost|carburante|\bgas\b/ },
+  { id: 'gasolina', name: 'Combustible', re: /gasolin|gasoil|gasoleo|diesel|combustible|\bglp\b|autogas|carga electrica|recarga|repost|carburante|\bgas\b/ },
   { id: 'peajes', name: 'Peajes', re: /peaje|autopista|\bap-?7\b|\bvia-?t\b/ },
   { id: 'mantenimiento', name: 'Mantenimiento', re: /taller|mecanic|revision|aceite|neumatic|rueda|freno|bateria|pinchazo|chapa|pintura|embrague|filtro|\bitv\b|recambio|pieza|averia|reparac|mantenim|taximetro|correa|amortiguador|luna|parabrisas/ },
   { id: 'seguros', name: 'Seguros', re: /seguro|poliza|mutua/ },

@@ -4,7 +4,7 @@ import { r2 } from './utils.js';
 
 /** Ajustes (en la propia ficha) con sus valores por defecto. */
 export function costSettings(cfg = {}, gas = []) {
-  const withL = gas.filter((g) => g.l > 0 && g.i > 0).slice(-5);
+  const withL = gas.filter((g) => g.l > 0 && g.i > 0 && g.ty !== 'electrica').slice(-5); // precio por litro (sin recargas en kWh)
   const lastPrice = withL.length ? r2(withL.reduce((a, g) => a + g.i / g.l, 0) / withL.length) : null;
   return {
     litersPer100: cfg.cpCons == null ? 6.5 : +cfg.cpCons,

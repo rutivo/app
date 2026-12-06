@@ -99,7 +99,7 @@ function renderMonths() {
     statsGrid([
       [eur(c.in), 'Ingresos', 'in'],
       [eur(c.out), 'Gastos', 'out'],
-      [eur(c.gas), 'Gasolina'],
+      [eur(c.gas), 'Combustible'],
       [c.services, 'Servicios Transfer'],
       [eur(c.netCash), 'Neto en efectivo'],
       [eur(c.netCard), 'Neto con tarjeta'],
@@ -141,7 +141,7 @@ function renderQuarter() {
       [eur(base), 'Base sin IVA'],
       [eur(r2(c.in - base)), 'IVA (' + iva + '%)'],
       [eur(c.out), 'Gastos', 'out'],
-      [eur(gas), 'Gasolina'],
+      [eur(gas), 'Combustible'],
     ]);
 }
 

@@ -33,7 +33,8 @@ export function fuelBetween(gas, from, to) {
   return {
     list,
     total: r2(sum(list, (g) => g.i)),
-    liters: r2(sum(list, (g) => g.l || 0)),
+    liters: r2(sum(list.filter((g) => g.ty !== 'electrica'), (g) => g.l || 0)),
+    kwh: r2(sum(list.filter((g) => g.ty === 'electrica'), (g) => g.l || 0)),
     withPhoto: list.filter((g) => g.ph).length,
   };
 }

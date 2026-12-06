@@ -143,7 +143,7 @@ export function joinShards(list) {
 /** Nombre legible de un documento («fac-2026-1» → «Facturas de 2026»). */
 export function shardLabel(key) {
   const [kind, a, b] = String(key).split('-');
-  const names = { fac: 'Facturas', mov: 'Caja', srv: 'Servicios', gas: 'Gasolina', huc: 'Hucha', jor: 'Jornadas', prv: 'Proveedores', cfg: 'Ajustes' };
+  const names = { fac: 'Facturas', mov: 'Caja', srv: 'Servicios', gas: 'Combustible', huc: 'Hucha', jor: 'Jornadas', prv: 'Proveedores', cfg: 'Ajustes' };
   const when = kind === 'fac' ? 'de ' + a : a && b ? 'de ' + b + '/' + a : '';
   return ((names[kind] || key) + ' ' + when).trim();
 }
