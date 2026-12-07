@@ -84,8 +84,10 @@ function check(uid, op, p, body, at = 1000, db = new Map()) {
     const part = /^(mov|jor)-\d{4}-\d{2}$/.test(m[3] || '') || m[3] === 'meta';
     if (op === 'get' && mem.on === true && part) return null;
     const b = body || {};
+    const cur = db.get(p);
     if (op === 'set' && mem.on === true && (mem.pm || {}).apuntar === true && part && Object.keys(b).every((k) => k === 'j' || k === 'ts') &&
-      (!('j' in b) || (typeof b.j === 'string' && b.j.length < 1000000)) && (!('ts' in b) || typeof b.ts === 'number')) return null;
+      (!('j' in b) || (typeof b.j === 'string' && b.j.length < 1000000 && !(cur && typeof cur.j === 'string' && b.j.length < cur.j.length))) &&
+      (!('ts' in b) || (typeof b.ts === 'number' && !(cur && typeof cur.ts === 'number' && b.ts <= cur.ts)))) return null; // solo añadir
     return NO;
   }
   if (!m || m[1] !== uid) return { code: 'permission-denied', message: 'Missing or insufficient permissions.' };

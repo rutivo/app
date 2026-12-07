@@ -101,11 +101,15 @@ service cloud.firestore {
       allow get: if teamOwnerOf(uid) && (part.matches('^(mov|jor)-[0-9]{4}-[0-9]{2}$') || part == 'meta');
       // …y, SOLO con el permiso «apuntar» activado para ese trabajador (él lo ve en su app), escribir en esa caja y jornada (como otro móvil
       // suyo: con la marca de versión, para que su app lo junte). Nunca ajustes, facturas ni nada más; nunca borrar.
+      // Solo AÑADIR: lo que ya había no puede encoger (no se puede borrar su caja saltándose la app)
+      // y la marca de versión solo avanza.
       allow create, update: if teamWriter(uid)
         && (part.matches('^(mov|jor)-[0-9]{4}-[0-9]{2}$') || part == 'meta')
         && request.resource.data.keys().hasOnly(['j', 'ts'])
-        && (!('j' in request.resource.data) || (request.resource.data.j is string && request.resource.data.j.size() < 1000000))
-        && (!('ts' in request.resource.data) || request.resource.data.ts is number);
+        && (!('j' in request.resource.data) || (request.resource.data.j is string && request.resource.data.j.size() < 1000000
+          && (resource == null || !('j' in resource.data) || request.resource.data.j.size() >= resource.data.j.size())))
+        && (!('ts' in request.resource.data) || (request.resource.data.ts is number
+          && (resource == null || !('ts' in resource.data) || request.resource.data.ts > resource.data.ts)));
       allow create, update: if owner(uid)
         && part.matches('^(meta|cfg|(mov|srv|gas|huc|jor|prv|fac)-[0-9a-z-]{3,7})$')
         && request.resource.data.keys().hasOnly(['j', 'ts'])

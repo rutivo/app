@@ -240,6 +240,9 @@ await t('selector: …y en su jornada de un mes', assertSucceeds(setDoc(doc(T, '
 await t('selector: NUNCA en sus ajustes', assertFails(setDoc(doc(T, 'users', 'w5', 'data', 'cfg'), { j: '{}' })));
 await t('selector: NUNCA en sus facturas', assertFails(setDoc(doc(T, 'users', 'w5', 'data', 'fac-2026'), { j: '[]' })));
 await t('selector: NUNCA borrar su caja', assertFails(deleteDoc(evaMov(T))));
+await t('selector: NUNCA vaciar o recortar su caja saltándose la app (solo añadir)', assertFails(setDoc(evaMov(T), { j: '[]' })));
+await t('selector: NUNCA hacer retroceder su marca de versión', assertFails(setDoc(doc(T, 'users', 'w5', 'data', 'meta'), { ts: 1 })));
+await t('selector: añadir otro apunte sí', assertSucceeds(setDoc(evaMov(T), { j: '[{"id":"x","i":20},{"id":"y","i":5}]' })));
 await t('selector: NUNCA campos raros', assertFails(setDoc(evaMov(T), { j: '[]', otro: 1 })));
 await t('selector: otro conductor NO apunta en la caja de Eva', assertFails(setDoc(evaMov(u1), { j: '[]' })));
 await t('selector: desactivada, el titular ya NO apunta', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { on: false }, { merge: true })).then(() => assertFails(setDoc(evaMov(T), { j: '[]' }))));
