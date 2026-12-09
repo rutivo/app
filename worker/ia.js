@@ -111,7 +111,8 @@ export function cleanMessages(list) {
 /** Memoria que manda la app: textos cortos, sin datos que parezcan sensibles. */
 export function cleanMemory(mem) {
   if (!Array.isArray(mem)) return [];
-  return mem.slice(-12).map((m) => clip(m, 140).trim()).filter((m) => m && !sensitive(m));
+  // Una línea por dato: un salto de línea no puede colar texto como si fuera otra instrucción
+  return mem.slice(-12).map((m) => clip(String(m == null ? '' : m).replace(/\s+/g, ' '), 140).trim()).filter((m) => m && !sensitive(m));
 }
 /** Teléfonos, emails, DNI/NIE, IBAN, tarjetas o matrículas: no se guardan ni se mandan como memoria. */
 export const sensitive = (t) => /\S+@\S+\.\S+|\b\d{8}[a-z]\b|\b[xyz]\d{7}[a-z]\b|\b[a-z]{2}\d{2}(?:\s?\d{4}){3,}|\b(?:\d[\s-]?){9,}\b|\b\d{4}\s?[bcdfghjklmnprstvwxyz]{3}\b/i.test(String(t));
@@ -141,7 +142,7 @@ async function googleKeys(fetchFn, now) {
   return jwks;
 }
 
-/** uid del conductor si el token de Firebase es auténtico y vigente; si no, null. */
+/** {uid, verified} si el token de Firebase es auténtico y vigente (verified = email confirmado); si no, null. */
 export async function verifyIdToken(token, { projectId = PROJECT_ID, fetchFn = fetch, now = Date.now(), keys = null } = {}) {
   try {
     const parts = String(token || '').split('.');
@@ -158,7 +159,7 @@ export async function verifyIdToken(token, { projectId = PROJECT_ID, fetchFn = f
     if (!jwk) return null;
     const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64u(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1]));
-    return ok ? p.sub : null;
+    return ok ? { uid: p.sub, verified: p.email_verified === true } : null;
   } catch {
     return null;
   }
@@ -189,6 +190,7 @@ export async function quotaRequest(storage, body, now = Date.now()) {
     const day = new Date(now + 3600e3).toISOString().slice(0, 10);
     const r = rec && rec.day === day ? rec : { day, n: 0, tok: 0, min: Math.floor(now / 60e3), mn: 0 };
     r.tok += Math.max(0, Math.min(100000, +body.tok || 0));
+    r.n += Math.max(0, Math.min(5, Math.floor(+body.extra || 0))); // reintentos: cada llamada a Gemini cuenta
     await storage.put('ia', r);
     return { ok: true };
   }
@@ -252,18 +254,23 @@ export async function askGemini(env, model, messages, sys, fetchFn = fetch) {
   const tries = other === model ? [model, model] : [model, other, model];
   const spent = new Set(); // modelos sin cupo (429): no se repiten
   let last = { status: 0, body: null };
+  let calls = 0;
+  let tok = 0;
   for (let i = 0; i < tries.length; i++) {
     const m = tries[i];
     if (spent.has(m)) continue;
     const effort = effortFor(m, m === listo && model === listo);
     const p = effort ? { ...payload, reasoning_effort: effort } : payload;
     last = await callOnce(env, m, p, fetchFn);
-    if (last.status === 200 && last.body && last.body.choices) return { ...last, model: m };
+    calls++;
+    const u = (last.body && last.body.usage) || {};
+    tok += (+u.prompt_tokens || 0) + (+u.completion_tokens || 0);
+    if (last.status === 200 && last.body && last.body.choices) return { ...last, model: m, calls, tok };
     if (last.status === 429) spent.add(m);
     if (![0, 429, 500, 502, 503, 504].includes(last.status)) break; // error que no se arregla repitiendo
     if (i < tries.length - 1) await sleep(300);
   }
-  return { ...last, model };
+  return { ...last, model, calls, tok };
 }
 
 /** Lo que la app recibe: texto y/o herramientas pedidas (ya comprobadas). */
@@ -296,8 +303,11 @@ export async function handleIA(request, env, ctx, json, cors, deps = {}) {
   if (!(request.headers.get('content-type') || '').startsWith('application/json')) return json({ error: 'bad_request' }, 415, cors);
   if (!env.GEMINI_API_KEY) return json({ error: 'off' }, 503, noStore);
   const auth = request.headers.get('Authorization') || '';
-  const uid = await (deps.verify || verifyIdToken)(auth.replace(/^Bearer\s+/i, ''), { fetchFn: deps.fetchFn || fetch });
+  const who = await (deps.verify || verifyIdToken)(auth.replace(/^Bearer\s+/i, ''), { fetchFn: deps.fetchFn || fetch });
+  const uid = who && typeof who === 'object' ? who.uid : who;
   if (!uid) return json({ error: 'unauthenticated' }, 401, noStore);
+  // Solo cuentas con el email confirmado: crear cuentas falsas en serie no sirve para agotar el cupo de todos
+  if (who && typeof who === 'object' && !who.verified) return json({ error: 'unverified' }, 403, noStore);
   const text = await request.text();
   if (text.length > MAX_BODY) return json({ error: 'too_big' }, 413, noStore);
   let data;
@@ -330,9 +340,13 @@ export async function handleIA(request, env, ctx, json, cors, deps = {}) {
   const r = await askGemini(env, model, messages, sys, deps.fetchFn || fetch);
   const ms = Date.now() - t0;
   const usage = (r.body && r.body.usage) || {};
-  const tok = (+usage.prompt_tokens || 0) + (+usage.completion_tokens || 0);
-  console.log(JSON.stringify({ ia: 1, u: user.slice(0, 10), model: r.model, st: r.status, ms, in: usage.prompt_tokens || 0, out: usage.completion_tokens || 0 }));
-  if (tok && ctx && ctx.waitUntil) ctx.waitUntil(quota(env, user, { op: 'gastar', tok }).catch(() => null));
+  const tok = r.tok || 0;
+  const extra = Math.max(0, (r.calls || 1) - 1);
+  console.log(JSON.stringify({ ia: 1, u: user.slice(0, 10), model: r.model, st: r.status, ms, calls: r.calls || 0, tok }));
+  if ((tok || extra) && ctx && ctx.waitUntil) {
+    ctx.waitUntil(quota(env, user, { op: 'gastar', tok, extra }).catch(() => null));
+    if (extra) ctx.waitUntil(quota(env, 'todos', { op: 'gastar', extra }).catch(() => null));
+  }
   if (r.status !== 200) return json({ error: r.status === 429 ? 'busy' : 'upstream', st: r.status }, r.status === 429 ? 503 : 502, noStore);
   const reply = shapeReply(r.body);
   if (!reply) return json({ error: 'empty' }, 502, noStore);

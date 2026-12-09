@@ -197,6 +197,19 @@ function paint() {
     ? history.map((m, i) => '<div class="siri-msg ' + m.from + '">' + m.html + (m.undo ? '<button type="button" class="small-btn sec" data-asundo="' + i + '">↩️ Deshacer</button>' : '') + '</div>').join('')
     : '<div class="siri-hello">' + (driverName(S.cfg) ? 'Hola, ' + esc(driverName(S.cfg)) + '.<br>' : '') + '¿En qué te ayudo?</div>';
   ui.chat.scrollTop = ui.chat.scrollHeight;
+  // Para el lector de pantalla: se anuncia la última respuesta (también si la voz está apagada)
+  const last = history.length && history[history.length - 1];
+  if (ui.say && last && last.from === 'rutivo') {
+    const t = ui.chat.lastElementChild ? ui.chat.lastElementChild.textContent.replace(/↩️ Deshacer$/, '').trim() : '';
+    if (t && t !== ui.say.textContent) ui.say.textContent = t;
+  }
+}
+
+/** Tras «¿Lo apunto?», el foco va al «Sí» (teclado y lector de pantalla), salvo si estás escribiendo. */
+function focusYes() {
+  if (!ui || (ui.input && document.activeElement === ui.input)) return;
+  const b = ui.chat.querySelector('.siri-msg:last-child [data-asyes]');
+  if (b) try { b.focus({ preventScroll: true }); } catch { /* */ }
 }
 
 function undoAt(i) {
@@ -412,6 +425,7 @@ function handle(text, alternatives = [], conf = 0, opts = {}) {
     const undoing = r.ctx && r.ctx.confirm && r.ctx.confirm.undo;
     history.push({ from: 'rutivo', html: rich(r.text) + '<div class="siri-yn"><button type="button" data-asyes>' + (undoing ? '🗑️ Sí, quítalo' : r.ctx.confirm.action && r.ctx.confirm.action.list === 'pay' ? '✅ Sí, márcalo cobrado' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>' });
     speech = r.speech;
+    setTimeout(focusYes, 0);
   } else if (r.kind === 'worth') {
     const entry = { from: 'rutivo', html: rich(r.text) };
     history.push(entry);
@@ -441,8 +455,7 @@ function handle(text, alternatives = [], conf = 0, opts = {}) {
       // Solo se dice «apuntado» si de verdad ha quedado guardado
       const d = execute(r.action);
       if (d) {
-        lastDone = d;
-        entry.undo = d;
+        if (!d.noUndo) { lastDone = d; entry.undo = d; }
         rerenderAll();
       } else {
         entry.html = '⚠️ No he podido guardarlo (falta espacio en el móvil). <b>No está apuntado.</b> Inténtalo otra vez o apúntalo a mano.';
@@ -491,10 +504,11 @@ async function aiTurn(q, local) {
   setState('thinking', '🧠 Pensando…');
   if (Date.now() - aiAt > 15 * 60e3) aiHist = [];
   const my = ++aiReq;
+  let memNote = '';
   aiCtl = typeof AbortController === 'function' ? new AbortController() : null;
   const r = await askAI(q, aiHist, {
     url: FLIGHT_API.replace(/\/$/, '') + '/ia', token: aiToken, state: S, now: new Date(), driving: convo, signal: aiCtl ? aiCtl.signal : undefined, lockCfg: isGuest(),
-    onCfg: (cfg) => { Object.assign(S.cfg, cfg); save(); rerenderAll(); },
+    onCfg: (cfg) => { Object.assign(S.cfg, cfg); save(); rerenderAll(); if (cfg.iaMem && cfg.iaMem.length) memNote = cfg.iaMem[cfg.iaMem.length - 1]; },
   });
   if (my !== aiReq || !ui) return; // ya se preguntó otra cosa, se paró o se cerró: no se dice nada
   aiCtl = null;
@@ -503,11 +517,12 @@ async function aiTurn(q, local) {
     // Servidor sin Gemini (aún sin activar o sin actualizar) o sin cuenta: en esta sesión, solo lo básico
     if (r.code === 'off' || r.code === 'not_found' || r.code === 'forbidden') aiOff = 'off';
     if (r.code === 'unauthenticated') aiOff = 'auth';
+    if (r.code === 'unverified') aiOff = 'unverified';
     const understood = local && !(local.kind === 'answer' && /No te he entendido/.test(local.text || ''));
     history.splice(history.indexOf(entry) - 1, 2); // se quita «Pensando…» y se contesta con las reglas
     // Solo se avisa de lo que el conductor debe saber (cupo, saturación, fallo de Gemini, sin cuenta: una vez);
     // lo demás (sin conexión, servidor antiguo…) se contesta como siempre, sin mensajes raros
-    if (understood || !['quota', 'busy', 'upstream', 'empty', 'unauthenticated'].includes(r.code)) return handle(q, [], 0, { noAI: true });
+    if (understood || !['quota', 'busy', 'upstream', 'empty', 'unauthenticated', 'unverified'].includes(r.code)) return handle(q, [], 0, { noAI: true });
     history.push({ from: 'yo', html: esc(q) }, { from: 'rutivo', html: '⚠️ ' + esc(errorText(r.code)) });
     paint();
     return speak(errorText(r.code));
@@ -518,11 +533,14 @@ async function aiTurn(q, local) {
   if (r.kind === 'confirm') {
     const c = r.confirm;
     ctx = { confirm: { action: c.action, text: c.text, speech: c.speech } };
-    entry.html = rich(c.ask) + '<div class="siri-yn"><button type="button" data-asyes>' + (c.action.list === 'srv' ? '✅ Sí, apunta el transfer' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';
+    entry.html = rich(c.ask) + '<div class="siri-yn"><button type="button" data-asyes>' + (c.action.list === 'srv' ? '✅ Sí, apunta el transfer' : c.action.list === 'cfg' ? '✅ Sí, cámbialo' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';
     paint();
+    focusYes();
     return speak(c.askSpeech);
   }
   entry.html = rich(r.text);
+  // Lo que guarda en la memoria se ve siempre (y se borra con «olvida lo que sabes»)
+  if (memNote) history.push({ from: 'rutivo', html: '🧠 Guardado en tu memoria: «' + esc(memNote) + '». Para borrarlo, di «olvida lo que sabes».' });
   paint();
   speak(toSpeech(r.text));
 }
@@ -904,6 +922,7 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
     '<b>Rutivo <span class="siri-mic" aria-hidden="true">● micro</span></b><span class="siri-tools"><button type="button" class="siri-voz" data-sclear aria-label="Borrar la conversación" title="Borrar la conversación">🗑️</button><button type="button" class="siri-voz" data-sia></button><button type="button" class="siri-voz" data-svoz></button></span></div>' +
     '<div class="siri-chat"></div>' +
     '<div class="siri-live" aria-live="polite"></div>' +
+    '<div class="siri-say" aria-live="polite" role="status" style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0"></div>' +
     '<div class="siri-sug">' + SUGGEST.map((q) => '<button type="button" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
     '<form class="siri-form" hidden><input autocomplete="off" enterkeyhint="send" placeholder="Escribe o dicta con el 🎤 del teclado"><button aria-label="Enviar">➤</button></form>' +
     '<div class="siri-status"></div>' +
@@ -920,13 +939,16 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
   }
   document.body.appendChild(root);
   ui = { root, companion: !!opts.companion, title: root.querySelector('.siri-top b').firstChild, chat: root.querySelector('.siri-chat'), live: root.querySelector('.siri-live'), status: root.querySelector('.siri-status'),
-    form: root.querySelector('.siri-form'), input: root.querySelector('.siri-form input'), voz: root.querySelector('[data-svoz]') };
+    form: root.querySelector('.siri-form'), input: root.querySelector('.siri-form input'), voz: root.querySelector('[data-svoz]'), say: root.querySelector('.siri-say') };
   const paintVoz = () => { ui.voz.textContent = voiceOn() ? '🔊' : '🔇'; ui.voz.title = voiceOn() ? 'Voz activada' : 'Sin voz'; };
   paintVoz();
   const iaBtn = root.querySelector('[data-sia]');
   const paintIA = () => {
     iaBtn.textContent = '🧠';
-    iaBtn.style.opacity = aiOn() ? '1' : '0.35';
+    // Apagado: gris y tachado (no solo más transparente), para que se distinga bien
+    iaBtn.style.opacity = aiOn() ? '1' : '0.7';
+    iaBtn.style.filter = aiOn() ? '' : 'grayscale(1)';
+    iaBtn.style.textDecoration = aiOn() ? '' : 'line-through';
     iaBtn.setAttribute('aria-pressed', aiOn() ? 'true' : 'false');
     iaBtn.title = iaBtn.ariaLabel = aiOn() ? 'Inteligencia avanzada activada (toca para usar solo lo básico)' : 'Solo lo básico (toca para activar la inteligencia avanzada)';
     iaBtn.setAttribute('aria-label', iaBtn.title);

@@ -195,7 +195,12 @@ export function runTool(name, args, state, now = new Date()) {
       case 'poner_objetivo': {
         const e = Math.round(+a.euros);
         if (!(e >= 1 && e <= 2000)) return { result: { error: 'Objetivo no válido (1 a 2.000 €).' } };
-        return { cfg: { objDia: e }, result: { ok: true, objetivo_diario: e } };
+        // Un ajuste también se pregunta antes (lo que lea Gemini no puede cambiarlo a escondidas)
+        return { confirm: {
+          action: { list: 'cfg', cfg: { objDia: e } },
+          text: '🎯 Objetivo diario: **' + e + ' €**.', speech: 'Hecho. Tu objetivo diario es de ' + e + ' euros.',
+          ask: '🎯 ¿Cambio tu objetivo diario a **' + e + ' €**?', askSpeech: '¿Cambio tu objetivo diario a ' + e + ' euros?',
+        } };
       }
       case 'recordar': {
         const list = addFact(state.cfg, a.dato);
@@ -217,6 +222,7 @@ export const toSpeech = (t) => String(t || '').replace(/\*\*?|__|`|#+\s/g, '').r
 const ERRORS = {
   quota: 'Por hoy he llegado al límite de preguntas a la inteligencia. Te sigo atendiendo con lo básico.',
   unauthenticated: 'Para las preguntas avanzadas necesitas entrar con tu cuenta de Rutivo.',
+  unverified: 'Para usar la inteligencia avanzada, confirma tu email (Más → Cuenta). Mientras, te atiendo con lo básico.',
   off: 'La inteligencia avanzada aún no está activada.',
   offline: 'Ahora no tengo conexión. Te atiendo con lo básico.',
   busy: 'La inteligencia está muy ocupada ahora mismo. Inténtalo en un momento.',
@@ -264,6 +270,10 @@ export async function askAI(userText, history, deps) {
     msgs.push({ role: 'assistant', content: content || '', tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args || {}) }, ...(c.sig ? { extra_content: { google: { thought_signature: c.sig } } } : {}) })) });
     for (const c of calls) {
       const r = runTool(c.name, c.args, state, now);
+      if (r.confirm && lockCfg && r.confirm.action.list === 'cfg') {
+        msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, motivo: 'Se está viendo la cuenta de otro conductor: sus ajustes no se cambian desde aquí.' }) });
+        continue;
+      }
       if (r.confirm) {
         // Se para aquí: el conductor confirma con «sí» (o los botones) y lo guarda el asistente de siempre
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ pendiente: 'La app ha preguntado al conductor si lo apunta.' }) });

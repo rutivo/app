@@ -76,6 +76,7 @@ function fakeGemini(body) {
     const remembers = msgs.some((m) => m.role === 'user' && /120/.test(m.content));
     return say_(remembers ? 'Con 120 euros te faltan 80 para tu objetivo de 200.' : 'No sé cuánto llevas.');
   }
+  if (/objetivo en 250/.test(lastUser)) return call('poner_objetivo', { euros: 250 });
   if (/recuerda que/.test(lastUser)) {
     if (!tools.length) return call('recordar', { dato: 'Prefiere trabajar de noche' });
     return say_('Hecho, lo recordaré.');
@@ -113,7 +114,7 @@ function fakeGemini(body) {
       log.auth.push(r.headers().authorization || '');
       log.bodies.push(r.postData() || '');
       const req = new Request(WORKER + '/ia', { method: 'POST', headers: { 'content-type': r.headers()['content-type'] || '', Authorization: r.headers().authorization || '' }, body: r.postData() || '' });
-      const resp = await ia.handleIA(req, env, { waitUntil() {} }, json, cors, { verify: async (t) => (t === 't' ? 'u1' : null), fetchFn });
+      const resp = await ia.handleIA(req, env, { waitUntil() {} }, json, cors, { verify: async (t) => (t === 't' ? { uid: 'u1', verified: log.mode !== 'sin-confirmar' } : null), fetchFn });
       return route.fulfill({ status: resp.status, headers: Object.fromEntries(resp.headers), body: await resp.text() });
     });
     // La app apunta al servidor de Rutivo (en el resto de pruebas va vacío)
@@ -159,9 +160,20 @@ function fakeGemini(body) {
     L = await local(page);
     ok('10 · «recuerda que…» se guarda en TU memoria (en tu cuenta)', (L.cfg.iaMem || []).includes('Prefiere trabajar de noche'), JSON.stringify(L.cfg.iaMem));
     await say(page, '¿Qué recuerdas de mí?', 700);
+    ok('10b · y se avisa en pantalla de lo que ha guardado', (await page.evaluate(() => [...document.querySelectorAll('.siri-msg.rutivo')].map((m) => m.innerText).join('|'))).includes('Guardado en tu memoria: «Prefiere trabajar de noche»'));
+    const sayTxt = await page.evaluate(() => (document.querySelector('.siri-say') || {}).textContent); ok('10c · el lector de pantalla recibe la última respuesta', /Prefiere trabajar de noche/.test(sayTxt || ''), String(sayTxt).slice(0, 80));
     ok('11 · «¿qué recuerdas de mí?» la enseña', /Prefiere trabajar de noche/.test(await lastMsg(page)));
     await say(page, 'Olvida lo que sabes', 700);
     ok('12 · «olvida lo que sabes» la borra', !((await local(page)).cfg.iaMem || []).length && /borrado/.test(await lastMsg(page)));
+
+    // 4b · Cambiar el objetivo también se pregunta antes
+    await say(page, 'Explícame y pon mi objetivo en 250', 1500);
+    t = await lastMsg(page);
+    ok('12b · cambiar el objetivo: pregunta antes y no lo cambia solo', /¿Cambio tu objetivo diario a 250/.test(t) && (await local(page)).cfg.objDia === 200, t.slice(0, 90));
+    ok('12c · el foco va al botón «Sí» (teclado y lector de pantalla)', await page.evaluate(() => document.activeElement && document.activeElement.matches('[data-asyes]')) || await page.evaluate(() => document.activeElement === document.querySelector('.siri-form input')));
+    await page.click('[data-asyes]');
+    await page.waitForTimeout(600);
+    ok('12d · al decir «sí», objetivo cambiado (y no aparece «Deshacer» de un apunte)', (await local(page)).cfg.objDia === 250 && !/Deshacer/.test(await lastMsg(page)), JSON.stringify((await local(page)).cfg.objDia));
 
     // 5 · Interrumpir: si paras mientras piensa, no habla después
     log.slow = 1500;
@@ -203,6 +215,18 @@ function fakeGemini(body) {
     await page.evaluate(() => { self.__uid = 'u1'; });
     const r401 = await ia.handleIA(new Request(WORKER + '/ia', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer falso' }, body: '{"messages":[{"role":"user","content":"hola"}]}' }), env, { waitUntil() {} }, json, cors, { verify: async (t) => (t === 't' ? 'u1' : null), fetchFn });
     ok('20 · sin sesión válida el servidor responde 401 y no llama a Gemini', r401.status === 401);
+
+    // 8b · Cuenta sin confirmar el email: aviso claro una vez, y luego lo de siempre
+    log.mode = 'sin-confirmar';
+    await say(page, 'Explícame algo raro', 1500);
+    ok('20b · sin email confirmado: el servidor lo rechaza y se explica cómo activarlo', /confirma tu email/.test(await lastMsg(page)), (await lastMsg(page)).slice(0, 90));
+    const n3 = log.ia;
+    await say(page, 'Explícame otra rareza', 1200);
+    ok('20c · y no insiste en esta sesión', log.ia === n3 && /No te he entendido/.test(await lastMsg(page)));
+    log.mode = '';
+    await page.evaluate(() => location.reload());
+    await wait(2500);
+    await openAssistant(page);
 
     // 9 · Servidor aún sin actualizar o sin red: el asistente de siempre, sin mensajes raros
     log.mode = 'red';
