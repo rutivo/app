@@ -1,7 +1,7 @@
 // Asistente con Gemini: servidor (Worker) y app. Sin red: Gemini y Firebase simulados aquí.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bump, cleanMemory, cleanMessages, handleIA, pickModel, quotaRequest, shapeReply, systemPrompt, TOOLS, verifyIdToken } from '../worker/ia.js';
+import { bump, cleanMemory, cleanMessages, effortFor, handleIA, pickModel, quotaRequest, shapeReply, systemPrompt, TOOLS, verifyIdToken } from '../worker/ia.js';
 import { addFact, askAI, proposeMovement, proposeService, runTool, sensitive, toSpeech, trimHistory, wantsAI } from '../js/ia.js';
 
 process.env.TZ = 'Europe/Madrid';
@@ -67,8 +67,12 @@ test('instrucciones y herramientas: fijas en el servidor, en español y sin dato
 });
 
 test('modelo: económico para lo sencillo, el más listo para comparar o explicar', () => {
-  assert.equal(pickModel([{ role: 'user', content: '¿Cuánto llevo?' }]), 'gemini-2.5-flash-lite');
-  assert.equal(pickModel([{ role: 'user', content: 'Compara con la semana pasada' }]), 'gemini-2.5-flash');
+  assert.equal(pickModel([{ role: 'user', content: '¿Cuánto llevo?' }]), 'gemini-3.1-flash-lite');
+  assert.equal(pickModel([{ role: 'user', content: 'Compara con la semana pasada' }]), 'gemini-3.5-flash-lite');
+  assert.equal(effortFor('gemini-3.1-flash-lite'), 'minimal', 'lo mínimo para hablar rápido');
+  assert.equal(effortFor('gemini-3.5-flash-lite', true), 'low');
+  assert.equal(effortFor('gemini-2.5-flash'), 'none');
+  assert.equal(effortFor('otro-modelo'), null);
   assert.equal(pickModel([{ role: 'user', content: '¿Por qué gané menos?' }], { GEMINI_MODEL_LISTO: 'x-pro' }), 'x-pro');
 });
 
@@ -139,7 +143,8 @@ test('/ia: la clave va solo a Google (cabecera), las instrucciones las pone el s
   assert.equal(seen[0].body.messages[0].role, 'system');
   assert.match(seen[0].body.messages[0].content, /Eres Rutivo/);
   assert.match(seen[0].body.messages[0].content, /Objetivo 200/);
-  assert.equal(seen[0].body.model, 'gemini-2.5-flash-lite');
+  assert.equal(seen[0].body.model, 'gemini-3.1-flash-lite');
+  assert.equal(seen[0].body.reasoning_effort, 'minimal');
   assert.equal(seen[0].body.tools.length, TOOLS.length);
 });
 
@@ -151,11 +156,33 @@ test('/ia: reintenta un fallo pasajero y, si sigue, usa el otro modelo; herramie
   const out = await res.json();
   assert.equal(res.status, 200);
   assert.equal(seen.length, 3);
-  assert.equal(seen[2].body.model, 'gemini-2.5-flash', 'tercer intento con el otro modelo');
+  assert.equal(seen[1].body.model, 'gemini-3.5-flash-lite', 'el segundo intento, con el otro modelo');
+  assert.equal(seen[2].body.model, 'gemini-3.1-flash-lite', 'y el tercero, otra vez el primero');
   assert.equal(out.reply.content, 'Llevas 120 euros.');
   assert.deepEqual(out.reply.tool_calls, []);
   const bad = await handleIA(req({ messages: [{ role: 'user', content: 'hola' }] }), env, ctxW(), json, {}, { verify, fetchFn: gemini([400]) });
   assert.equal(bad.status, 502, 'un error que no es pasajero no se repite');
+});
+
+test('/ia: un modelo sin cupo (429) no se repite: se usa el otro', async () => {
+  const seen = [];
+  const env = { GEMINI_API_KEY: 'k', AVISOS: fakeDO() };
+  const r = await handleIA(req({ messages: [{ role: 'user', content: 'hola' }] }), env, ctxW(), json, {}, { verify, fetchFn: gemini([429, 503], seen) });
+  assert.equal(seen.length, 2, 'rápido (sin cupo) → listo (falla) → no vuelve al rápido');
+  assert.equal(r.status, 502);
+});
+
+test('Gemini 3: la «firma» de cada herramienta va y vuelve intacta (sin ella, Google da error)', async () => {
+  const sig = 'EqQBCqEBAVjVB3u7zox+/=';
+  const shaped = shapeReply({ choices: [{ message: { content: '', tool_calls: [{ id: 'c1', extra_content: { google: { thought_signature: sig } }, function: { name: 'resumen_caja', arguments: '{"periodo":"hoy"}' } }] } }] });
+  assert.equal(shaped.tool_calls[0].sig, sig);
+  const msgs = cleanMessages([{ role: 'user', content: 'a' }, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'resumen_caja', arguments: '{}' }, extra_content: { google: { thought_signature: sig } } }] }, { role: 'tool', tool_call_id: 'c1', content: '{}' }]);
+  assert.equal(msgs[1].tool_calls[0].extra_content.google.thought_signature, sig);
+  assert.equal(cleanMessages([{ role: 'user', content: 'a' }, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', function: { name: 'resumen_caja', arguments: '{}' }, extra_content: { google: { thought_signature: '<script>' } } }] }]), null, 'firma rara → rechazada');
+  const sent = [];
+  const replies = [{ reply: { content: '', tool_calls: [{ id: 'c1', name: 'resumen_caja', args: { periodo: 'hoy' }, sig }] } }, { reply: { content: 'Vale.', tool_calls: [] } }];
+  await askAI('¿cuánto llevo?', [], { url: 'u', token: async () => 't', state: state(), now: NOW, fetchFn: async (u, i) => { sent.push(JSON.parse(i.body)); return new Response(JSON.stringify(replies.shift()), { status: 200 }); } });
+  assert.equal(sent[1].messages[1].tool_calls[0].extra_content.google.thought_signature, sig, 'la app la devuelve');
 });
 
 test('/ia: cupo por conductor → 429; cada conductor tiene el suyo', async () => {
@@ -212,7 +239,8 @@ test('turno_actual, mejores_dias, gastos y agenda', () => {
   assert.equal(runTool('mejores_dias', { periodo: 'este_mes', orden: 'peores', cuantos: 1 }, state(), NOW).result.dias[0].dia, '2026-12-02');
   assert.equal(runTool('gastos_por_concepto', { periodo: 'hoy' }, state(), NOW).result.total, 30);
   const a = runTool('agenda_servicios', { dias: 2 }, state(), NOW).result;
-  assert.equal(a.servicios[0].pasajero, 'John Smith');
+  assert.equal(a.servicios[0].destino, 'Marbella');
+  assert.doesNotMatch(JSON.stringify(a), /John|Smith/, 'a Gemini no le llegan nombres de pasajeros');
   assert.equal(runTool('no_existe', {}, state(), NOW).result.error, 'Herramienta desconocida.');
 });
 

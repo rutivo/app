@@ -110,7 +110,8 @@ function agenda(state, args, now) {
   const d = new Date(now); d.setDate(d.getDate() + Math.max(1, Math.min(14, Math.floor(+args.dias || 1))) - 1);
   const to = iso(d);
   const list = (state.srv || []).filter((s) => s.f >= from && s.f <= to).sort((a, b) => (a.f + (a.h || '')).localeCompare(b.f + (b.h || ''))).slice(0, 15);
-  return { desde: from, hasta: to, servicios: list.map((s) => ({ fecha: s.f, hora: s.h || '', origen: clip(s.o, 40), destino: clip(s.d, 40), pasajero: clip(s.pa || s.cl, 40), importe: +s.i || 0, cobrado: s.p !== 'pendiente' })) };
+  // Sin nombres de pasajeros ni de clientes: a Gemini solo le llegan horas, lugares e importes
+  return { desde: from, hasta: to, servicios: list.map((s) => ({ fecha: s.f, hora: s.h || '', origen: clip(s.o, 40), destino: clip(s.d, 40), importe: +s.i || 0, cobrado: s.p !== 'pendiente', vuelo: s.vu ? 'sí' : 'no' })) };
 }
 
 const spoken = (n) => { const e = Math.floor(n); const c = Math.round((n - e) * 100); return e + (e === 1 ? ' euro' : ' euros') + (c ? ' con ' + c : ''); };
@@ -260,7 +261,7 @@ export async function askAI(userText, history, deps) {
       msgs.push({ role: 'assistant', content });
       return { kind: 'answer', text: content, history: msgs, stats };
     }
-    msgs.push({ role: 'assistant', content: content || '', tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args || {}) } })) });
+    msgs.push({ role: 'assistant', content: content || '', tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args || {}) }, ...(c.sig ? { extra_content: { google: { thought_signature: c.sig } } } : {}) })) });
     for (const c of calls) {
       const r = runTool(c.name, c.args, state, now);
       if (r.confirm) {

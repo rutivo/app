@@ -14,12 +14,14 @@
 export const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 export const PROJECT_ID = 'rutivo-a8890';
-export const MODELS = { rapido: 'gemini-2.5-flash-lite', listo: 'gemini-2.5-flash' };
-export const LIMITS = { minuto: 8, dia: 80, tokensDia: 80000, globalDia: 3000 };
+// Probados con la versión gratuita (dic. 2026): los 2.5 ya no se dan a cuentas nuevas y 3.5 Flash tarda
+// 12–50 s; estos dos contestan en menos de 1 s casi siempre. Se pueden cambiar sin tocar código.
+export const MODELS = { rapido: 'gemini-3.1-flash-lite', listo: 'gemini-3.5-flash-lite' };
+export const LIMITS = { minuto: 8, dia: 40, tokensDia: 80000, globalDia: 1000 };
 const MAX_BODY = 24000;
 const MAX_MSGS = 24;
 const MAX_TEXT = 2000;
-const TIMEOUT_MS = 12000;
+const TIMEOUT_MS = 9000;
 
 // ---------- Herramientas que Gemini puede PEDIR (la app decide y ejecuta) ----------
 const PERIODOS = ['hoy', 'ayer', 'esta_semana', 'semana_pasada', 'este_mes', 'mes_pasado', 'este_trimestre', 'trimestre_pasado', 'este_ano', 'ano_pasado'];
@@ -30,7 +32,7 @@ export const TOOLS = [
   fn('mejores_dias', 'Días con más (o menos) beneficio neto en un periodo.', { periodo, cuantos: { type: 'integer', minimum: 1, maximum: 10 }, orden: { type: 'string', enum: ['mejores', 'peores'] } }, ['periodo']),
   fn('turno_actual', 'Turno de hoy: si está abierto, hora de inicio, horas, lo facturado en el turno, neto de hoy y objetivo diario con lo que falta.'),
   fn('gastos_por_concepto', 'Gastos de un periodo agrupados por concepto (combustible, peajes, taller…).', { periodo }, ['periodo']),
-  fn('agenda_servicios', 'Transfers/servicios reservados desde hoy durante N días: hora, origen, destino, pasajero, importe y si está cobrado.', { dias: { type: 'integer', minimum: 1, maximum: 14 } }),
+  fn('agenda_servicios', 'Transfers/servicios reservados desde hoy durante N días: hora, origen, destino, importe y si está cobrado (sin nombres de clientes).', { dias: { type: 'integer', minimum: 1, maximum: 14 } }),
   fn('proponer_movimiento', 'PROPONE apuntar un ingreso o gasto en la caja. La app pedirá confirmación al conductor; no está apuntado hasta que diga que sí.', {
     tipo: { type: 'string', enum: ['ingreso', 'gasto'] }, importe: { type: 'number', minimum: 0.01, maximum: 5000 },
     pago: { type: 'string', enum: ['efectivo', 'tarjeta'] }, concepto: { type: 'string', description: 'Breve: carrera, propina, combustible, peaje, parking, lavado, taller…' },
@@ -85,7 +87,14 @@ export function cleanMessages(list) {
           if (!TOOL_NAMES.has(name) || typeof c.id !== 'string' || c.id.length > 80) return null;
           const args = typeof c.function.arguments === 'string' ? c.function.arguments : JSON.stringify(c.function.arguments || {});
           if (args.length > 1500) return null;
-          msg.tool_calls.push({ id: c.id, type: 'function', function: { name, arguments: args } });
+          const call = { id: c.id, type: 'function', function: { name, arguments: args } };
+          // Gemini 3 exige recibir de vuelta su «firma» de cada herramienta pedida (si no, responde 400)
+          const sig = c.extra_content && c.extra_content.google && c.extra_content.google.thought_signature;
+          if (sig != null) {
+            if (typeof sig !== 'string' || sig.length > 8192 || !/^[A-Za-z0-9+/=_-]+$/.test(sig)) return null;
+            call.extra_content = { google: { thought_signature: sig } };
+          }
+          msg.tool_calls.push(call);
         }
       }
       if (!msg.content && !msg.tool_calls) return null;
@@ -223,24 +232,36 @@ async function callOnce(env, model, payload, fetchFn) {
   }
 }
 
-/** Pregunta a Gemini. Reintenta una vez los fallos pasajeros y, si sigue, prueba el otro modelo. */
+/** Cuánto «piensa» antes de contestar: lo mínimo para hablar rápido; algo más al comparar o explicar. */
+export function effortFor(model, deep = false) {
+  if (/gemini-2\.5-flash-lite/.test(model)) return null;
+  if (/gemini-2\.5/.test(model)) return deep ? null : 'none';
+  if (/gemini-3/.test(model)) return deep ? 'low' : 'minimal';
+  return null;
+}
+
+/** Pregunta a Gemini: si falla o está saturado, prueba el otro modelo y luego otra vez el primero (sin repetir el que se quedó sin cupo). */
 export async function askGemini(env, model, messages, sys, fetchFn = fetch) {
   const payload = {
     messages: [{ role: 'system', content: sys }, ...messages],
     tools: TOOLS, tool_choice: 'auto', temperature: 0.4, max_tokens: 400,
   };
-  if (/2\.5-flash(?!-lite)/.test(model)) payload.reasoning_effort = 'none'; // sin «pensar»: responde antes y gasta menos
-  const other = model === (env.GEMINI_MODEL_LISTO || MODELS.listo) ? env.GEMINI_MODEL_RAPIDO || MODELS.rapido : env.GEMINI_MODEL_LISTO || MODELS.listo;
-  const tries = [model, model, other];
+  const listo = env.GEMINI_MODEL_LISTO || MODELS.listo;
+  const rapido = env.GEMINI_MODEL_RAPIDO || MODELS.rapido;
+  const other = model === listo ? rapido : listo;
+  const tries = other === model ? [model, model] : [model, other, model];
+  const spent = new Set(); // modelos sin cupo (429): no se repiten
   let last = { status: 0, body: null };
   for (let i = 0; i < tries.length; i++) {
     const m = tries[i];
-    const p = { ...payload };
-    if (!/2\.5-flash(?!-lite)/.test(m)) delete p.reasoning_effort;
+    if (spent.has(m)) continue;
+    const effort = effortFor(m, m === listo && model === listo);
+    const p = effort ? { ...payload, reasoning_effort: effort } : payload;
     last = await callOnce(env, m, p, fetchFn);
     if (last.status === 200 && last.body && last.body.choices) return { ...last, model: m };
+    if (last.status === 429) spent.add(m);
     if (![0, 429, 500, 502, 503, 504].includes(last.status)) break; // error que no se arregla repitiendo
-    if (i < tries.length - 1) await sleep(i === 0 ? 400 : 900);
+    if (i < tries.length - 1) await sleep(300);
   }
   return { ...last, model };
 }
@@ -252,7 +273,10 @@ export function shapeReply(body) {
   const calls = (msg.tool_calls || []).filter((c) => c && c.function && TOOL_NAMES.has(c.function.name)).slice(0, 4).map((c, i) => {
     let args = {};
     try { args = typeof c.function.arguments === 'string' ? JSON.parse(c.function.arguments || '{}') : c.function.arguments || {}; } catch { args = {}; }
-    return { id: clip(c.id || 'call_' + i, 80), name: c.function.name, args: args && typeof args === 'object' && !Array.isArray(args) ? args : {} };
+    const out = { id: clip(c.id || 'call_' + i, 80), name: c.function.name, args: args && typeof args === 'object' && !Array.isArray(args) ? args : {} };
+    const sig = c.extra_content && c.extra_content.google && c.extra_content.google.thought_signature;
+    if (typeof sig === 'string' && sig.length <= 8192) out.sig = sig; // la app la devuelve tal cual en la siguiente vuelta
+    return out;
   });
   const content = clip(msg.content || '', 1200).trim();
   if (!content && !calls.length) return null;
