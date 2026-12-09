@@ -48,6 +48,28 @@ export const TOOL_NAMES = new Set(TOOLS.map((t) => t.function.name));
 const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').slice(0, n);
 
 /** Instrucciones fijas de Rutivo (más el día, la hora y la memoria del conductor). */
+const FIG_PERIODS = { hoy: 'hoy', ayer: 'ayer', esta_semana: 'esta semana', semana_pasada: 'semana pasada (completa)', este_mes: 'este mes', mes_pasado: 'mes pasado' };
+const FIG_FIELDS = ['neto', 'ingresos', 'efectivo', 'tarjeta', 'propinas', 'gastos', 'cobros', 'dias'];
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7 ? Math.round(v * 100) / 100 : null);
+/** Las cifras que manda la app, convertidas a texto corto. Solo números conocidos: nada de texto libre. */
+export function figuresText(f) {
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return '';
+  const rows = [];
+  for (const [k, label] of Object.entries(FIG_PERIODS)) {
+    const r = f[k];
+    if (!r || typeof r !== 'object') continue;
+    const parts = FIG_FIELDS.map((x) => [x, num(r[x])]).filter(([, v]) => v !== null).map(([x, v]) => x + ' ' + v);
+    if (parts.length) rows.push('- ' + label + ': ' + parts.join(', '));
+  }
+  const t = f.turno;
+  if (t && typeof t === 'object') {
+    const parts = [typeof t.abierto === 'boolean' ? 'turno ' + (t.abierto ? 'abierto' : 'cerrado') : null, num(t.horas) !== null ? 'horas ' + num(t.horas) : null,
+      num(t.objetivo) !== null ? 'objetivo diario ' + num(t.objetivo) : null, num(t.falta) !== null ? 'falta para el objetivo hoy ' + num(t.falta) : null].filter(Boolean);
+    if (parts.length) rows.push('- ' + parts.join(', '));
+  }
+  return rows.join('\n');
+}
+
 export function systemPrompt(ctx = {}, mem = []) {
   const lines = [
     'Eres Rutivo, el asistente de voz de una app para taxistas, conductores VTC y transfers en España. Hablas español de España, cercano, claro y con buen humor, sin pasarte.',
@@ -64,6 +86,7 @@ export function systemPrompt(ctx = {}, mem = []) {
   ];
   if (ctx.fecha) lines.push('Ahora: ' + clip(ctx.dia, 12) + ' ' + clip(ctx.fecha, 10) + ', ' + clip(ctx.hora, 5) + ' (hora de España).');
   if (ctx.conduciendo) lines.push('El conductor está conduciendo: sé aún más breve.');
+  if (ctx.cifras) lines.push('Cifras ya calculadas de su caja (en euros; úsalas directamente si bastan para contestar, sin llamar a herramientas; para otros periodos o detalles, usa las herramientas):\n' + ctx.cifras);
   if (mem.length) lines.push('Memoria del conductor (datos que pidió recordar):\n- ' + mem.map((m) => clip(m, 140)).join('\n- '));
   return lines.join('\n');
 }
@@ -318,6 +341,7 @@ export async function handleIA(request, env, ctx, json, cors, deps = {}) {
   const sysCtx = {
     fecha: /^\d{4}-\d{2}-\d{2}$/.test(c.fecha) ? c.fecha : '', hora: /^\d{2}:\d{2}$/.test(c.hora) ? c.hora : '',
     dia: /^[a-záéíóú]{5,9}$/i.test(c.dia || '') ? c.dia : '', conduciendo: c.conduciendo === true,
+    cifras: figuresText(c.cifras),
   };
   const sys = systemPrompt(sysCtx, cleanMemory(data.mem));
   const model = pickModel(messages, env);

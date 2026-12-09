@@ -249,7 +249,26 @@ export function outgoing(msgs, state) {
 }
 
 /** El contexto que se manda con cada pregunta (sin nombre ni email). */
-export const contextFor = (now = new Date(), driving = false) => ({ fecha: iso(now), hora: hm(now), dia: DIAS[now.getDay()], conduciendo: !!driving });
+export const contextFor = (now = new Date(), driving = false, state = null) => {
+  const c = { fecha: iso(now), hora: hm(now), dia: DIAS[now.getDay()], conduciendo: !!driving };
+  if (state) c.cifras = quickFigures(state, now);
+  return c;
+};
+
+/**
+ * Cifras ya calculadas de los periodos más preguntados (solo números). Van con la pregunta para que
+ * Gemini conteste a la primera, sin una vuelta más pidiendo herramientas: la respuesta llega antes.
+ */
+export function quickFigures(state, now = new Date()) {
+  const out = {};
+  for (const p of ['hoy', 'ayer', 'esta_semana', 'semana_pasada', 'este_mes', 'mes_pasado']) {
+    const r = resumen(state, { periodo: p }, now);
+    out[p] = { neto: r.neto, ingresos: r.ingresos, efectivo: r.efectivo, tarjeta: r.tarjeta, propinas: r.propinas, gastos: r.gastos, cobros: r.cobros, dias: r.dias_trabajados };
+  }
+  const t = turno(state, now);
+  out.turno = { abierto: t.abierto, horas: t.horas ?? null, objetivo: t.objetivo_diario, falta: t.falta_para_objetivo };
+  return out;
+}
 
 /** Para hablar: sin markdown ni emojis. */
 export const toSpeech = (t) => String(t || '').replace(/\*\*?|__|`|#+\s/g, '').replace(/[\p{Extended_Pictographic}‍️]/gu, '').replace(/\s+/g, ' ').trim();
@@ -287,7 +306,7 @@ export async function askAI(userText, history, deps) {
       res = await fetchFn(url, {
         method: 'POST', signal,
         headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok },
-        body: JSON.stringify({ messages: outgoing(trimHistory(msgs), state), mem: facts(state.cfg).map((f) => redact(f, knownNames(state))), ctx: contextFor(now, driving) }),
+        body: JSON.stringify({ messages: outgoing(trimHistory(msgs), state), mem: facts(state.cfg).map((f) => redact(f, knownNames(state))), ctx: contextFor(now, driving, state) }),
       });
     } catch (e) {
       if (e && e.name === 'AbortError') return { kind: 'error', code: 'aborted' };
