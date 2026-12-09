@@ -215,6 +215,13 @@ export async function deleteAccount(password, beforeDelete, linkIds = []) {
 const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : t && t.__ts ? t.__ts : +t || 0);
 const INVITE_DAYS = 14;
 
+/** Token de sesión (para el asistente con Gemini en el Worker) o null sin sesión. */
+export async function idToken() {
+  const { authInstance } = await load();
+  const u = authInstance.currentUser;
+  return u ? u.getIdToken() : null;
+}
+
 /** Quién ha entrado: {uid, email (minúsculas), verified} o null. */
 export async function whoAmI() {
   const { authInstance } = await load();

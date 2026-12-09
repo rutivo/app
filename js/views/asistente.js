@@ -15,13 +15,15 @@ import { leaveBody, leaveLine } from '../salida.js';
 import { mapsUrl, serviceTime } from '../trips.js';
 import { openWorth, quickWorth } from './compensa.js';
 import { earLowMemory, earSupported, prepareEar, transcribe } from '../oido.js';
-import { save, S } from '../store.js';
+import { isGuest, save, S } from '../store.js';
 import { esc, fd } from '../utils.js';
 import { openClientLink } from './enlace.js';
 import { openMessages } from './mensajes.js';
 import { amend, execute, jornadaNow, undo as undoDone } from '../vozAcciones.js';
 import { driverName } from '../welcome.js';
 import { goView } from '../nav.js';
+import { FLIGHT_API } from '../config.js';
+import { askAI, errorText, facts, toSpeech, wantsAI } from '../ia.js';
 import { companionReply, prefs as cpPrefs } from '../companero.js';
 import { faceSVG, ringHTML, setPrefs as cpSetPrefs, takeNudge } from './companero.js';
 import { swarmEngine } from './enjambre.js';
@@ -55,6 +57,27 @@ let earReady = false;
 let earLoading = null;
 let earBusy = false;
 let convo = false; // conversación por voz: tras contestar, vuelve a escuchar solo
+// Inteligencia avanzada (Gemini por el Worker): conversación de esta sesión, solo en memoria
+const IA_KEY = 'asisIA';
+let aiHist = [];
+let aiAt = 0;
+let aiReq = 0; // cada pregunta nueva deja sin efecto la anterior (nunca dos respuestas habladas)
+let aiCtl = null;
+let aiOff = ''; // 'off' (sin activar en el servidor) · 'auth' (sin cuenta): no se insiste en esta sesión
+const aiOn = () => readFlag(IA_KEY) !== '0';
+const aiReady = () => !!FLIGHT_API && aiOn() && !aiOff && navigator.onLine !== false;
+const aiCancel = () => { aiReq++; if (aiCtl) try { aiCtl.abort(); } catch { /* */ } aiCtl = null; };
+async function aiToken() {
+  try { const fb = await import('../backend/firebase.js'); return await fb.idToken(); } catch { return null; }
+}
+/** Lo que se habla con las reglas de siempre también cuenta como contexto para Gemini. */
+function aiNote(q, said) {
+  if (!q || !said) return;
+  if (Date.now() - aiAt > 15 * 60e3) aiHist = [];
+  aiHist.push({ role: 'user', content: String(q).slice(0, 500) }, { role: 'assistant', content: toSpeech(said).slice(0, 500) });
+  aiHist = aiHist.slice(-16);
+  aiAt = Date.now();
+}
 const cpMem = { last: {} }; // Ruti: qué frase dijo la última vez para cada cosa (no se repite)
 /** Ruti sonríe un momento cuando ha podido ayudar. */
 function happy() { if (!ui || !ui.companion) return; ui.root.classList.add('cp-happy'); clearTimeout(happy.t); happy.t = setTimeout(() => ui && ui.root.classList.remove('cp-happy'), 2600); }
@@ -322,7 +345,7 @@ function swarmTurn(text) {
   return false;
 }
 
-function handle(text, alternatives = [], conf = 0) {
+function handle(text, alternatives = [], conf = 0, opts = {}) {
   stopped = false;
   // Las preguntas «¿Lo apunto?» anteriores ya no se pueden contestar con botones
   history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
@@ -343,6 +366,10 @@ function handle(text, alternatives = [], conf = 0) {
   const pick = best([text, ...alternatives], conf);
   if (!pick) return;
   const q = pick.q;
+  aiCancel(); // una frase nueva deja sin efecto la respuesta de Gemini que estuviera en camino
+  if (memoryTurn(q)) return;
+  // Inteligencia avanzada: solo si las reglas no lo entienden o se pide razonar (comparar, explicar…)
+  if (!opts.noAI && aiReady() && !(ctx && (ctx.confirm || ctx.slot || ctx.payFor)) && wantsAI(q, pick.r)) { aiTurn(q, pick.r); return; }
   history.push({ from: 'yo', html: esc(q) });
   setState('thinking');
   const r = pick.r;
@@ -423,9 +450,81 @@ function handle(text, alternatives = [], conf = 0) {
       }
     }
     history.push(entry);
+    aiNote(q, speech || r.text);
   }
   paint();
   speak(speech);
+}
+
+/** «¿Qué recuerdas de mí?» y «olvida lo que sabes»: la memoria del asistente, a la vista y borrable. */
+function memoryTurn(q) {
+  const t = normalize(q);
+  const list = facts(S.cfg);
+  if (/^(que (recuerdas|sabes) de mi|que tienes (guardado|en (la|tu) memoria)|ensename tu memoria)/.test(t)) {
+    history.push({ from: 'yo', html: esc(q) });
+    const text = list.length ? '🧠 Recuerdo esto de ti:\n• ' + list.join('\n• ') + '\nPara borrarlo, dime «olvida lo que sabes».' : '🧠 No tengo nada guardado de ti. Solo recuerdo lo que me pidas.';
+    history.push({ from: 'rutivo', html: rich(text) });
+    paint();
+    speak(list.length ? 'Recuerdo ' + list.length + (list.length === 1 ? ' cosa' : ' cosas') + ' de ti. Te las he puesto en pantalla.' : 'No tengo nada guardado de ti.');
+    return true;
+  }
+  if (/^(olvida|borra|elimina) (todo )?(lo que (sabes|recuerdas)( de mi)?|tu memoria|la memoria)/.test(t)) {
+    history.push({ from: 'yo', html: esc(q) });
+    if (isGuest()) { history.push({ from: 'rutivo', html: 'Estás viendo la cuenta de otro conductor: su memoria no se borra desde aquí.' }); paint(); speak('Desde aquí no puedo borrar su memoria.'); return true; }
+    S.cfg.iaMem = [];
+    save();
+    aiHist = [];
+    history.push({ from: 'rutivo', html: '🧹 Hecho: he borrado mi memoria sobre ti.' });
+    paint();
+    speak('Hecho. He borrado mi memoria sobre ti.');
+    return true;
+  }
+  return false;
+}
+
+/** Una pregunta a Gemini (por el Worker). Si falla, se contesta con las reglas de siempre. */
+async function aiTurn(q, local) {
+  history.push({ from: 'yo', html: esc(q) });
+  const entry = { from: 'rutivo', html: '🧠 Pensando…' };
+  history.push(entry);
+  paint();
+  setState('thinking', '🧠 Pensando…');
+  if (Date.now() - aiAt > 15 * 60e3) aiHist = [];
+  const my = ++aiReq;
+  aiCtl = typeof AbortController === 'function' ? new AbortController() : null;
+  const r = await askAI(q, aiHist, {
+    url: FLIGHT_API.replace(/\/$/, '') + '/ia', token: aiToken, state: S, now: new Date(), driving: convo, signal: aiCtl ? aiCtl.signal : undefined, lockCfg: isGuest(),
+    onCfg: (cfg) => { Object.assign(S.cfg, cfg); save(); rerenderAll(); },
+  });
+  if (my !== aiReq || !ui) return; // ya se preguntó otra cosa, se paró o se cerró: no se dice nada
+  aiCtl = null;
+  if (r.kind === 'error') {
+    if (r.code === 'aborted') return;
+    // Servidor sin Gemini (aún sin activar o sin actualizar) o sin cuenta: en esta sesión, solo lo básico
+    if (r.code === 'off' || r.code === 'not_found' || r.code === 'forbidden') aiOff = 'off';
+    if (r.code === 'unauthenticated') aiOff = 'auth';
+    const understood = local && !(local.kind === 'answer' && /No te he entendido/.test(local.text || ''));
+    history.splice(history.indexOf(entry) - 1, 2); // se quita «Pensando…» y se contesta con las reglas
+    // Solo se avisa de lo que el conductor debe saber (cupo, saturación, fallo de Gemini, sin cuenta: una vez);
+    // lo demás (sin conexión, servidor antiguo…) se contesta como siempre, sin mensajes raros
+    if (understood || !['quota', 'busy', 'upstream', 'empty', 'unauthenticated'].includes(r.code)) return handle(q, [], 0, { noAI: true });
+    history.push({ from: 'yo', html: esc(q) }, { from: 'rutivo', html: '⚠️ ' + esc(errorText(r.code)) });
+    paint();
+    return speak(errorText(r.code));
+  }
+  aiHist = r.history.slice(-16);
+  while (aiHist.length && aiHist[0].role !== 'user') aiHist.shift();
+  aiAt = Date.now();
+  if (r.kind === 'confirm') {
+    const c = r.confirm;
+    ctx = { confirm: { action: c.action, text: c.text, speech: c.speech } };
+    entry.html = rich(c.ask) + '<div class="siri-yn"><button type="button" data-asyes>' + (c.action.list === 'srv' ? '✅ Sí, apunta el transfer' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';
+    paint();
+    return speak(c.askSpeech);
+  }
+  entry.html = rich(r.text);
+  paint();
+  speak(toSpeech(r.text));
 }
 
 // ---------- ¿me compensa? y ¿a qué hora salgo? ----------
@@ -685,6 +784,7 @@ function useDictation(why) {
 /** Empieza a escuchar. Se llama SIEMPRE desde un toque (lo exige el iPhone). */
 function listen() {
   unlockVoice();
+  aiCancel(); // si Gemini estaba contestando, ya no habla encima de ti
   // Tras una interrupción del iPhone (una notificación) o una escucha fallida: audio y micro de cero, dentro de este toque
   if (audioNeedsReset()) { resetAudio(); if (mic) { mic.close(); mic = null; } }
   try { speechSynthesis.cancel(); } catch { /* */ }
@@ -801,7 +901,7 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
   root.setAttribute('role', 'dialog');
   root.innerHTML =
     '<div class="siri-top"><button type="button" class="siri-x" data-sx aria-label="Cerrar">✕</button>' +
-    '<b>Rutivo <span class="siri-mic" aria-hidden="true">● micro</span></b><span class="siri-tools"><button type="button" class="siri-voz" data-sclear aria-label="Borrar la conversación" title="Borrar la conversación">🗑️</button><button type="button" class="siri-voz" data-svoz></button></span></div>' +
+    '<b>Rutivo <span class="siri-mic" aria-hidden="true">● micro</span></b><span class="siri-tools"><button type="button" class="siri-voz" data-sclear aria-label="Borrar la conversación" title="Borrar la conversación">🗑️</button><button type="button" class="siri-voz" data-sia></button><button type="button" class="siri-voz" data-svoz></button></span></div>' +
     '<div class="siri-chat"></div>' +
     '<div class="siri-live" aria-live="polite"></div>' +
     '<div class="siri-sug">' + SUGGEST.map((q) => '<button type="button" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
@@ -823,12 +923,22 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
     form: root.querySelector('.siri-form'), input: root.querySelector('.siri-form input'), voz: root.querySelector('[data-svoz]') };
   const paintVoz = () => { ui.voz.textContent = voiceOn() ? '🔊' : '🔇'; ui.voz.title = voiceOn() ? 'Voz activada' : 'Sin voz'; };
   paintVoz();
+  const iaBtn = root.querySelector('[data-sia]');
+  const paintIA = () => {
+    iaBtn.textContent = '🧠';
+    iaBtn.style.opacity = aiOn() ? '1' : '0.35';
+    iaBtn.setAttribute('aria-pressed', aiOn() ? 'true' : 'false');
+    iaBtn.title = iaBtn.ariaLabel = aiOn() ? 'Inteligencia avanzada activada (toca para usar solo lo básico)' : 'Solo lo básico (toca para activar la inteligencia avanzada)';
+    iaBtn.setAttribute('aria-label', iaBtn.title);
+  };
+  paintIA();
   root.addEventListener('click', (e) => {
     const el = e.target.closest('button');
     if (!el) return;
     if (el.matches('[data-sx]')) return closeAssistant();
     if (el.matches('[data-sstop]')) return stopAll();
-    if (el.matches('[data-sclear]')) { history.length = 0; ctx = {}; paint(); return setState('idle', 'Conversación borrada.'); }
+    if (el.matches('[data-sclear]')) { history.length = 0; ctx = {}; aiHist = []; aiCancel(); paint(); return setState('idle', 'Conversación borrada.'); }
+    if (el.matches('[data-sia]')) { writeFlag(IA_KEY, aiOn() ? '0' : '1'); aiOff = ''; aiCancel(); paintIA(); return setState('idle', aiOn() ? '🧠 Inteligencia avanzada activada.' : 'Solo lo básico: sin inteligencia avanzada.'); }
     if (el.matches('[data-svoz]')) { writeFlag(VOICE_KEY, voiceOn() ? '0' : '1'); paintVoz(); try { speechSynthesis.cancel(); } catch { /* */ } return setState('idle'); }
     if (el.matches('[data-sorb]')) return listen(); // escuchar; si ya escucha, «he terminado»; si habla, se calla y te escucha
     if (el.matches('[data-enopen]')) { const t = el.dataset.enopen; closeAssistant(); return openSwarm(t); }
@@ -882,6 +992,7 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
 /** «Parar»: se calla, deja de escuchar y no hace lo que estuviera entendiendo. */
 function stopAll() {
   stopped = true;
+  aiCancel();
   convo = false;
   try { speechSynthesis.cancel(); } catch { /* */ }
   stopListening();
@@ -891,6 +1002,7 @@ function stopAll() {
 }
 
 export function closeAssistant() {
+  aiCancel();
   stopListening();
   convo = false;
   if (mic) { mic.close(); mic = null; }
