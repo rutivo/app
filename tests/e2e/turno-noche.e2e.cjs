@@ -80,7 +80,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     ok('9 · queda guardado: turno del día 1, de 20:00 a 02:00, con los km del principio (su jornada operativa es el día de inicio)', j && j.hi === '20:00' && j.hf === '02:00' && +j.ki === 125300 && d.jor.length === 1, JSON.stringify(d.jor));
     ok('10 · cada cobro con su fecha real y su turno; sin duplicados', d.mov.length === 4 && d.mov.every((m) => m.tu === j.id) && d.mov.filter((m) => m.f === '2026-12-01').length === 2 && d.mov.filter((m) => m.f === '2026-12-02').length === 2 && new Set(d.mov.map((m) => m.id)).size === 4, JSON.stringify(d.mov.map((m) => [m.f, m.i, m.tu])));
     t = await inicio();
-    ok('11 · terminado el turno, el Inicio vuelve al día natural (hoy, día 2: 80 €) con «Iniciar turno»', /Hoy/.test(t) && /Ingresos\s*80,00/.test(t) && !!(await page.$('[data-inturno="inicio"]')), t.slice(0, 200));
+    ok('11 · terminado el turno, el «Hoy» del día 2 NO vuelve a contar los 80 € de madrugada (son del turno del día 1) y sale «Iniciar turno»', /Hoy/.test(t) && /Ingresos\s*0,00/.test(t) && !!(await page.$('[data-inturno="inicio"]')), t.slice(0, 200));
     ok('12 · sin errores en la página', errs.length === 0, errs.join(' | '));
   } finally {
     await browser.close();

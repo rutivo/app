@@ -9,7 +9,7 @@
 // devuelve una confirmación («¿Lo apunto?») que resuelve el asistente de siempre.
 import { ask, periodOf } from './asistente.js';
 import { isTip, hoursOf } from './jornada.js';
-import { openShift, shiftStats } from './turno.js';
+import { openShift, shiftStats, workDay } from './turno.js';
 import { r2, sum } from './utils.js';
 
 const PHRASE = {
@@ -69,7 +69,8 @@ const kmOfJ = (j) => (j && +j.kf > +j.ki && +j.ki >= 0 ? +j.kf - +j.ki : 0);
 
 function resumen(state, args, now) {
   const p = periodRange(args.periodo, now);
-  const list = (state.mov || []).filter((m) => m.f >= p.from && m.f <= p.to);
+  const wd = (m) => workDay(state, m, now) || m.f; // día de trabajo (lo de madrugada, con su turno)
+  const list = (state.mov || []).filter((m) => m && wd(m) >= p.from && wd(m) <= p.to);
   const jor = (state.jor || []).filter((j) => j.f >= p.from && j.f <= p.to);
   const horas = r2(sum(jor, (j) => +hoursOf(j) || 0));
   const km = sum(jor, kmOfJ);
@@ -79,7 +80,7 @@ function resumen(state, args, now) {
 function mejores(state, args, now) {
   const p = periodRange(args.periodo, now);
   const by = new Map();
-  for (const m of state.mov || []) if (m.f >= p.from && m.f <= p.to) by.set(m.f, r2((by.get(m.f) || 0) + (m.t === 'in' ? +m.i || 0 : -(+m.i || 0))));
+  for (const m of state.mov || []) { const f = m && (workDay(state, m, now) || m.f); if (f && f >= p.from && f <= p.to) by.set(f, r2((by.get(f) || 0) + (m.t === 'in' ? +m.i || 0 : -(+m.i || 0)))); }
   const n = Math.max(1, Math.min(10, Math.floor(+args.cuantos || 3)));
   const list = [...by].map(([f, neto]) => ({ dia: f, semana: DIAS[new Date(f + 'T12:00:00').getDay()], neto })).sort((a, b) => (args.orden === 'peores' ? a.neto - b.neto : b.neto - a.neto));
   return { periodo: p.label, dias_con_datos: list.length, dias: list.slice(0, n) };
@@ -88,7 +89,7 @@ function mejores(state, args, now) {
 function turno(state, now) {
   const day = iso(now);
   const j = openShift(state, now);
-  const hoy = money((state.mov || []).filter((m) => m.f === day));
+  const hoy = money((state.mov || []).filter((m) => m && (workDay(state, m, now) || m.f) === day));
   const objetivo = +((state.cfg && state.cfg.objDia) || 0) || null;
   const out = { abierto: !!j, neto_hoy: hoy.neto, ingresos_hoy: hoy.ingresos, objetivo_diario: objetivo, falta_para_objetivo: objetivo ? Math.max(0, r2(objetivo - hoy.neto)) : null };
   if (j) {

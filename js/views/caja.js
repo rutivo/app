@@ -4,6 +4,7 @@ import { $, onClick } from '../dom.js';
 import { cashStats, baseOf } from '../money.js';
 import { S, save } from '../store.js';
 import { kmOf } from '../trips.js';
+import { onWorkDay } from '../turno.js';
 import { cap, esc, eur, monthName, quarterOf, r2, sum, today, uid } from '../utils.js';
 import { sendQuarterToAccountant } from './gestor.js';
 import { summary } from '../graficas.js';
@@ -36,7 +37,7 @@ function fxRing() {
   const goal = +S.cfg.objDia || 0;
   if (!goal) return '';
   const hoy = today();
-  const c = cashStats(S.mov.filter((m) => m.f === hoy));
+  const c = cashStats(onWorkDay(S, hoy));
   const net = r2(c.in - c.out);
   const pct = Math.max(0, Math.round((net / goal) * 100));
   const len = 2 * Math.PI * 44;
@@ -154,7 +155,7 @@ export function renderCaja() {
   renderJornada();
 
   const day = $('#dia').value;
-  const list = S.mov.filter((m) => m.f === day);
+  const list = onWorkDay(S, day); // con lo de madrugada de su turno (y sin lo del turno de la noche anterior)
   const c = cashStats(list);
 
   $('#res').innerHTML =
