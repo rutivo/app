@@ -149,3 +149,10 @@ test('voz: semana, mejor día, recomendaciones y zonas con oportunidades', () =>
   assert.equal(swarmIntent('¿Cuánto me falta para mi objetivo?'), null);
   assert.equal(swarmIntent('Comprueba qué servicios me han resultado más rentables').id, 'rentables', 'servicios Transfer siguen siendo servicios');
 });
+
+test('coordinador: con datos suficientes pero sin trabajo a esta hora, lo dice (no se queda sin conclusión)', () => {
+  const out = approve({ final: { target: { score: 0 }, confidence: 'media', headline: 'x' }, zonas: { cov: { level: 'media', obs: 12 } }, aprendizaje: { ana: { recommendations: [] } } }, []);
+  assert.equal(out.length, 1);
+  assert.match(out[0].text, /A esta hora no veo zonas con trabajo habitual/);
+  assert.match(out[0].why, /12 trabajo/);
+});

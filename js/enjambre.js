@@ -287,6 +287,10 @@ export function approve(res, issues = []) {
   if (out.length < 3 && (!cov || cov.level === 'sin datos' || cov.level === 'baja')) {
     out.push({ from: 'coordinador', text: 'Tengo poca información para predecir zonas con fiabilidad', why: cov && cov.obs ? 'Solo ' + cov.obs + ' trabajo(s) con lugar y hora.' : 'Activa «Guardar zona y hora de mis cobros» en Zonas.', conf: 'alta' });
   }
+  // Con datos suficientes pero sin trabajo habitual a esta hora (de madrugada, por ejemplo): se dice, en vez de callar
+  if (!out.length && cov && (cov.level === 'media' || cov.level === 'alta')) {
+    out.push({ from: 'coordinador', text: 'A esta hora no veo zonas con trabajo habitual', why: 'Tus ' + cov.obs + ' trabajo(s) con lugar y hora son de otras franjas. Vuelve a mirarlo en un rato.', conf: 'media' });
+  }
   return out.slice(0, 3);
 }
 
