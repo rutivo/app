@@ -19,7 +19,7 @@ const state = {
     { id: 'm2', f: day(0), t: 'in', p: 'tarjeta', i: 40, c: 'Carrera' },
     { id: 'm3', f: day(-7), t: 'in', p: 'efectivo', i: 150, c: 'Carrera' },
   ],
-  gas: [], huc: [], prv: [], jor: [], fac: [], cli: {}, srv: [],
+  gas: [], huc: [], prv: [], jor: [], fac: [], cli: {}, srv: [{ id: 'sv1', f: day(1), h: '09:00', o: 'Aeropuerto', d: 'Nerja', i: 80, p: 'pendiente', pa: 'Laura Pérez', cl: '' }],
   cfg: { nom: 'Antonio', iva: 10, objDia: 200, legal: { v: 1, at: '2026-11-20' } },
 };
 
@@ -138,6 +138,12 @@ function fakeGemini(body) {
     ok('4 · la respuesta se dice UNA vez, sin emojis ni asteriscos', sp.length === 1 && !/[*🚕]/.test(sp[0]), JSON.stringify(sp));
     await say(page, 'Dime si el sistema está bien', 1400);
     ok('5 · las instrucciones las pone el servidor (la app no puede colar las suyas)', /Instrucciones correctas/.test(await lastMsg(page)));
+
+    // 2b · Privacidad: lo que sale hacia Gemini va tapado
+    const b0 = log.bodies.length;
+    await say(page, 'Explícame lo de Laura Pérez, su teléfono es 612 345 678', 1400);
+    const sentNow = log.bodies.slice(b0).join(' ');
+    ok('5b · a Gemini no le llega el nombre del pasajero ni su teléfono', sentNow.length > 0 && !/Laura|Pérez|612 345 678/.test(sentNow), sentNow.slice(0, 120));
 
     // 3 · Apuntar: siempre con confirmación
     const before = (await local(page)).mov.length;

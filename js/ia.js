@@ -157,13 +157,14 @@ export function proposeMovement(state, args, now) {
 export function proposeService(state, args, now) {
   const f = String(args.fecha || '');
   const h = String(args.hora || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || Number.isNaN(Date.parse(f + 'T12:00:00'))) return { error: 'Fecha no válida (AAAA-MM-DD).' };
+  // Fecha que existe de verdad (2026-02-31 no: el calendario la convertiría en otro día)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || Number.isNaN(Date.parse(f + 'T12:00:00')) || iso(new Date(f + 'T12:00:00')) !== f) return { error: 'Fecha no válida (AAAA-MM-DD).' };
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(h)) return { error: 'Hora no válida (HH:MM).' };
   const ahead = (Date.parse(f + 'T12:00:00') - now.getTime()) / 864e5;
   if (ahead < -2 || ahead > 400) return { error: 'La fecha debe ser de hoy en adelante (o como mucho de ayer).' };
   const i = r2(Math.max(0, Math.min(5000, +args.importe || 0)));
   const vu = clip(args.vuelo, 10).toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const item = { f, h, o: clip(args.origen, 60), d: clip(args.destino, 60), i, p: 'pendiente', cl: '', n: '', pa: clip(args.pasajero, 60), vu: /^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(vu) ? vu : '', tl: '', sv: '' };
+  const item = { f, h, o: clip(args.origen, 60), d: clip(args.destino, 60), i, p: 'pendiente', cl: '', n: '', pa: clip(args.pasajero, 60).replace(/\[[a-zé]+\]/gi, '').trim(), vu: /^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(vu) ? vu : '', tl: '', sv: '' };
   const fd = f.split('-').reverse().join('/');
   const route = (item.o ? ' de ' + item.o : '') + (item.d ? ' a ' + item.d : '');
   return {
@@ -213,6 +214,40 @@ export function runTool(name, args, state, now = new Date()) {
   }
 }
 
+// ---------- Lo que nunca sale hacia Gemini ----------
+const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Nombres conocidos del conductor (pasajeros, clientes, agencias y el suyo propio), para taparlos. */
+export function knownNames(state) {
+  const set = new Set();
+  const add = (n, full = true, words = true) => {
+    const t = String(n || '').trim();
+    if (t.length < 3) return;
+    if (full) set.add(t);
+    if (words) for (const w of t.split(/[\s,.;:/()-]+/)) if (w.length >= 4) set.add(w);
+  };
+  // Pasajeros: nombre completo y cada palabra («John»). Agencias/clientes: solo el nombre completo
+  // (sus palabras sueltas pueden ser lugares: «Viajes Costa» no debe tapar «Costa del Sol»)
+  for (const sv of state.srv || []) { add(sv.pa); add(sv.cl, true, false); }
+  for (const k of Object.keys(state.cli || {})) add(k, true, false);
+  if (state.cfg) add(state.cfg.nom);
+  return [...set].sort((a, b) => b.length - a.length);
+}
+/** Tapa teléfonos, emails, DNI/NIE, cuentas y los nombres conocidos antes de enviar una frase. */
+export function redact(text, names = []) {
+  let t = String(text || '')
+    .replace(/\S+@\S+\.\S+/g, '[email]')
+    .replace(/\b[a-z]{2}\d{2}(?:\s?\d{4}){3,}\b/gi, '[cuenta]')
+    .replace(/\b\d{8}[a-z]\b|\b[xyz]\d{7}[a-z]\b/gi, '[documento]')
+    .replace(/\+?\d[\d\s.-]{7,}\d/g, (m) => (m.replace(/\D/g, '').length >= 9 ? '[teléfono]' : m));
+  for (const n of names) t = t.replace(new RegExp('(^|[^\\p{L}\\p{N}])' + escRe(n) + '(?=$|[^\\p{L}\\p{N}])', 'giu'), '$1[cliente]');
+  return t;
+}
+/** La conversación tal como sale hacia el servidor: frases tapadas (las herramientas ya no llevan nombres). */
+export function outgoing(msgs, state) {
+  const names = knownNames(state);
+  return msgs.map((m) => (m.role === 'tool' || typeof m.content !== 'string' ? m : { ...m, content: redact(m.content, names) }));
+}
+
 /** El contexto que se manda con cada pregunta (sin nombre ni email). */
 export const contextFor = (now = new Date(), driving = false) => ({ fecha: iso(now), hora: hm(now), dia: DIAS[now.getDay()], conduciendo: !!driving });
 
@@ -236,6 +271,7 @@ export const errorText = (code) => ERRORS[code] || ERRORS.upstream;
  * (máximo 4 vueltas). Devuelve:
  *  {kind:'answer', text, history, stats} · {kind:'confirm', confirm, history, stats}
  *  {kind:'error', code} — `deps`: {url, token(), fetchFn, state, now, driving, onCfg(cfg), lockCfg, signal}
+ *  (lockCfg = se está viendo el perfil de un trabajador: ni ajustes, ni memoria, ni transfers)
  */
 export async function askAI(userText, history, deps) {
   const { url, token, fetchFn = fetch, state, now = new Date(), driving = false, onCfg = () => {}, signal, lockCfg = false } = deps;
@@ -251,7 +287,7 @@ export async function askAI(userText, history, deps) {
       res = await fetchFn(url, {
         method: 'POST', signal,
         headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok },
-        body: JSON.stringify({ messages: trimHistory(msgs), mem: facts(state.cfg), ctx: contextFor(now, driving) }),
+        body: JSON.stringify({ messages: outgoing(trimHistory(msgs), state), mem: facts(state.cfg).map((f) => redact(f, knownNames(state))), ctx: contextFor(now, driving) }),
       });
     } catch (e) {
       if (e && e.name === 'AbortError') return { kind: 'error', code: 'aborted' };
@@ -268,21 +304,33 @@ export async function askAI(userText, history, deps) {
       return { kind: 'answer', text: content, history: msgs, stats };
     }
     msgs.push({ role: 'assistant', content: content || '', tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args || {}) }, ...(c.sig ? { extra_content: { google: { thought_signature: c.sig } } } : {}) })) });
+    let pending = null;
     for (const c of calls) {
+      // Cada herramienta pedida recibe su respuesta (Gemini exige todas las de la tanda en la vuelta siguiente)
+      if (pending) { msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ omitido: 'Primero el conductor tiene que confirmar lo anterior.' }) }); continue; }
       const r = runTool(c.name, c.args, state, now);
       if (r.confirm && lockCfg && r.confirm.action.list === 'cfg') {
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, motivo: 'Se está viendo la cuenta de otro conductor: sus ajustes no se cambian desde aquí.' }) });
         continue;
       }
+      // En el perfil de un trabajador solo se guardan ingresos, gastos y jornadas: un transfer se perdería
+      if (r.confirm && lockCfg && r.confirm.action.list === 'srv') {
+        msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, motivo: 'En el perfil de un trabajador no se apuntan transfers; solo ingresos y gastos. Que lo apunte desde «Mi perfil».' }) });
+        continue;
+      }
       if (r.confirm) {
-        // Se para aquí: el conductor confirma con «sí» (o los botones) y lo guarda el asistente de siempre
+        // El conductor confirma con «sí» (o los botones) y lo guarda el asistente de siempre
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ pendiente: 'La app ha preguntado al conductor si lo apunta.' }) });
-        msgs.push({ role: 'assistant', content: toSpeech(r.confirm.askSpeech) });
-        return { kind: 'confirm', confirm: r.confirm, history: msgs, stats };
+        pending = r.confirm;
+        continue;
       }
       if (r.cfg && lockCfg) r.result = { ok: false, motivo: 'Se está viendo la cuenta de otro conductor: sus ajustes y su memoria no se cambian desde aquí.' };
       else if (r.cfg) onCfg(r.cfg);
       msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(r.result || {}) });
+    }
+    if (pending) {
+      msgs.push({ role: 'assistant', content: toSpeech(pending.askSpeech) });
+      return { kind: 'confirm', confirm: pending, history: msgs, stats };
     }
   }
   return { kind: 'error', code: 'upstream' };

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bump, cleanMemory, cleanMessages, effortFor, handleIA, pickModel, quotaRequest, shapeReply, systemPrompt, TOOLS, verifyIdToken } from '../worker/ia.js';
-import { addFact, askAI, proposeMovement, proposeService, runTool, sensitive, toSpeech, trimHistory, wantsAI } from '../js/ia.js';
+import { addFact, askAI, knownNames, outgoing, proposeMovement, proposeService, redact, runTool, sensitive, toSpeech, trimHistory, wantsAI } from '../js/ia.js';
 
 process.env.TZ = 'Europe/Madrid';
 const NOW = new Date('2026-12-09T18:30:00');
@@ -385,4 +385,58 @@ test('trimHistory: empieza siempre por una frase del conductor', () => {
   const h = [{ role: 'user', content: 'a' }, { role: 'assistant', content: '', tool_calls: [] }, { role: 'tool', tool_call_id: 'x', content: '{}' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }];
   assert.equal(trimHistory(h, 3)[0].role, 'user');
   assert.equal(trimHistory(h, 3).length, 1);
+});
+
+test('privacidad: la frase sale sin nombres conocidos, teléfonos, emails ni documentos', () => {
+  const S = { ...state(), cli: { 'SunTours SL': {} }, cfg: { nom: 'Antonio', objDia: 200 } };
+  S.srv.push({ id: 's2', f: '2026-12-11', h: '08:00', pa: 'Laura Pérez', cl: 'Viajes Costa', i: 60, p: 'pendiente' });
+  const n = knownNames(S);
+  const t = redact('Dile a Laura Pérez (o a Laura) que Antonio llega; tel 612 345 678, mail l@x.es, DNI 12345678Z; Viajes Costa y SunTours SL. Voy a Costa del Sol con 45 euros a las 10:30', n);
+  assert.doesNotMatch(t, /Laura|Pérez|Antonio|612|l@x|12345678Z|Viajes Costa|SunTours/);
+  assert.match(t, /Costa del Sol/, 'los lugares se quedan');
+  assert.match(t, /45 euros a las 10:30/, 'importes y horas se quedan');
+  const out = outgoing([{ role: 'user', content: 'lo de John Smith' }, { role: 'tool', tool_call_id: 'x', content: '{"a":1}' }], S);
+  assert.equal(out[0].content, 'lo de [cliente]');
+  assert.equal(out[1].content, '{"a":1}');
+});
+
+test('askAI: lo que se envía va tapado (y la memoria también)', async () => {
+  const S = state();
+  S.cfg.iaMem = ['Mi cliente fijo es John Smith'];
+  let body = null;
+  await askAI('¿Cuándo recojo a John Smith?', [], { url: 'u', token: async () => 't', state: S, now: NOW, fetchFn: async (u, i) => { body = JSON.parse(i.body); return new Response(JSON.stringify({ reply: { content: 'Mañana.', tool_calls: [] } }), { status: 200 }); } });
+  assert.doesNotMatch(JSON.stringify(body), /John|Smith/);
+});
+
+test('askAI: varias herramientas en una tanda: todas reciben respuesta aunque una pida confirmación', async () => {
+  const sent = [];
+  const replies = [
+    { reply: { content: '', tool_calls: [{ id: 'a', name: 'proponer_movimiento', args: { tipo: 'gasto', importe: 5, pago: 'efectivo', concepto: 'peaje' } }, { id: 'b', name: 'resumen_caja', args: { periodo: 'hoy' } }] } },
+    { reply: { content: 'Vale.', tool_calls: [] } },
+  ];
+  const fetchFn = async (u, i) => { sent.push(JSON.parse(i.body)); return new Response(JSON.stringify(replies.shift()), { status: 200 }); };
+  const r = await askAI('peaje de 5 y dime cómo voy', [], { url: 'u', token: async () => 't', state: state(), now: NOW, fetchFn });
+  assert.equal(r.kind, 'confirm');
+  const tools = r.history.filter((m) => m.role === 'tool').map((m) => m.tool_call_id);
+  assert.deepEqual(tools, ['a', 'b'], 'ninguna llamada queda sin respuesta');
+  // La siguiente pregunta no rompe la conversación (cada llamada tiene su respuesta)
+  const r2 = await askAI('¿y ayer?', r.history, { url: 'u', token: async () => 't', state: state(), now: NOW, fetchFn });
+  assert.equal(r2.kind, 'answer');
+});
+
+test('proponer_servicio: rechaza fechas que no existen (31 de febrero)', () => {
+  assert.ok(proposeService(state(), { fecha: '2027-02-31', hora: '10:00' }, NOW).error);
+  assert.ok(proposeService(state(), { fecha: '2026-12-32', hora: '10:00' }, NOW).error);
+  assert.ok(!proposeService(state(), { fecha: '2027-02-28', hora: '10:00' }, NOW).error);
+  assert.equal(proposeService(state(), { fecha: '2026-12-11', hora: '10:00', pasajero: '[cliente]' }, NOW).confirm.action.item.pa, '', 'un nombre tapado no se guarda como pasajero');
+});
+
+test('perfil de un trabajador: no se proponen transfers (se perderían), sí ingresos y gastos', async () => {
+  const mk = (call) => { const replies = [{ reply: { content: '', tool_calls: [call] } }, { reply: { content: 'Entendido.', tool_calls: [] } }]; return async () => new Response(JSON.stringify(replies.shift()), { status: 200 }); };
+  const base = { url: 'u', token: async () => 't', state: state(), now: NOW, lockCfg: true };
+  const t = await askAI('apunta un transfer', [], { ...base, fetchFn: mk({ id: 's', name: 'proponer_servicio', args: { fecha: '2026-12-11', hora: '10:00' } }) });
+  assert.equal(t.kind, 'answer');
+  assert.match(t.history.find((m) => m.role === 'tool').content, /no se apuntan transfers/);
+  const g = await askAI('apunta un peaje', [], { ...base, fetchFn: mk({ id: 'm', name: 'proponer_movimiento', args: { tipo: 'gasto', importe: 5, pago: 'efectivo', concepto: 'peaje' } }) });
+  assert.equal(g.kind, 'confirm');
 });
