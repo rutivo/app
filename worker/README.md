@@ -47,3 +47,14 @@ Los cupos se guardan en el mismo «despertador» (`AVISOS`, Durable Object) con
 nombres `ia:…`: no hace falta crear nada nuevo. Sin `GEMINI_API_KEY`, `/ia`
 responde «off» y la app sigue con su asistente de siempre. Despliegue: módulos
 `vuelos.js` (principal), `avisos.js`, `push.js` e **`ia.js`**.
+
+## Voz en directo (`POST /voz`)
+
+Mismo control que `/ia` (sesión con email confirmado y cupos; una conversación cuenta
+como 5 preguntas). Crea en Google un **pase temporal** de un solo uso (1 minuto para
+empezar, 30 de conversación) con las instrucciones de Rutivo y sus herramientas
+**fijadas** dentro, y se lo da al móvil. El audio va del móvil a Google con ese pase
+(`wss://generativelanguage.googleapis.com`, Gemini Live); la clave nunca sale del Worker.
+
+Variables opcionales: `GEMINI_LIVE_MODEL` (por defecto `gemini-2.5-flash-native-audio-latest`)
+y `GEMINI_LIVE_VOICE` (por defecto `Kore`).

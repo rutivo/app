@@ -23,7 +23,8 @@ import { amend, execute, jornadaNow, undo as undoDone } from '../vozAcciones.js'
 import { driverName } from '../welcome.js';
 import { goView } from '../nav.js';
 import { FLIGHT_API } from '../config.js';
-import { askAI, errorText, facts, toSpeech, wantsAI } from '../ia.js';
+import { askAI, contextFor, errorText, facts, knownNames, redact, runTool, toSpeech, wantsAI } from '../ia.js';
+import { liveSupported, startLive } from '../vozDirecto.js';
 import { companionReply, prefs as cpPrefs } from '../companero.js';
 import { faceSVG, ringHTML, setPrefs as cpSetPrefs, takeNudge } from './companero.js';
 import { swarmEngine } from './enjambre.js';
@@ -77,6 +78,145 @@ function aiNote(q, said) {
   aiHist.push({ role: 'user', content: String(q).slice(0, 500) }, { role: 'assistant', content: toSpeech(said).slice(0, 500) });
   aiHist = aiHist.slice(-16);
   aiAt = Date.now();
+}
+// ---------- Voz en directo (Gemini Live) ----------
+let live = null; // conversación en directo en marcha
+let liveOff = ''; // por qué no se usa en esta sesión (tras un fallo, lo de siempre hasta cerrar la app)
+let liveConfirm = null; // propuesta de Gemini esperando tu «sí»
+let liveUser = null; // burbuja de lo que vas diciendo
+let liveModel = null; // burbuja de lo que va diciendo Rutivo
+const LIVE_YES = /^(si|sí|vale|ok|okey|claro|venga|adelante|apuntalo|apúntalo|hazlo|correcto|eso es|perfecto|de acuerdo|si por favor|sí por favor)\b/;
+const LIVE_NO = /^(no|nada|dejalo|déjalo|cancela|mejor no|olvidalo|olvídalo)\b/;
+const liveWanted = () => aiReady() && !liveOff && liveSupported() && voiceOn() && !(ui && ui.form && !ui.form.hidden);
+function liveStop() {
+  if (live) { const l = live; live = null; l.stop(); }
+  liveConfirm = null;
+}
+async function goLive() {
+  unlockVoice();
+  aiCancel();
+  try { speechSynthesis.cancel(); } catch { /* */ }
+  stopListening();
+  if (mic) mic.cancel();
+  setState('thinking', '🎙️ Conectando la voz…');
+  let r = null;
+  try {
+    const tok = await aiToken();
+    if (!tok) throw new Error('unauthenticated');
+    const names = knownNames(S);
+    const res = await fetch(FLIGHT_API.replace(/\/$/, '') + '/voz', {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok },
+      body: JSON.stringify({ ctx: contextFor(new Date(), true, S), mem: facts(S.cfg).map((f) => redact(f, names)) }),
+    });
+    r = await res.json().catch(() => null);
+    if (!res.ok || !r || !r.token) throw new Error((r && r.error) || 'upstream');
+  } catch (e) {
+    const code = (e && e.message) || 'upstream';
+    liveOff = code;
+    if (code === 'off' || code === 'not_found' || code === 'forbidden') aiOff = 'off';
+    if (code === 'unverified') { aiOff = 'unverified'; history.push({ from: 'rutivo', html: '⚠️ ' + esc(errorText('unverified')) }); paint(); }
+    if (ui) listenClassic();
+    return;
+  }
+  if (!ui) return;
+  const session = startLive({ url: r.url, token: r.token, model: r.model }, liveHooks());
+  live = session;
+  try {
+    await session.ready;
+  } catch {
+    if (live === session) live = null;
+    liveOff = 'fallo';
+    if (ui) listenClassic(); // no ha podido empezar: lo de siempre, sin que tengas que hacer nada
+  }
+}
+function liveHooks() {
+  return {
+    onState: (st) => {
+      if (!ui) return;
+      if (st === 'escuchando') setState('listening', '🎙️ Te escucho (toca la bola para cortar a Rutivo)');
+      else if (st === 'hablando') setState('speaking', 'Rutivo habla… (tócala para cortarle)');
+      else if (st === 'pensando') setState('thinking', '🧠 Mirando tus datos…');
+      else if (st === 'conectando') setState('thinking', '🎙️ Conectando la voz…');
+    },
+    onUser: (text, final) => {
+      if (!text) return;
+      if (!liveUser) { liveUser = { from: 'yo', html: '' }; history.push(liveUser); liveModel = null; }
+      liveUser.html = esc(text);
+      paint();
+      if (final) {
+        const t = normalize(text);
+        if (liveConfirm && LIVE_YES.test(t)) liveDecide(true);
+        else if (liveConfirm && LIVE_NO.test(t)) liveDecide(false);
+        aiNote(text, ''); // contexto para las preguntas escritas
+        liveUser = null;
+      }
+    },
+    onModel: (text, final) => {
+      if (!text) return;
+      if (!liveModel) { liveModel = { from: 'rutivo', html: '' }; history.push(liveModel); liveUser = null; }
+      liveModel.html = rich(text) + (liveModel.yn || '');
+      paint();
+      if (final) liveModel = null;
+    },
+    onTool: async (calls) => {
+      const out = [];
+      for (const c of calls) {
+        let r = runTool(c.name, c.args, S, new Date());
+        const guest = isGuest();
+        if (guest && r.confirm && (r.confirm.action.list === 'cfg' || r.confirm.action.list === 'srv')) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: ni ajustes ni transfers desde aquí; solo ingresos y gastos.' } };
+        if (guest && r.cfg) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: su memoria y ajustes no se cambian desde aquí.' } };
+        if (r.confirm) {
+          liveConfirm = r.confirm;
+          const yn = '<div class="siri-yn"><button type="button" data-asyes>' + (r.confirm.action.list === 'srv' ? '✅ Sí, apunta el transfer' : r.confirm.action.list === 'cfg' ? '✅ Sí, cámbialo' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';
+          history.push({ from: 'rutivo', html: rich(r.confirm.ask) + yn });
+          paint();
+          focusYes();
+          out.push({ id: c.id, name: c.name, response: { pendiente: 'La app pregunta al conductor si lo apunta. Pregúntale «¿Lo apunto?» y espera; la app te avisará con «[Rutivo]».' } });
+          continue;
+        }
+        if (r.cfg) {
+          Object.assign(S.cfg, r.cfg); save(); rerenderAll();
+          if (r.cfg.iaMem && r.cfg.iaMem.length) { history.push({ from: 'rutivo', html: '🧠 Guardado en tu memoria: «' + esc(r.cfg.iaMem[r.cfg.iaMem.length - 1]) + '». Para borrarlo, di «olvida lo que sabes».' }); paint(); }
+        }
+        out.push({ id: c.id, name: c.name, response: r.result || {} });
+      }
+      return out;
+    },
+    onEnd: (reason) => {
+      live = null;
+      liveConfirm = null;
+      liveUser = null;
+      liveModel = null;
+      if (!ui) return;
+      history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
+      paint();
+      setState('idle', reason === 'tiempo' ? 'Voz en directo cerrada tras un minuto en silencio. Toca la bola para seguir.' : reason === 'error' || reason === 'cerrado' ? 'Se cortó la voz en directo. Toca la bola para seguir.' : 'Toca la bola y habla');
+    },
+  };
+}
+/** Tu «sí» o «no» a lo que propuso Gemini en directo: aquí se guarda (o no) y se le avisa. */
+function liveDecide(yes) {
+  const c = liveConfirm;
+  if (!c) return;
+  liveConfirm = null;
+  history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
+  if (!yes) {
+    history.push({ from: 'rutivo', html: 'Vale, no lo apunto.' });
+    paint();
+    if (live) live.say('[Rutivo] El conductor ha dicho que no: no se ha apuntado nada.');
+    return;
+  }
+  const d = execute(c.action);
+  if (d) {
+    if (!d.noUndo) lastDone = d;
+    rerenderAll();
+    history.push({ from: 'rutivo', html: rich(c.text), undo: d.noUndo ? undefined : d });
+    if (live) live.say('[Rutivo] Hecho y guardado: ' + toSpeech(c.speech) + ' Confírmaselo al conductor en una frase.');
+  } else {
+    history.push({ from: 'rutivo', html: '⚠️ No he podido guardarlo. <b>No está apuntado.</b>' });
+    if (live) live.say('[Rutivo] No se ha podido guardar. Díselo al conductor: no está apuntado.');
+  }
+  paint();
 }
 const cpMem = { last: {} }; // Ruti: qué frase dijo la última vez para cada cosa (no se repite)
 /** Ruti sonríe un momento cuando ha podido ayudar. */
@@ -800,7 +940,17 @@ function useDictation(why) {
 }
 
 /** Empieza a escuchar. Se llama SIEMPRE desde un toque (lo exige el iPhone). */
+/**
+ * Tocar la bola. Con inteligencia avanzada: voz en directo (Gemini Live). Si no puede
+ * empezar (sin red, sin cupo, el móvil no deja el audio…), el asistente de siempre.
+ */
 function listen() {
+  if (live && !live.ended) { live.interrupt(); return; } // hablando en directo: tocar = que Rutivo se calle y te escuche
+  if (liveWanted()) { goLive(); return; }
+  listenClassic();
+}
+
+function listenClassic() {
   unlockVoice();
   aiCancel(); // si Gemini estaba contestando, ya no habla encima de ti
   // Tras una interrupción del iPhone (una notificación) o una escucha fallida: audio y micro de cero, dentro de este toque
@@ -964,8 +1114,8 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
     if (el.matches('[data-svoz]')) { writeFlag(VOICE_KEY, voiceOn() ? '0' : '1'); paintVoz(); try { speechSynthesis.cancel(); } catch { /* */ } return setState('idle'); }
     if (el.matches('[data-sorb]')) return listen(); // escuchar; si ya escucha, «he terminado»; si habla, se calla y te escucha
     if (el.matches('[data-enopen]')) { const t = el.dataset.enopen; closeAssistant(); return openSwarm(t); }
-    if (el.matches('[data-asyes]')) { unlockVoice(); return handle('sí'); }
-    if (el.matches('[data-asno]')) { unlockVoice(); return handle('no'); }
+    if (el.matches('[data-asyes]')) { unlockVoice(); return liveConfirm ? liveDecide(true) : handle('sí'); }
+    if (el.matches('[data-asno]')) { unlockVoice(); return liveConfirm ? liveDecide(false) : handle('no'); }
     if (el.matches('[data-skb]')) { if (ui.form.hidden) showKeyboard(); else ui.form.hidden = true; return; }
     if (el.matches('[data-asq]')) { unlockVoice(); convo = false; return handle(el.dataset.asq); }
     if (el.matches('[data-asundo]')) { undoAt(+el.dataset.asundo); paint(); }
@@ -1015,6 +1165,7 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
 function stopAll() {
   stopped = true;
   aiCancel();
+  liveStop();
   convo = false;
   try { speechSynthesis.cancel(); } catch { /* */ }
   stopListening();
@@ -1025,6 +1176,7 @@ function stopAll() {
 
 export function closeAssistant() {
   aiCancel();
+  liveStop();
   stopListening();
   convo = false;
   if (mic) { mic.close(); mic = null; }

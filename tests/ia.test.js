@@ -460,3 +460,57 @@ test('las cifras que llegan al servidor solo pueden ser números de periodos con
   assert.equal(figuresText('texto'), '');
   assert.equal(figuresText([1]), '');
 });
+
+// ---------- Voz en directo: pase temporal (/voz) ----------
+import { handleVoz, liveTokenBody, LIVE_URL } from '../worker/ia.js';
+
+test('/voz: pase de un uso, 1 min para empezar y 30 min de charla, con instrucciones y herramientas FIJADAS', () => {
+  const b = liveTokenBody({ fecha: '2026-12-10', cifras: '- hoy: neto 120' }, ['Prefiere noches'], {}, Date.parse('2026-12-10T10:00:00Z'));
+  assert.equal(b.uses, 1);
+  assert.equal(b.newSessionExpireTime, '2026-12-10T10:01:00.000Z');
+  assert.equal(b.expireTime, '2026-12-10T10:30:00.000Z');
+  const s = b.bidiGenerateContentSetup;
+  assert.equal(s.model, 'models/gemini-2.5-flash-native-audio-latest');
+  assert.deepEqual(s.generationConfig.responseModalities, ['AUDIO']);
+  assert.match(s.systemInstruction.parts[0].text, /Eres Rutivo[\s\S]*VOZ EN DIRECTO[\s\S]*\[Rutivo\]/);
+  assert.match(s.systemInstruction.parts[0].text, /neto 120/);
+  assert.equal(s.tools[0].functionDeclarations.length, TOOLS.length);
+  assert.ok(s.inputAudioTranscription && s.outputAudioTranscription);
+  assert.equal(liveTokenBody({}, [], { GEMINI_LIVE_MODEL: 'otro-live' }).bidiGenerateContentSetup.model, 'models/otro-live');
+});
+
+test('/voz: sesión y email confirmado; la clave va solo a Google y no vuelve al móvil', async () => {
+  const seen = [];
+  const env = { GEMINI_API_KEY: 'CLAVE-SECRETA', AVISOS: fakeDO() };
+  const fetchFn = async (u, i) => { seen.push({ u, i }); return new Response(JSON.stringify({ name: 'auth_tokens/abc123def456ghi789' }), { status: 200 }); };
+  const mk = (tok = 'BUENO') => new Request('https://w/voz', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ctx: { fecha: '2026-12-10', cifras: { hoy: { neto: 50 } } }, mem: [] }) });
+  assert.equal((await handleVoz(mk('MALO'), env, ctxW(), json, {}, { verify, fetchFn })).status, 401);
+  assert.equal((await handleVoz(mk(), env, ctxW(), json, {}, { verify: async () => ({ uid: 'x', verified: false }), fetchFn })).status, 403);
+  assert.equal((await handleVoz(mk(), { AVISOS: fakeDO() }, ctxW(), json, {}, { verify, fetchFn })).status, 503);
+  const r = await handleVoz(mk(), env, ctxW(), json, {}, { verify, fetchFn });
+  const text = await r.text();
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(text, /CLAVE-SECRETA/);
+  const out = JSON.parse(text);
+  assert.equal(out.token, 'auth_tokens/abc123def456ghi789');
+  assert.equal(out.url, LIVE_URL);
+  assert.equal(seen.at(-1).u, 'https://generativelanguage.googleapis.com/v1alpha/auth_tokens');
+  assert.equal(seen.at(-1).i.headers['x-goog-api-key'], 'CLAVE-SECRETA');
+  assert.match(JSON.parse(seen.at(-1).i.body).bidiGenerateContentSetup.systemInstruction.parts[0].text, /neto 50/);
+  // Una respuesta rara de Google no se reenvía al móvil
+  const bad = await handleVoz(mk(), env, ctxW(), json, {}, { verify, fetchFn: async () => new Response('{"name":"<script>"}', { status: 200 }) });
+  assert.equal(bad.status, 502);
+});
+
+test('/voz: una conversación de voz gasta 5 del cupo diario', async () => {
+  const env = { GEMINI_API_KEY: 'k', AVISOS: fakeDO(), IA_DIA: '9' };
+  const fetchFn = async () => new Response(JSON.stringify({ name: 'auth_tokens/abc123def456ghi789' }), { status: 200 });
+  const mk = () => new Request('https://w/voz', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer BUENO' }, body: '{}' });
+  const c1 = ctxW();
+  assert.equal((await handleVoz(mk(), env, c1, json, {}, { verify, fetchFn })).status, 200);
+  await Promise.all(c1.p);
+  const c2 = ctxW();
+  assert.equal((await handleVoz(mk(), env, c2, json, {}, { verify, fetchFn })).status, 200);
+  await Promise.all(c2.p);
+  assert.equal((await handleVoz(mk(), env, ctxW(), json, {}, { verify, fetchFn })).status, 429, 'tras 2 conversaciones (10 > 9), sin cupo');
+});

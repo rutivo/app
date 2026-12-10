@@ -378,3 +378,90 @@ export async function handleIA(request, env, ctx, json, cors, deps = {}) {
   if (cache && ctx && ctx.waitUntil) ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { 'cache-control': 'max-age=60' } })));
   return json({ ...out, ms }, 200, noStore);
 }
+
+// ---------- Voz en directo (Gemini Live): pase temporal para el móvil ----------
+//   POST /voz   (mismo control que /ia: sesión de Firebase con email confirmado y cupos)
+// Devuelve un pase de un solo uso (1 min para empezar, 30 min de conversación) con las
+// instrucciones de Rutivo y sus herramientas FIJADAS dentro: el móvil no puede cambiarlas
+// ni ve nunca la clave. El audio va directo del móvil a Google con ese pase.
+export const LIVE_MODEL = 'gemini-2.5-flash-native-audio-latest';
+export const LIVE_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained';
+const TOKENS_URL = 'https://generativelanguage.googleapis.com/v1alpha/auth_tokens';
+
+/** Instrucciones para hablar en directo: las de siempre más cómo comportarse por voz. */
+export function liveInstructions(ctx = {}, mem = []) {
+  return systemPrompt(ctx, mem) + '\n' + [
+    'CONVERSACIÓN POR VOZ EN DIRECTO:',
+    '- Habla en español de España, natural y breve: 1 o 2 frases. El conductor puede estar conduciendo.',
+    '- Si te interrumpe, para y escúchale.',
+    '- Para apuntar algo usa proponer_movimiento o proponer_servicio y después pregunta «¿Lo apunto?». La app lo apunta solo cuando el conductor dice que sí (o toca el botón) y te avisará con un mensaje que empieza por «[Rutivo]». No digas que está apuntado hasta recibir ese aviso.',
+    '- Si no entiendes algo por ruido, pide que lo repita.',
+  ].join('\n');
+}
+
+/** Cuerpo para crear el pase temporal (Gemini API v1alpha auth_tokens). */
+export function liveTokenBody(ctx, mem, env = {}, now = Date.now()) {
+  return {
+    uses: 1,
+    expireTime: new Date(now + 30 * 60e3).toISOString(),
+    newSessionExpireTime: new Date(now + 60e3).toISOString(),
+    bidiGenerateContentSetup: {
+      model: 'models/' + (env.GEMINI_LIVE_MODEL || LIVE_MODEL),
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: env.GEMINI_LIVE_VOICE || 'Kore' } } },
+      },
+      systemInstruction: { parts: [{ text: liveInstructions(ctx, mem) }] },
+      tools: [{ functionDeclarations: TOOLS.map((t) => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters })) }],
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+    },
+  };
+}
+
+/** Atiende POST /voz. */
+export async function handleVoz(request, env, ctx, json, cors, deps = {}) {
+  const noStore = { ...cors, 'Cache-Control': 'no-store' };
+  if (request.method !== 'POST') return json({ error: 'method' }, 405, cors);
+  if (!(request.headers.get('content-type') || '').startsWith('application/json')) return json({ error: 'bad_request' }, 415, cors);
+  if (!env.GEMINI_API_KEY) return json({ error: 'off' }, 503, noStore);
+  const auth = request.headers.get('Authorization') || '';
+  const who = await (deps.verify || verifyIdToken)(auth.replace(/^Bearer\s+/i, ''), { fetchFn: deps.fetchFn || fetch });
+  const uid = who && typeof who === 'object' ? who.uid : who;
+  if (!uid) return json({ error: 'unauthenticated' }, 401, noStore);
+  if (who && typeof who === 'object' && !who.verified) return json({ error: 'unverified' }, 403, noStore);
+  const text = await request.text();
+  if (text.length > MAX_BODY) return json({ error: 'too_big' }, 413, noStore);
+  let data;
+  try { data = JSON.parse(text || '{}'); } catch { return json({ error: 'bad_request' }, 400, noStore); }
+  const c = (data && data.ctx) || {};
+  const sysCtx = {
+    fecha: /^\d{4}-\d{2}-\d{2}$/.test(c.fecha) ? c.fecha : '', hora: /^\d{2}:\d{2}$/.test(c.hora) ? c.hora : '',
+    dia: /^[a-záéíóú]{5,9}$/i.test(c.dia || '') ? c.dia : '', conduciendo: true, cifras: figuresText(c.cifras),
+  };
+  const limits = envLimits(env);
+  const user = await hex('rutivo-ia:' + uid);
+  // Una conversación de voz cuenta como 5 preguntas (es más cara que una pregunta escrita)
+  const q = await quota(env, user, { op: 'pedir', limits });
+  if (!q.ok) return json({ error: 'quota', why: q.why }, 429, noStore);
+  const g = await quota(env, 'todos', { op: 'pedir', global: true, limits });
+  if (!g.ok) return json({ error: 'busy' }, 503, noStore);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(quota(env, user, { op: 'gastar', tok: 0, extra: 4 }).catch(() => null));
+  const fetchFn = deps.fetchFn || fetch;
+  let r;
+  try {
+    r = await fetchFn(TOKENS_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': String(env.GEMINI_API_KEY || '').trim() },
+      body: JSON.stringify(liveTokenBody(sysCtx, cleanMemory(data.mem), env)),
+    });
+  } catch {
+    return json({ error: 'upstream' }, 502, noStore);
+  }
+  let body = null;
+  try { body = await r.json(); } catch { /* */ }
+  const token = body && typeof body.name === 'string' && /^auth_tokens\/[A-Za-z0-9_-]{10,200}$/.test(body.name) ? body.name : '';
+  console.log(JSON.stringify({ voz: 1, u: user.slice(0, 10), st: r.status, ok: !!token }));
+  if (!r.ok || !token) return json({ error: r.status === 429 ? 'busy' : 'upstream', st: r.status }, r.status === 429 ? 503 : 502, noStore);
+  return json({ token, url: LIVE_URL, model: env.GEMINI_LIVE_MODEL || LIVE_MODEL }, 200, noStore);
+}
