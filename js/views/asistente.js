@@ -112,8 +112,7 @@ async function goLive() {
     if (!res.ok || !r || !r.token) throw new Error((r && r.error) || 'upstream');
   } catch (e) {
     const code = (e && e.message) || 'upstream';
-    liveOff = code;
-    if (code === 'off' || code === 'not_found' || code === 'forbidden') aiOff = 'off';
+    liveOff = code; // solo la voz en directo: Gemini por escrito sigue (el servidor puede no tener /voz todavía)
     if (code === 'unverified') { aiOff = 'unverified'; history.push({ from: 'rutivo', html: '⚠️ ' + esc(errorText('unverified')) }); paint(); }
     if (ui) listenClassic();
     return;

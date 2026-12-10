@@ -51,9 +51,16 @@ const FAKE_VOICE = () => {
     await page.route(WORKER + '/voz', async (route) => {
       const r = route.request();
       if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (g.vozMode === 'viejo') return route.fulfill({ status: 404, headers: cors, contentType: 'application/json', body: '{"error":"not_found"}' }); // Cloudflare sin actualizar
       const req = new Request(WORKER + '/voz', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: r.headers().authorization || '' }, body: r.postData() || '' });
       const resp = await ia.handleVoz(req, { GEMINI_API_KEY: 'CLAVE-DE-PRUEBA' }, { waitUntil() {} }, json, cors, { verify: async (t) => (t === 't' ? { uid: 'u1', verified: true } : null), fetchFn });
       return route.fulfill({ status: resp.status, headers: Object.fromEntries(resp.headers), body: await resp.text() });
+    });
+    g.ia = 0;
+    await page.route(WORKER + '/ia', async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      g.ia++;
+      return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ reply: { content: 'Respuesta de Gemini por escrito.', tool_calls: [] } }) });
     });
     // Google Live simulado (mismo protocolo: setup → setupComplete, realtimeInput, toolCall/toolResponse, serverContent)
     await page.routeWebSocket(/generativelanguage\.googleapis\.com\/ws\//, (ws) => {
@@ -158,6 +165,21 @@ const FAKE_VOICE = () => {
     await wait(2000);
     ok('15 · sin pase de voz: vuelve solo al reconocimiento de siempre', g.tokenCalls > calls && (await page.evaluate(() => self.__recStarts)) >= 1 && !/⚠️/.test(await msgs()), 'reconocimiento de siempre: ' + (await page.evaluate(() => self.__recStarts)));
     await page.click('[data-sstop]').catch(() => {});
+    // Servidor aún sin /voz (Cloudflare sin actualizar): la voz en directo no arranca, pero Gemini por escrito sigue
+    g.vozMode = 'viejo';
+    await page.evaluate(() => location.reload());
+    await wait(2500);
+    await page.dispatchEvent('#asisbtn', 'pointerdown');
+    await page.waitForTimeout(900);
+    await page.waitForSelector('.siri');
+    await page.click('[data-sorb]').catch(() => {});
+    await wait(1500);
+    await page.click('[data-sstop]').catch(() => {});
+    await page.click('.siri [data-skb]');
+    await page.fill('.siri-form input', 'Compara mi facturación con la semana pasada');
+    await page.press('.siri-form input', 'Enter');
+    await wait(1500);
+    ok('15b · servidor sin voz en directo: las preguntas escritas siguen yendo a Gemini', g.ia >= 1 && /Respuesta de Gemini por escrito/.test(await msgs()), 'llamadas a /ia: ' + g.ia);
     const errs = A.log ? A.log.filter((l) => /pageerror|Uncaught/i.test(l)) : [];
     ok('16 · sin errores en la página', !errs.length, JSON.stringify(errs).slice(0, 200));
   } catch (e) {
