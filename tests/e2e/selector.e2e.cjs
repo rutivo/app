@@ -28,7 +28,7 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     store.db.set('equipos/tit/miembros/w1', member('Ana', 'García', 'ana@ejemplo.com', true, { apuntar: false }));
     store.db.set('equipos/tit/miembros/w2', member('Luis', 'Pérez', 'luis@ejemplo.com', true, { apuntar: true }));
     store.db.set('equipos/tit/miembros/w5', member('Eva', 'Ruiz', 'eva@ejemplo.com', false, {}));
-    store.db.set('users/w1/equipo/tit', { tn: 'Alejandro' });
+    store.db.set('users/w1/equipo/tit', { tn: 'Alejandro', ok: true }); // Ana ya aceptó en su app que apunte por ella (aunque aún no tenga el permiso)
     store.db.set('users/w2/equipo/tit', { tn: 'Alejandro', ok: true }); // Luis aceptó en su app que el titular apunte por él
 
     const ready = async (d) => { await d.page.waitForTimeout(2500); for (const b of await d.page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click(); };
