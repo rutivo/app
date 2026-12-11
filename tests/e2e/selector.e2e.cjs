@@ -29,6 +29,7 @@ const inc = (id, i, p, c) => ({ id, f: DAY, t: 'in', p, i, c });
     store.db.set('equipos/tit/miembros/w2', member('Luis', 'Pérez', 'luis@ejemplo.com', true, { apuntar: true }));
     store.db.set('equipos/tit/miembros/w5', member('Eva', 'Ruiz', 'eva@ejemplo.com', false, {}));
     store.db.set('users/w1/equipo/tit', { tn: 'Alejandro' });
+    store.db.set('users/w2/equipo/tit', { tn: 'Alejandro', ok: true }); // Luis aceptó en su app que el titular apunte por él
 
     const ready = async (d) => { await d.page.waitForTimeout(2500); for (const b of await d.page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click(); };
     const T = await device(browser, app, store, { uid: 'tit', email: 'titular@ejemplo.com', verified: true, local: base('Alejandro', [inc('t1', 100, 'efectivo', 'Carrera')]) });

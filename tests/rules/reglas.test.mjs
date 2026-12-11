@@ -230,6 +230,13 @@ await t('selector: el titular le da (y se da) el permiso «apuntar»', assertSuc
 await t('selector: NO permisos inventados', assertFails(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { pm: { admin: true } }, { merge: true })));
 await t('selector: NO permisos que no sean sí/no', assertFails(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { pm: { apuntar: 'si' } }, { merge: true })));
 await t('selector: Eva NO se cambia los permisos', assertFails(setDoc(doc(W5, 'equipos', 'tit', 'miembros', 'w5'), { pm: { fac: true } }, { merge: true })));
+await t('selector: con el permiso pero SIN el «sí» de Eva, el titular NO apunta', assertFails(setDoc(evaMov(T), { j: '[{"id":"x","i":20}]' })));
+await t('selector: el titular NO puede poner el «sí» por Eva', assertFails(setDoc(doc(T, 'users', 'w5', 'equipo', 'tit'), { ok: true })));
+await t('selector: el titular ve si Eva lo ha aceptado', assertSucceeds(getDoc(doc(T, 'users', 'w5', 'equipo', 'tit'))));
+await t('selector: otro conductor NO ve el «sí» de Eva', assertFails(getDoc(doc(u1, 'users', 'w5', 'equipo', 'tit'))));
+await t('selector: NO un «sí» que no sea sí/no', assertFails(setDoc(doc(W5, 'users', 'w5', 'equipo', 'tit'), { ok: 'si' })));
+await t('selector: NO un «sí» para un titular que no es el suyo', assertFails(setDoc(doc(W5, 'users', 'w5', 'equipo', 'otro'), { ok: true })));
+await t('selector: Eva acepta en su app que su titular apunte por ella', assertSucceeds(setDoc(doc(W5, 'users', 'w5', 'equipo', 'tit'), { ok: true }, { merge: true })));
 await t('selector: con permiso, el titular apunta en la caja de Eva (transacción con la marca de versión)', assertSucceeds(runTransaction(T, async (tx) => {
   await tx.get(doc(T, 'users', 'w5', 'data', 'meta'));
   await tx.get(evaMov(T));
@@ -247,6 +254,8 @@ await t('selector: NUNCA campos raros', assertFails(setDoc(evaMov(T), { j: '[]',
 await t('selector: otro conductor NO apunta en la caja de Eva', assertFails(setDoc(evaMov(u1), { j: '[]' })));
 await t('selector: desactivada, el titular ya NO apunta', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { on: false }, { merge: true })).then(() => assertFails(setDoc(evaMov(T), { j: '[]' }))));
 await t('selector: quitado el permiso (y activa), ya NO apunta', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { on: true, pm: { apuntar: false } }, { merge: true })).then(() => assertFails(setDoc(evaMov(T), { j: '[]' }))));
+await t('selector: con permiso otra vez, apunta', assertSucceeds(setDoc(doc(T, 'equipos', 'tit', 'miembros', 'w5'), { pm: { apuntar: true } }, { merge: true })).then(() => assertSucceeds(setDoc(evaMov(T), { j: '[{"id":"x","i":20},{"id":"y","i":5},{"id":"z","i":1}]' }))));
+await t('selector: Eva quita su «sí» y el titular ya NO apunta', assertSucceeds(setDoc(doc(W5, 'users', 'w5', 'equipo', 'tit'), { ok: false }, { merge: true })).then(() => assertFails(setDoc(evaMov(T), { j: '[{"id":"x","i":20},{"id":"y","i":5},{"id":"z","i":1},{"id":"w","i":2}]' }))));
 await t('selector: Eva sigue con su caja (la de verdad)', assertSucceeds(setDoc(evaMov(W5), { j: '[{"id":"x","i":20}]' })));
 
 await env.cleanup();

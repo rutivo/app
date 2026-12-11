@@ -46,6 +46,11 @@ function clean(v, depth = 0) {
   return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null ? v : null;
 }
 
+// Listas cuyos apuntes llevan fecha «f» (AAAA-MM-DD): la app siempre la guarda como texto.
+const DATED = new Set(['mov', 'srv', 'gas', 'huc', 'jor']);
+/** ¿Es un apunte usable? Uno sin fecha de texto (dañado o escrito saltándose la app) bloquearía las pantallas. */
+export const okItem = (k, x) => !!x && typeof x === 'object' && !Array.isArray(x) && (!DATED.has(k) || typeof x.f === 'string');
+
 /**
  * Estado válido a partir de datos de fuera (copia de seguridad, nube, almacenamiento):
  * solo las listas conocidas (y como listas de objetos), cfg y cli como objetos.
@@ -53,7 +58,7 @@ function clean(v, depth = 0) {
 export function sanitizeState(data) {
   const d = clean(data && typeof data === 'object' ? data : {});
   const out = emptyState();
-  for (const k of LISTS) out[k] = Array.isArray(d[k]) ? d[k].filter((x) => x && typeof x === 'object' && !Array.isArray(x)) : [];
+  for (const k of LISTS) out[k] = Array.isArray(d[k]) ? d[k].filter((x) => okItem(k, x)) : [];
   if (d.cfg && typeof d.cfg === 'object' && !Array.isArray(d.cfg)) out.cfg = { ...out.cfg, ...d.cfg };
   if (d.cli && typeof d.cli === 'object' && !Array.isArray(d.cli)) out.cli = d.cli;
   if (typeof d.ts === 'number') out.ts = d.ts;
