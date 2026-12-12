@@ -153,7 +153,7 @@ const FAKE_VOICE = () => {
     await wait(600);
     ok('14 · «Parar» cierra la conversación en directo', g.closed > closedBefore || (await page.evaluate(() => true)) && /Parado/.test(await status()), await status());
 
-    // 15 · Si el servidor no puede dar el pase: el asistente de siempre, sin avisos raros
+    // 15 · Si el servidor no puede dar el pase: el asistente de siempre, con una nota pequeña del motivo
     g.vozMode = 'caido';
     await page.evaluate(() => location.reload());
     await wait(2500);
@@ -163,7 +163,8 @@ const FAKE_VOICE = () => {
     const calls = g.tokenCalls;
     await page.click('[data-sorb]').catch(() => {});
     await wait(2000);
-    ok('15 · sin pase de voz: vuelve solo al reconocimiento de siempre', g.tokenCalls > calls && (await page.evaluate(() => self.__recStarts)) >= 1 && !/⚠️/.test(await msgs()), 'reconocimiento de siempre: ' + (await page.evaluate(() => self.__recStarts)));
+    const m15 = await msgs();
+    ok('15 · sin pase de voz: vuelve solo al reconocimiento de siempre y dice por qué', g.tokenCalls > calls && (await page.evaluate(() => self.__recStarts)) >= 1 && /La voz en directo no ha podido arrancar \(el servidor no dio el pase/.test(m15), 'reconocimiento de siempre: ' + (await page.evaluate(() => self.__recStarts)));
     await page.click('[data-sstop]').catch(() => {});
     // Servidor aún sin /voz (Cloudflare sin actualizar): la voz en directo no arranca, pero Gemini por escrito sigue
     g.vozMode = 'viejo';

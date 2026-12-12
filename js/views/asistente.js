@@ -114,6 +114,7 @@ async function goLive() {
     const code = (e && e.message) || 'upstream';
     liveOff = code; // solo la voz en directo: Gemini por escrito sigue (el servidor puede no tener /voz todavía)
     if (code === 'unverified') { aiOff = 'unverified'; history.push({ from: 'rutivo', html: '⚠️ ' + esc(errorText('unverified')) }); paint(); }
+    else liveFailNote('el servidor no dio el pase (' + code + ')');
     if (ui) listenClassic();
     return;
   }
@@ -122,11 +123,18 @@ async function goLive() {
   live = session;
   try {
     await session.ready;
-  } catch {
+  } catch (e) {
     if (live === session) live = null;
     liveOff = 'fallo';
+    liveFailNote((e && e.message) || 'desconocido');
     if (ui) listenClassic(); // no ha podido empezar: lo de siempre, sin que tengas que hacer nada
   }
+}
+/** Si la voz en directo no arranca, se dice por qué (una vez por sesión) y sigue la voz de siempre. */
+function liveFailNote(why) {
+  if (!ui) return;
+  history.push({ from: 'rutivo', html: '<small>⚠️ La voz en directo no ha podido arrancar (' + esc(String(why).trim().slice(0, 180)) + '). Te atiendo con la voz de siempre.</small>' });
+  paint();
 }
 function liveHooks() {
   return {

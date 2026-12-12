@@ -171,7 +171,8 @@ export function startLive({ url, token, model }, hooks = {}) {
         if (r === 'setup' && !ok) { ok = true; clearTimeout(timer); touch(); on('onState', 'escuchando'); resolve(); }
       };
       ws.onerror = () => fail('conexión');
-      ws.onclose = () => { if (!ok) fail('cerrada'); else end('cerrado'); };
+      // Google dice por qué cierra (código y motivo): se guarda para enseñarlo si no ha podido empezar
+      ws.onclose = (ev) => { if (!ok) fail('cerrada ' + ((ev && ev.code) || '') + ' ' + String((ev && ev.reason) || '').replace(/[^\w .,:;()/-]/g, ' ').slice(0, 160)); else end('cerrado'); };
     })().catch((e) => { clearTimeout(timer); fail((e && e.message) || 'error'); });
   });
   ready.catch(() => {});
