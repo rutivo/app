@@ -516,9 +516,9 @@ test('/voz: una conversación de voz gasta 5 del cupo diario', async () => {
 });
 
 import { runToolAsync } from '../js/ia.js';
-test('voz: deja de escuchar antes (fin de frase sensible, medio segundo de silencio) y sabe usar el tiempo', () => {
+test('voz: sabe usar el tiempo (sin cambiar la detección de fin de frase: con ese ajuste la voz en directo no arrancaba)', () => {
   const s = liveTokenBody({}, []).bidiGenerateContentSetup;
-  assert.deepEqual(s.realtimeInputConfig.automaticActivityDetection, { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: 500 });
+  assert.equal(s.realtimeInputConfig, undefined);
   assert.ok(s.tools[0].functionDeclarations.some((f) => f.name === 'consultar_tiempo'));
   assert.match(s.systemInstruction.parts[0].text, /consultar_tiempo/);
 });

@@ -416,8 +416,6 @@ export function liveTokenBody(ctx, mem, env = {}, now = Date.now()) {
       },
       systemInstruction: { parts: [{ text: liveInstructions(ctx, mem) }] },
       tools: [{ functionDeclarations: TOOLS.map((t) => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters })) }],
-      // Cuándo ha terminado de hablar: más sensible y con medio segundo de silencio (por defecto esperaba más y parecía lento)
-      realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: 500 } },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
     },
