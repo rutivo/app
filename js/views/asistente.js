@@ -23,7 +23,7 @@ import { amend, execute, jornadaNow, undo as undoDone } from '../vozAcciones.js'
 import { driverName } from '../welcome.js';
 import { goView } from '../nav.js';
 import { FLIGHT_API } from '../config.js';
-import { askAI, contextFor, errorText, facts, knownNames, redact, runTool, toSpeech, wantsAI } from '../ia.js';
+import { askAI, contextFor, errorText, facts, knownNames, redact, runToolAsync, toSpeech, wantsAI } from '../ia.js';
 import { liveSupported, startLive } from '../vozDirecto.js';
 import { companionReply, prefs as cpPrefs } from '../companero.js';
 import { faceSVG, ringHTML, setPrefs as cpSetPrefs, takeNudge } from './companero.js';
@@ -160,7 +160,7 @@ function liveHooks() {
     onTool: async (calls) => {
       const out = [];
       for (const c of calls) {
-        let r = runTool(c.name, c.args, S, new Date());
+        let r = await runToolAsync(c.name, c.args, S, new Date(), { weather: weatherTool });
         const guest = isGuest();
         if (guest && r.confirm && (r.confirm.action.list === 'cfg' || r.confirm.action.list === 'srv')) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: ni ajustes ni transfers desde aquí; solo ingresos y gastos.' } };
         if (guest && r.cfg) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: su memoria y ajustes no se cambian desde aquí.' } };
@@ -646,7 +646,7 @@ async function aiTurn(q, local) {
   let memNote = '';
   aiCtl = typeof AbortController === 'function' ? new AbortController() : null;
   const r = await askAI(q, aiHist, {
-    url: FLIGHT_API.replace(/\/$/, '') + '/ia', token: aiToken, state: S, now: new Date(), driving: convo, signal: aiCtl ? aiCtl.signal : undefined, lockCfg: isGuest(),
+    url: FLIGHT_API.replace(/\/$/, '') + '/ia', token: aiToken, state: S, now: new Date(), driving: convo, signal: aiCtl ? aiCtl.signal : undefined, lockCfg: isGuest(), weather: weatherTool,
     onCfg: (cfg) => { Object.assign(S.cfg, cfg); save(); rerenderAll(); if (cfg.iaMem && cfg.iaMem.length) memNote = cfg.iaMem[cfg.iaMem.length - 1]; },
   });
   if (my !== aiReq || !ui) return; // ya se preguntó otra cosa, se paró o se cerró: no se dice nada
@@ -770,13 +770,24 @@ async function cityCoords(wanted) {
   return geo;
 }
 
+/** Previsión de hoy o de mañana: {g: dónde, w: {text, speech}}. */
+async function weatherFor(place, when, rain = false) {
+  const g = await weatherWhere(place);
+  const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lon +
+    '&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2');
+  if (!res.ok) throw new Error('meteo');
+  return { g, w: weatherText(await res.json(), when, g.name, rain) };
+}
+
+/** Para Gemini (herramienta consultar_tiempo): solo el sitio y la previsión, nunca la posición exacta. */
+async function weatherTool({ lugar, cuando }) {
+  const { g, w } = await weatherFor(lugar, cuando, true);
+  return { lugar: g.name, prevision: w.speech, ...(g.guess ? { aviso: 'No se sabe dónde está el conductor (sin permiso de ubicación): es el tiempo de su ciudad.' } : {}) };
+}
+
 async function weather(entry, r) {
   try {
-    const g = await weatherWhere(r.place);
-    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lon +
-      '&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2');
-    if (!res.ok) throw new Error('meteo');
-    const w = weatherText(await res.json(), r.when, g.name, r.rain);
+    const { g, w } = await weatherFor(r.place, r.when, r.rain);
     // Sin ubicación: se dice de dónde es el tiempo y cómo arreglarlo
     entry.html = rich(w.text) + (g.guess ? '<br><small>📍 No sé dónde estás (sin permiso de ubicación): es el tiempo de ' + esc(g.name) + '. Para el de donde estés: Ajustes → Privacidad → Localización → Safari → «Al usar la app». O dime «¿qué tiempo hace en Madrid?».</small>' : '');
     paint();

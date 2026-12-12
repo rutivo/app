@@ -215,6 +215,22 @@ export function runTool(name, args, state, now = new Date()) {
   }
 }
 
+/**
+ * Como runTool, más las herramientas que necesitan internet (el tiempo). `extra.weather(args)` → datos o error.
+ * Los datos del tiempo no son del conductor: solo el sitio y la previsión.
+ */
+export async function runToolAsync(name, args, state, now = new Date(), extra = {}) {
+  if (name !== 'consultar_tiempo') return runTool(name, args, state, now);
+  const a = args && typeof args === 'object' ? args : {};
+  if (!extra.weather) return { result: { error: 'El tiempo no está disponible ahora.' } };
+  try {
+    const lugar = typeof a.lugar === 'string' ? a.lugar.trim().slice(0, 60) : '';
+    return { result: await extra.weather({ lugar, cuando: a.cuando === 'manana' ? 'manana' : 'hoy' }) };
+  } catch {
+    return { result: { error: 'No se ha podido mirar el tiempo ahora (¿sin internet?).' } };
+  }
+}
+
 // ---------- Lo que nunca sale hacia Gemini ----------
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Nombres conocidos del conductor (pasajeros, clientes, agencias y el suyo propio), para taparlos. */
@@ -294,7 +310,7 @@ export const errorText = (code) => ERRORS[code] || ERRORS.upstream;
  *  (lockCfg = se está viendo el perfil de un trabajador: ni ajustes, ni memoria, ni transfers)
  */
 export async function askAI(userText, history, deps) {
-  const { url, token, fetchFn = fetch, state, now = new Date(), driving = false, onCfg = () => {}, signal, lockCfg = false } = deps;
+  const { url, token, fetchFn = fetch, state, now = new Date(), driving = false, onCfg = () => {}, signal, lockCfg = false, weather = null } = deps;
   const msgs = [...history, { role: 'user', content: clip(userText, 1500) }];
   const stats = { calls: 0, ms: 0, in: 0, out: 0, model: '', cache: false };
   for (let round = 0; round < 4; round++) {
@@ -328,7 +344,7 @@ export async function askAI(userText, history, deps) {
     for (const c of calls) {
       // Cada herramienta pedida recibe su respuesta (Gemini exige todas las de la tanda en la vuelta siguiente)
       if (pending) { msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ omitido: 'Primero el conductor tiene que confirmar lo anterior.' }) }); continue; }
-      const r = runTool(c.name, c.args, state, now);
+      const r = await runToolAsync(c.name, c.args, state, now, { weather });
       if (r.confirm && lockCfg && r.confirm.action.list === 'cfg') {
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, motivo: 'Se está viendo la cuenta de otro conductor: sus ajustes no se cambian desde aquí.' }) });
         continue;

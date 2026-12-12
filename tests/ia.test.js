@@ -514,3 +514,23 @@ test('/voz: una conversación de voz gasta 5 del cupo diario', async () => {
   await Promise.all(c2.p);
   assert.equal((await handleVoz(mk(), env, ctxW(), json, {}, { verify, fetchFn })).status, 429, 'tras 2 conversaciones (10 > 9), sin cupo');
 });
+
+import { runToolAsync } from '../js/ia.js';
+test('voz: deja de escuchar antes (fin de frase sensible, medio segundo de silencio) y sabe usar el tiempo', () => {
+  const s = liveTokenBody({}, []).bidiGenerateContentSetup;
+  assert.deepEqual(s.realtimeInputConfig.automaticActivityDetection, { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: 500 });
+  assert.ok(s.tools[0].functionDeclarations.some((f) => f.name === 'consultar_tiempo'));
+  assert.match(s.systemInstruction.parts[0].text, /consultar_tiempo/);
+});
+
+test('herramienta del tiempo: pide la previsión con el sitio y el día; sin internet, un error claro', async () => {
+  const seen = [];
+  const r = await runToolAsync('consultar_tiempo', { lugar: ' Sevilla ', cuando: 'manana' }, { mov: [], cfg: {} }, new Date(), { weather: async (a) => { seen.push(a); return { lugar: 'Sevilla', prevision: 'Mañana en Sevilla, entre 10 y 20 grados.' }; } });
+  assert.deepEqual(seen, [{ lugar: 'Sevilla', cuando: 'manana' }]);
+  assert.equal(r.result.lugar, 'Sevilla');
+  const d = await runToolAsync('consultar_tiempo', { cuando: 'raro' }, { mov: [], cfg: {} }, new Date(), { weather: async (a) => { seen.push(a); throw new Error('sin red'); } });
+  assert.deepEqual(seen[1], { lugar: '', cuando: 'hoy' });
+  assert.match(d.result.error, /tiempo/);
+  assert.match((await runToolAsync('consultar_tiempo', {}, { mov: [], cfg: {} })).result.error, /no está disponible/);
+  assert.ok((await runToolAsync('turno_actual', {}, { mov: [], jor: [], srv: [], gas: [], cfg: {} }, new Date())).result, 'las demás herramientas, igual que siempre');
+});

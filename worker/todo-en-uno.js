@@ -112,6 +112,10 @@ var TOOLS = [
     pasajero: { type: "string" },
     vuelo: { type: "string" }
   }, ["fecha", "hora"]),
+  fn("consultar_tiempo", "El tiempo REAL (previsi\xF3n de hoy o de ma\xF1ana: temperatura, cielo, lluvia y viento) donde est\xE1 el conductor o en la ciudad que diga. \xDAsala siempre que pregunte por el tiempo, la lluvia, el calor o el fr\xEDo.", {
+    lugar: { type: "string", description: "Ciudad o pueblo si lo dice (\xABen Sevilla\xBB); vac\xEDo = donde est\xE1 el conductor" },
+    cuando: { type: "string", enum: ["hoy", "manana"] }
+  }),
   fn("poner_objetivo", "Cambia el objetivo diario de ganancia limpia del conductor (euros).", { euros: { type: "number", minimum: 1, maximum: 2e3 } }, ["euros"]),
   fn("recordar", "Guarda en la memoria del conductor un dato \xDATIL y NO sensible para futuras conversaciones (preferencias, costumbres). Nunca tel\xE9fonos, emails, DNI, matr\xEDculas, datos bancarios ni datos de clientes.", { dato: { type: "string" } }, ["dato"])
 ];
@@ -438,7 +442,8 @@ function liveInstructions(ctx = {}, mem = []) {
     "- Habla en espa\xF1ol de Espa\xF1a, natural y breve: 1 o 2 frases. El conductor puede estar conduciendo.",
     "- Si te interrumpe, para y esc\xFAchale.",
     "- Para apuntar algo usa proponer_movimiento o proponer_servicio y despu\xE9s pregunta \xAB\xBFLo apunto?\xBB. La app lo apunta solo cuando el conductor dice que s\xED (o toca el bot\xF3n) y te avisar\xE1 con un mensaje que empieza por \xAB[Rutivo]\xBB. No digas que est\xE1 apuntado hasta recibir ese aviso.",
-    "- Si no entiendes algo por ruido, pide que lo repita."
+    "- Si no entiendes algo por ruido, pide que lo repita.",
+    "- Para el tiempo, la lluvia o la temperatura usa siempre consultar_tiempo (nunca digas que no lo sabes)."
   ].join("\n");
 }
 function liveTokenBody(ctx, mem, env = {}, now = Date.now()) {
@@ -454,6 +459,8 @@ function liveTokenBody(ctx, mem, env = {}, now = Date.now()) {
       },
       systemInstruction: { parts: [{ text: liveInstructions(ctx, mem) }] },
       tools: [{ functionDeclarations: TOOLS.map((t) => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters })) }],
+      // Cuándo ha terminado de hablar: más sensible y con medio segundo de silencio (por defecto esperaba más y parecía lento)
+      realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 500 } },
       inputAudioTranscription: {},
       outputAudioTranscription: {}
     }

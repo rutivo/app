@@ -40,6 +40,8 @@ export const TOOLS = [
   fn('proponer_servicio', 'PROPONE registrar un transfer/servicio reservado. La app pedirá confirmación.', {
     fecha: { type: 'string', description: 'AAAA-MM-DD' }, hora: { type: 'string', description: 'HH:MM' }, origen: { type: 'string' }, destino: { type: 'string' },
     importe: { type: 'number', minimum: 0, maximum: 5000 }, pasajero: { type: 'string' }, vuelo: { type: 'string' } }, ['fecha', 'hora']),
+  fn('consultar_tiempo', 'El tiempo REAL (previsión de hoy o de mañana: temperatura, cielo, lluvia y viento) donde está el conductor o en la ciudad que diga. Úsala siempre que pregunte por el tiempo, la lluvia, el calor o el frío.', {
+    lugar: { type: 'string', description: 'Ciudad o pueblo si lo dice («en Sevilla»); vacío = donde está el conductor' }, cuando: { type: 'string', enum: ['hoy', 'manana'] } }),
   fn('poner_objetivo', 'Cambia el objetivo diario de ganancia limpia del conductor (euros).', { euros: { type: 'number', minimum: 1, maximum: 2000 } }, ['euros']),
   fn('recordar', 'Guarda en la memoria del conductor un dato ÚTIL y NO sensible para futuras conversaciones (preferencias, costumbres). Nunca teléfonos, emails, DNI, matrículas, datos bancarios ni datos de clientes.', { dato: { type: 'string' } }, ['dato']),
 ];
@@ -396,6 +398,7 @@ export function liveInstructions(ctx = {}, mem = []) {
     '- Si te interrumpe, para y escúchale.',
     '- Para apuntar algo usa proponer_movimiento o proponer_servicio y después pregunta «¿Lo apunto?». La app lo apunta solo cuando el conductor dice que sí (o toca el botón) y te avisará con un mensaje que empieza por «[Rutivo]». No digas que está apuntado hasta recibir ese aviso.',
     '- Si no entiendes algo por ruido, pide que lo repita.',
+    '- Para el tiempo, la lluvia o la temperatura usa siempre consultar_tiempo (nunca digas que no lo sabes).',
   ].join('\n');
 }
 
@@ -413,6 +416,8 @@ export function liveTokenBody(ctx, mem, env = {}, now = Date.now()) {
       },
       systemInstruction: { parts: [{ text: liveInstructions(ctx, mem) }] },
       tools: [{ functionDeclarations: TOOLS.map((t) => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters })) }],
+      // Cuándo ha terminado de hablar: más sensible y con medio segundo de silencio (por defecto esperaba más y parecía lento)
+      realtimeInputConfig: { automaticActivityDetection: { endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', silenceDurationMs: 500 } },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
     },
