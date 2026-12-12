@@ -110,9 +110,14 @@ function agenda(state, args, now) {
   const from = iso(now);
   const d = new Date(now); d.setDate(d.getDate() + Math.max(1, Math.min(14, Math.floor(+args.dias || 1))) - 1);
   const to = iso(d);
-  const list = (state.srv || []).filter((s) => s.f >= from && s.f <= to).sort((a, b) => (a.f + (a.h || '')).localeCompare(b.f + (b.h || ''))).slice(0, 15);
+  const byTime = (a, b) => (a.f + (a.h || '')).localeCompare(b.f + (b.h || ''));
+  const list = (state.srv || []).filter((s) => s.f >= from && s.f <= to).sort(byTime).slice(0, 15);
   // Sin nombres de pasajeros ni de clientes: a Gemini solo le llegan horas, lugares e importes
-  return { desde: from, hasta: to, servicios: list.map((s) => ({ fecha: s.f, hora: s.h || '', origen: clip(s.o, 40), destino: clip(s.d, 40), importe: +s.i || 0, cobrado: s.p !== 'pendiente', vuelo: s.vu ? 'sí' : 'no' })) };
+  const one = (s) => ({ fecha: s.f, hora: s.h || '', origen: clip(s.o, 40), destino: clip(s.d, 40), importe: +s.i || 0, cobrado: s.p !== 'pendiente', vuelo: s.vu ? 'sí' : 'no' });
+  // El siguiente servicio, esté cuando esté (como el asistente de siempre): «¿cuál es mi próximo transfer?» nunca dice «ninguno» si lo hay
+  const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const next = (state.srv || []).filter((s) => typeof s.f === 'string' && (s.f > from || (s.f === from && (!s.h || s.h >= hm)))).sort(byTime)[0];
+  return { desde: from, hasta: to, servicios: list.map(one), proximo: next ? one(next) : null };
 }
 
 const spoken = (n) => { const e = Math.floor(n); const c = Math.round((n - e) * 100); return e + (e === 1 ? ' euro' : ' euros') + (c ? ' con ' + c : ''); };

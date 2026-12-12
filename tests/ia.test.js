@@ -534,3 +534,14 @@ test('herramienta del tiempo: pide la previsión con el sitio y el día; sin int
   assert.match((await runToolAsync('consultar_tiempo', {}, { mov: [], cfg: {} })).result.error, /no está disponible/);
   assert.ok((await runToolAsync('turno_actual', {}, { mov: [], jor: [], srv: [], gas: [], cfg: {} }, new Date())).result, 'las demás herramientas, igual que siempre');
 });
+
+test('agenda: siempre dice cuál es el próximo transfer aunque sea dentro de más de 14 días (y nunca uno ya pasado)', () => {
+  const now = new Date(2026, 11, 12, 16, 50);
+  const st = { srv: [{ id: 'p', f: '2026-12-12', h: '09:00', o: 'A', d: 'B', i: 30 }, { id: 'x', f: '2026-12-27', h: '10:10', o: 'Aeropuerto', d: 'Nerja', i: 80, pa: 'Geraldine', vu: 'EI882' }], mov: [], cfg: {} };
+  const r = runTool('agenda_servicios', {}, st, now).result;
+  assert.deepEqual(r.servicios.map((x) => x.fecha), ['2026-12-12'], 'la agenda de hoy, como siempre');
+  assert.equal(r.proximo.fecha, '2026-12-27', 'el de esta mañana ya pasó: el próximo es el del 27');
+  assert.equal(r.proximo.hora, '10:10');
+  assert.ok(!JSON.stringify(r).includes('Geraldine'), 'sin nombres de pasajeros');
+  assert.equal(runTool('agenda_servicios', {}, { srv: [st.srv[0]], mov: [], cfg: {} }, now).result.proximo, null);
+});
