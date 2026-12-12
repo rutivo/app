@@ -47,7 +47,7 @@ async function call(op, p, body) {
   return j;
 }
 export async function getDocs(col) { const j = await call('list', col.path, col.where ? { where: col.where } : null); return { docs: j.docs.map((d) => ({ id: d.id, ref: { path: col.path + '/' + d.id }, data: () => d.data })) }; }
-export const setDoc = (ref, data) => call('set', ref.path, data);
+export const setDoc = async (ref, data, o) => call('set', ref.path, o && o.merge ? { ...((await getDoc(ref).catch(() => null))?.data() || {}), ...data } : data); // { merge: true }: junta con lo que había
 export const deleteDoc = (ref) => call('del', ref.path);
 export const updateDoc = (ref, data) => call('upd', ref.path, data);
 export async function getDoc(ref) { const j = await call('get', ref.path); return { exists: () => j.data != null, data: () => j.data }; }
@@ -85,7 +85,8 @@ function check(uid, op, p, body, at = 1000, db = new Map()) {
     if (op === 'get' && mem.on === true && part) return null;
     const b = body || {};
     const cur = db.get(p);
-    if (op === 'set' && mem.on === true && (mem.pm || {}).apuntar === true && part && Object.keys(b).every((k) => k === 'j' || k === 'ts') &&
+    const yes = (db.get('users/' + m[1] + '/equipo/' + uid) || {}).ok === true; // el trabajador lo aceptó en su app
+    if (op === 'set' && mem.on === true && (mem.pm || {}).apuntar === true && yes && part && Object.keys(b).every((k) => k === 'j' || k === 'ts') &&
       (!('j' in b) || (typeof b.j === 'string' && b.j.length < 1000000 && !(cur && typeof cur.j === 'string' && b.j.length < cur.j.length))) &&
       (!('ts' in b) || (typeof b.ts === 'number' && !(cur && typeof cur.ts === 'number' && b.ts <= cur.ts)))) return null; // solo añadir
     return NO;
@@ -195,9 +196,10 @@ function teamRule(uid, email, op, p, body, before, after) {
   }
   if ((m = /^users\/([^/]+)\/equipo(?:\/([^/]+))?$/.exec(p))) {
     const [, u, t] = m;
-    if (u !== uid) return NO;
+    if (u !== uid) return op === 'get' && t === uid && after.has('equipos/' + uid + '/miembros/' + u) ? null : NO; // su titular ve si lo aceptó
     if (op !== 'set') return null;
-    return after.has('equipos/' + t + '/miembros/' + uid) && Object.keys(body || {}).every((k) => k === 'tn') ? null : NO;
+    const b = body || {};
+    return after.has('equipos/' + t + '/miembros/' + uid) && Object.keys(b).every((k) => k === 'tn' || k === 'ok') && (!('ok' in b) || typeof b.ok === 'boolean') ? null : NO;
   }
   return NO;
 }

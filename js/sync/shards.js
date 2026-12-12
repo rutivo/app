@@ -132,7 +132,9 @@ export function joinShards(list) {
   for (const d of list) {
     if (d.id === 'meta') { R.ts = (d.data && d.data.ts) || 0; continue; }
     sent[d.id] = d.data.j;
-    const v = JSON.parse(d.data.j);
+    let v;
+    try { v = JSON.parse(d.data.j); } catch { continue; } // un trozo dañado no para la sincronización de lo demás
+    if (!v || typeof v !== 'object') continue;
     if (d.id === 'cfg') { R.cfg = v.cfg; R.cli = v.cli || {}; R.del = v.del || {}; continue; }
     const list2 = R[d.id.split('-')[0]];
     if (Array.isArray(list2) && Array.isArray(v)) list2.push(...v);

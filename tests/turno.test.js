@@ -99,3 +99,19 @@ test('Ruti y el asistente, de madrugada: hablan del turno entero (no del día nu
   const fin = ask('Termina la jornada', S, t);
   assert.deepEqual([fin.kind, fin.set], ['jornada', 'hf']);
 });
+
+test('día de trabajo: tras cerrar el turno de noche, lo de madrugada cuenta en su día (no en el «Hoy» siguiente)', async () => {
+  const { workDay, onWorkDay, byWorkDay } = await import('../js/turno.js');
+  const { homeSummary } = await import('../js/mejorJornada.js');
+  const S = noche({ hf: '02:00', ki: 1000, kf: 1100 });
+  const now = new Date('2026-12-02T15:00:00');
+  assert.equal(workDay(S, S.mov[2], now), '2026-12-01', 'el cobro de las 00:30 es del turno del día 1');
+  assert.equal(S.mov[2].f, '2026-12-02', 'su fecha real no cambia (facturas, trimestres)');
+  assert.equal(onWorkDay(S, '2026-12-02', now).length, 0, 'el «Hoy» del día 2 no lo cuenta otra vez');
+  assert.equal(onWorkDay(S, '2026-12-01', now).length, 4, 'el día 1 tiene los 4 cobros del turno');
+  const h = homeSummary({ ...S, mov: byWorkDay(S, now) }, '2026-12-02');
+  assert.equal(h.today.inc, 0);
+  // Un apunte de hoy fuera de ese turno sí cuenta hoy
+  S.mov.push({ id: id('2026-12-02T14:00:00', 'zz'), f: '2026-12-02', t: 'in', p: 'efectivo', i: 25, c: 'Carrera' });
+  assert.equal(onWorkDay(S, '2026-12-02', now).length, 1);
+});

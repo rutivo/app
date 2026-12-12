@@ -3,7 +3,7 @@ import { $, bottomSheet, downloadBlob, saveFile, toast } from '../dom.js';
 import { compareDay, dayStats, formatHours, shiftReport, splitDay } from '../jornada.js';
 import { accentColor } from '../logo.js';
 import { S, save } from '../store.js';
-import { eur, fd, today, uid } from '../utils.js';
+import { esc, eur, fd, today, uid } from '../utils.js';
 import { openShift, shiftStats } from '../turno.js';
 
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -110,8 +110,8 @@ export function renderJornada() {
   box.innerHTML =
     '<div class="jor-head"><b>🚖 Mi jornada</b><span class="mut">' + (d === today() ? 'Hoy' : d !== $('#dia').value ? '🌙 Turno de ayer · sigue abierto' : fd(d)) + '</span></div>' +
     '<div class="row">' +
-    '<div><label class="f" for="jki">Km al empezar</label><input id="jki" type="number" inputmode="numeric" min="0" step="1" value="' + (j.ki ?? '') + '"></div>' +
-    '<div><label class="f" for="jkf">Km al terminar</label><input id="jkf" type="number" inputmode="numeric" min="0" step="1" value="' + (j.kf ?? '') + '"></div></div>' +
+    '<div><label class="f" for="jki">Km al empezar</label><input id="jki" type="number" inputmode="numeric" min="0" step="1" value="' + esc(j.ki ?? '') + '"></div>' +
+    '<div><label class="f" for="jkf">Km al terminar</label><input id="jkf" type="number" inputmode="numeric" min="0" step="1" value="' + esc(j.kf ?? '') + '"></div></div>' +
     '<div class="row">' +
     '<div><label class="f" for="jhi">Empecé</label><div class="tm"><input id="jhi" type="time"><button type="button" class="sec" id="jhin">Ahora</button></div></div>' +
     '<div><label class="f" for="jhf">Terminé</label><div class="tm"><input id="jhf" type="time"><button type="button" class="sec" id="jhfn">Ahora</button></div></div></div>' +

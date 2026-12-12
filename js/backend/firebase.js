@@ -7,6 +7,7 @@
 //   enlaces/{código}           enlaces para el cliente (los abre sin cuenta quien tenga el código)
 //   users/{uid}/enlaces/{código}  marca privada «este enlace es mío» (el enlace no dice de quién es)
 import { APP_CHECK_SITE_KEY, FIREBASE_CONFIG, FIREBASE_SDK } from '../config.js';
+import { sanitizeState } from '../store.js';
 
 let sdk = null;
 
@@ -215,6 +216,13 @@ export async function deleteAccount(password, beforeDelete, linkIds = []) {
 const ms = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : t && t.__ts ? t.__ts : +t || 0);
 const INVITE_DAYS = 14;
 
+/** Token de sesión (para el asistente con Gemini en el Worker) o null sin sesión. */
+export async function idToken() {
+  const { authInstance } = await load();
+  const u = authInstance.currentUser;
+  return u ? u.getIdToken() : null;
+}
+
 /** Quién ha entrado: {uid, email (minúsculas), verified} o null. */
 export async function whoAmI() {
   const { authInstance } = await load();
@@ -251,7 +259,14 @@ export async function teamCancelInvite(code) {
 export async function teamMembers() {
   const { fs, db, u } = await me();
   const snap = await fs.getDocs(fs.collection(db, 'equipos', u.uid, 'miembros'));
-  return snap.docs.map((d) => { const v = d.data(); return { uid: d.id, n: v.n, a: v.a || '', id: v.id || '', e: v.e, on: v.on === true, pm: v.pm || {}, desde: ms(v.desde) }; });
+  const list = snap.docs.map((d) => { const v = d.data(); return { uid: d.id, n: v.n, a: v.a || '', id: v.id || '', e: v.e, on: v.on === true, pm: v.pm || {}, desde: ms(v.desde) }; });
+  // ¿Ha aceptado cada uno que apuntes por él? (ok: true/false; null = reglas antiguas, que no lo piden)
+  await Promise.all(list.map(async (m) => {
+    if (!m.pm.apuntar) return;
+    try { const c = await fs.getDoc(fs.doc(db, 'users', m.uid, 'equipo', u.uid)); m.ok = c.exists() && c.data().ok === true; }
+    catch (e) { m.ok = e && e.code === 'permission-denied' ? null : false; }
+  }));
+  return list;
 }
 /** Cambia nombre, apellidos, documento o activo/inactivo de un trabajador. */
 export async function teamUpdateMember(w, patch) {
@@ -271,7 +286,7 @@ export async function teamWorkerData(w, keys) {
   const snaps = await Promise.all(keys.map((k) => fs.getDoc(fs.doc(db, 'users', w, 'data', k))));
   snaps.forEach((s, i) => {
     if (!s.exists()) return;
-    try { const v = JSON.parse(s.data().j); if (Array.isArray(v)) out[keys[i].split('-')[0]].push(...v); } catch { /* documento raro: se ignora */ }
+    try { const v = JSON.parse(s.data().j); const k = keys[i].split('-')[0]; if (Array.isArray(v)) out[k].push(...sanitizeState({ [k]: v })[k]); } catch { /* documento raro: se ignora */ }
   });
   return out;
 }
@@ -340,10 +355,15 @@ export async function myTeams() {
   const out = [];
   for (const d of snap.docs) {
     const m = await fs.getDoc(fs.doc(db, 'equipos', d.id, 'miembros', u.uid)).catch(() => null);
-    if (m && m.exists()) out.push({ t: d.id, tn: d.data().tn || '', on: m.data().on === true, n: m.data().n, pm: m.data().pm || {} });
+    if (m && m.exists()) out.push({ t: d.id, tn: d.data().tn || '', on: m.data().on === true, n: m.data().n, pm: m.data().pm || {}, ok: d.data().ok === true });
     else if (m) await fs.deleteDoc(d.ref).catch(() => {});
   }
   return out;
+}
+/** Trabajador: acepta (o deja de aceptar) que su titular `t` apunte cobros y jornadas por él. */
+export async function teamConsent(t, ok) {
+  const { fs, db, u } = await me();
+  await fs.setDoc(fs.doc(db, 'users', u.uid, 'equipo', t), { ok: ok === true }, { merge: true });
 }
 /** Salir del equipo de un titular (deja de ver tus datos). */
 export async function leaveTeam(t) {

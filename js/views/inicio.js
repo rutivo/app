@@ -8,7 +8,7 @@ import { homeSummary } from '../mejorJornada.js';
 import { goView } from '../nav.js';
 import { S } from '../store.js';
 import { esc, eur, today } from '../utils.js';
-import { forgottenShift, openShift, shiftStats } from '../turno.js';
+import { byWorkDay, forgottenShift, onWorkDay, openShift, shiftStats } from '../turno.js';
 import { jornadaNow } from '../vozAcciones.js';
 import { closeDay } from './jornada.js';
 
@@ -38,7 +38,7 @@ export function renderInicio() {
   const open = openShift(S);
   if (open) { box.innerHTML = shiftPanel(open); renderActivity(shiftStats(S, open).list, 'Actividad del turno'); return; }
   const d = today();
-  const h = homeSummary(S, d);
+  const h = homeSummary({ ...S, mov: byWorkDay(S) }, d); // lo de madrugada de un turno de ayer cuenta ayer
   const goal = +S.cfg.objDia || 0;
   const pct = goal ? Math.max(0, Math.min(100, Math.round((h.today.net / goal) * 100))) : 0;
   box.innerHTML =
@@ -51,7 +51,7 @@ export function renderInicio() {
     '<button type="button" class="in-add" data-inadd>＋ Apuntar ingreso o gasto</button>' +
     (forgottenShift(S) ? '<div class="in-night">⚠️ Tienes un turno sin finalizar del ' + esc(forgottenShift(S).f.split('-').reverse().join('/')) + '. Ponle la hora de terminar en Caja → Mi jornada.</div>' : '') +
     '<button type="button" class="in-start" data-inturno="inicio">▶️ Iniciar turno</button>';
-  renderActivity((S.mov || []).filter((m) => m && m.f === d), 'Actividad de hoy');
+  renderActivity(onWorkDay(S, d), 'Actividad de hoy');
 }
 
 function renderActivity(list, title) {

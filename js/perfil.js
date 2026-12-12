@@ -59,7 +59,7 @@ export async function enterProfile(m) {
       throw e;
     }
     const stash = cur ? cur.stash : clone(S);
-    cur = { uid: m.uid, name: (m.n + (m.a ? ' ' + m.a : '')).trim(), can: !!(m.pm && m.pm.apuntar), stash, snap: clone(data), mine: new Set() };
+    cur = { uid: m.uid, name: (m.n + (m.a ? ' ' + m.a : '')).trim(), can: canWriteFor(m), wait: waitsConsent(m), stash, snap: clone(data), mine: new Set() };
     for (const k of LISTS) S[k] = [];
     S.mov = clone(data.mov);
     S.jor = clone(data.jor);
@@ -75,11 +75,17 @@ export async function enterProfile(m) {
   }
 }
 
+/** ¿Puedes apuntar por este trabajador? Con el permiso «apuntar» y su «sí» (ok: null = reglas antiguas, que no lo piden). */
+export const canWriteFor = (m) => !!(m && m.pm && m.pm.apuntar) && m.ok !== false;
+/** Le diste el permiso pero él aún no lo ha aceptado en su app. */
+export const waitsConsent = (m) => !!(m && m.pm && m.pm.apuntar) && m.ok === false;
+
 /** Cambiaron sus permisos o su nombre (Equipo): se aplican ya al perfil que estás viendo. */
 export function updateProfile(m) {
   if (!cur || !m || cur.uid !== m.uid) return;
-  const can = !!(m.pm && m.pm.apuntar);
+  const can = canWriteFor(m);
   const name = (m.n + (m.a ? ' ' + m.a : '')).trim();
+  cur.wait = waitsConsent(m);
   if (can === cur.can && name === cur.name) return;
   cur.can = can;
   cur.name = name;
@@ -112,7 +118,7 @@ function guestSave() {
     if (any || ch.blocked.length) {
       undo();
       setTimeout(rerender);
-      toast('👁️ Estás viendo a ' + c.name + ': solo ver. Para apuntar por él, actívalo en Equipo → Permisos.');
+      toast(c.wait ? '⏳ ' + c.name + ' aún no ha aceptado que apuntes por él. Lo acepta en su app, en Equipo.' : '👁️ Estás viendo a ' + c.name + ': solo ver. Para apuntar por él, actívalo en Equipo → Permisos.');
     }
     return true;
   }

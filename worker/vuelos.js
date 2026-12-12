@@ -11,6 +11,7 @@
 // así que no gasta consultas de AeroDataBox.
 
 import { validSubscription } from './push.js';
+import { handleIA, handleVoz } from './ia.js';
 
 const ALLOWED_ORIGINS = ['https://rutivo.github.io'];
 const CACHE_SECONDS = 300;
@@ -208,7 +209,7 @@ export default {
     const cors = {
       'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'content-type',
+      'Access-Control-Allow-Headers': 'content-type, authorization',
       Vary: 'Origin',
     };
     if (request.method === 'OPTIONS') return new Response(null, { headers: { ...SECURITY, ...cors } });
@@ -216,6 +217,11 @@ export default {
     if (!ALLOWED_ORIGINS.includes(origin)) return json({ error: 'forbidden' }, 403, cors);
     const url = new URL(request.url);
     const cache = caches.default;
+
+    // Asistente con Gemini (solo conductores con sesión; ver ia.js)
+    if (url.pathname === '/ia') return handleIA(request, env, ctx, json, cors);
+    // Voz en directo: pase temporal para hablar con Gemini desde el móvil (ver ia.js)
+    if (url.pathname === '/voz') return handleVoz(request, env, ctx, json, cors);
 
     if (url.pathname === '/avisos') {
       if (request.method !== 'POST') return json({ error: 'method' }, 405, cors);

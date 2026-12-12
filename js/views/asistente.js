@@ -15,13 +15,16 @@ import { leaveBody, leaveLine } from '../salida.js';
 import { mapsUrl, serviceTime } from '../trips.js';
 import { openWorth, quickWorth } from './compensa.js';
 import { earLowMemory, earSupported, prepareEar, transcribe } from '../oido.js';
-import { save, S } from '../store.js';
+import { isGuest, save, S } from '../store.js';
 import { esc, fd } from '../utils.js';
 import { openClientLink } from './enlace.js';
 import { openMessages } from './mensajes.js';
 import { amend, execute, jornadaNow, undo as undoDone } from '../vozAcciones.js';
 import { driverName } from '../welcome.js';
 import { goView } from '../nav.js';
+import { FLIGHT_API } from '../config.js';
+import { askAI, contextFor, errorText, facts, knownNames, redact, runToolAsync, toSpeech, wantsAI } from '../ia.js';
+import { liveSupported, startLive } from '../vozDirecto.js';
 import { companionReply, prefs as cpPrefs } from '../companero.js';
 import { faceSVG, ringHTML, setPrefs as cpSetPrefs, takeNudge } from './companero.js';
 import { swarmEngine } from './enjambre.js';
@@ -55,6 +58,165 @@ let earReady = false;
 let earLoading = null;
 let earBusy = false;
 let convo = false; // conversación por voz: tras contestar, vuelve a escuchar solo
+// Inteligencia avanzada (Gemini por el Worker): conversación de esta sesión, solo en memoria
+const IA_KEY = 'asisIA';
+let aiHist = [];
+let aiAt = 0;
+let aiReq = 0; // cada pregunta nueva deja sin efecto la anterior (nunca dos respuestas habladas)
+let aiCtl = null;
+let aiOff = ''; // 'off' (sin activar en el servidor) · 'auth' (sin cuenta): no se insiste en esta sesión
+const aiOn = () => readFlag(IA_KEY) !== '0';
+const aiReady = () => !!FLIGHT_API && aiOn() && !aiOff && navigator.onLine !== false;
+const aiCancel = () => { aiReq++; if (aiCtl) try { aiCtl.abort(); } catch { /* */ } aiCtl = null; };
+async function aiToken() {
+  try { const fb = await import('../backend/firebase.js'); return await fb.idToken(); } catch { return null; }
+}
+/** Lo que se habla con las reglas de siempre también cuenta como contexto para Gemini. */
+function aiNote(q, said) {
+  if (!q || !said) return;
+  if (Date.now() - aiAt > 15 * 60e3) aiHist = [];
+  aiHist.push({ role: 'user', content: String(q).slice(0, 500) }, { role: 'assistant', content: toSpeech(said).slice(0, 500) });
+  aiHist = aiHist.slice(-16);
+  aiAt = Date.now();
+}
+// ---------- Voz en directo (Gemini Live) ----------
+let live = null; // conversación en directo en marcha
+let liveOff = ''; // por qué no se usa en esta sesión (tras un fallo, lo de siempre hasta cerrar la app)
+let liveConfirm = null; // propuesta de Gemini esperando tu «sí»
+let liveUser = null; // burbuja de lo que vas diciendo
+let liveModel = null; // burbuja de lo que va diciendo Rutivo
+const LIVE_YES = /^(si|sí|vale|ok|okey|claro|venga|adelante|apuntalo|apúntalo|hazlo|correcto|eso es|perfecto|de acuerdo|si por favor|sí por favor)\b/;
+const LIVE_NO = /^(no|nada|dejalo|déjalo|cancela|mejor no|olvidalo|olvídalo)\b/;
+const liveWanted = () => aiReady() && !liveOff && liveSupported() && voiceOn() && !(ui && ui.form && !ui.form.hidden);
+function liveStop() {
+  if (live) { const l = live; live = null; l.stop(); }
+  liveConfirm = null;
+}
+async function goLive() {
+  unlockVoice();
+  aiCancel();
+  try { speechSynthesis.cancel(); } catch { /* */ }
+  stopListening();
+  if (mic) mic.cancel();
+  setState('thinking', '🎙️ Conectando la voz…');
+  let r = null;
+  try {
+    const tok = await aiToken();
+    if (!tok) throw new Error('unauthenticated');
+    const names = knownNames(S);
+    const res = await fetch(FLIGHT_API.replace(/\/$/, '') + '/voz', {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok },
+      body: JSON.stringify({ ctx: contextFor(new Date(), true, S), mem: facts(S.cfg).map((f) => redact(f, names)) }),
+    });
+    r = await res.json().catch(() => null);
+    if (!res.ok || !r || !r.token) throw new Error((r && r.error) || 'upstream');
+  } catch (e) {
+    const code = (e && e.message) || 'upstream';
+    liveOff = code; // solo la voz en directo: Gemini por escrito sigue (el servidor puede no tener /voz todavía)
+    if (code === 'unverified') { aiOff = 'unverified'; history.push({ from: 'rutivo', html: '⚠️ ' + esc(errorText('unverified')) }); paint(); }
+    if (ui) listenClassic();
+    return;
+  }
+  if (!ui) return;
+  const session = startLive({ url: r.url, token: r.token, model: r.model }, liveHooks());
+  live = session;
+  try {
+    await session.ready;
+  } catch {
+    if (live === session) live = null;
+    liveOff = 'fallo';
+    if (ui) listenClassic(); // no ha podido empezar: lo de siempre, sin que tengas que hacer nada
+  }
+}
+function liveHooks() {
+  return {
+    onState: (st) => {
+      if (!ui) return;
+      if (st === 'escuchando') setState('listening', '🎙️ Te escucho (toca la bola para cortar a Rutivo)');
+      else if (st === 'hablando') setState('speaking', 'Rutivo habla… (tócala para cortarle)');
+      else if (st === 'pensando') setState('thinking', '🧠 Mirando tus datos…');
+      else if (st === 'conectando') setState('thinking', '🎙️ Conectando la voz…');
+    },
+    onUser: (text, final) => {
+      if (!text) return;
+      if (!liveUser) { liveUser = { from: 'yo', html: '' }; history.push(liveUser); liveModel = null; }
+      liveUser.html = esc(text);
+      paint();
+      if (final) {
+        const t = normalize(text);
+        if (liveConfirm && LIVE_YES.test(t)) liveDecide(true);
+        else if (liveConfirm && LIVE_NO.test(t)) liveDecide(false);
+        aiNote(text, ''); // contexto para las preguntas escritas
+        liveUser = null;
+      }
+    },
+    onModel: (text, final) => {
+      if (!text) return;
+      if (!liveModel) { liveModel = { from: 'rutivo', html: '' }; history.push(liveModel); liveUser = null; }
+      liveModel.html = rich(text) + (liveModel.yn || '');
+      paint();
+      if (final) liveModel = null;
+    },
+    onTool: async (calls) => {
+      const out = [];
+      for (const c of calls) {
+        let r = await runToolAsync(c.name, c.args, S, new Date(), { weather: weatherTool });
+        const guest = isGuest();
+        if (guest && r.confirm && (r.confirm.action.list === 'cfg' || r.confirm.action.list === 'srv')) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: ni ajustes ni transfers desde aquí; solo ingresos y gastos.' } };
+        if (guest && r.cfg) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: su memoria y ajustes no se cambian desde aquí.' } };
+        if (r.confirm) {
+          liveConfirm = r.confirm;
+          const yn = '<div class="siri-yn"><button type="button" data-asyes>' + (r.confirm.action.list === 'srv' ? '✅ Sí, apunta el transfer' : r.confirm.action.list === 'cfg' ? '✅ Sí, cámbialo' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';
+          history.push({ from: 'rutivo', html: rich(r.confirm.ask) + yn });
+          paint();
+          focusYes();
+          out.push({ id: c.id, name: c.name, response: { pendiente: 'La app pregunta al conductor si lo apunta. Pregúntale «¿Lo apunto?» y espera; la app te avisará con «[Rutivo]».' } });
+          continue;
+        }
+        if (r.cfg) {
+          Object.assign(S.cfg, r.cfg); save(); rerenderAll();
+          if (r.cfg.iaMem && r.cfg.iaMem.length) { history.push({ from: 'rutivo', html: '🧠 Guardado en tu memoria: «' + esc(r.cfg.iaMem[r.cfg.iaMem.length - 1]) + '». Para borrarlo, di «olvida lo que sabes».' }); paint(); }
+        }
+        out.push({ id: c.id, name: c.name, response: r.result || {} });
+      }
+      return out;
+    },
+    onEnd: (reason) => {
+      live = null;
+      liveConfirm = null;
+      liveUser = null;
+      liveModel = null;
+      if (!ui) return;
+      history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
+      paint();
+      setState('idle', reason === 'tiempo' ? 'Voz en directo cerrada tras un minuto en silencio. Toca la bola para seguir.' : reason === 'error' || reason === 'cerrado' ? 'Se cortó la voz en directo. Toca la bola para seguir.' : 'Toca la bola y habla');
+    },
+  };
+}
+/** Tu «sí» o «no» a lo que propuso Gemini en directo: aquí se guarda (o no) y se le avisa. */
+function liveDecide(yes) {
+  const c = liveConfirm;
+  if (!c) return;
+  liveConfirm = null;
+  history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
+  if (!yes) {
+    history.push({ from: 'rutivo', html: 'Vale, no lo apunto.' });
+    paint();
+    if (live) live.say('[Rutivo] El conductor ha dicho que no: no se ha apuntado nada.');
+    return;
+  }
+  const d = execute(c.action);
+  if (d) {
+    if (!d.noUndo) lastDone = d;
+    rerenderAll();
+    history.push({ from: 'rutivo', html: rich(c.text), undo: d.noUndo ? undefined : d });
+    if (live) live.say('[Rutivo] Hecho y guardado: ' + toSpeech(c.speech) + ' Confírmaselo al conductor en una frase.');
+  } else {
+    history.push({ from: 'rutivo', html: '⚠️ No he podido guardarlo. <b>No está apuntado.</b>' });
+    if (live) live.say('[Rutivo] No se ha podido guardar. Díselo al conductor: no está apuntado.');
+  }
+  paint();
+}
 const cpMem = { last: {} }; // Ruti: qué frase dijo la última vez para cada cosa (no se repite)
 /** Ruti sonríe un momento cuando ha podido ayudar. */
 function happy() { if (!ui || !ui.companion) return; ui.root.classList.add('cp-happy'); clearTimeout(happy.t); happy.t = setTimeout(() => ui && ui.root.classList.remove('cp-happy'), 2600); }
@@ -174,6 +336,19 @@ function paint() {
     ? history.map((m, i) => '<div class="siri-msg ' + m.from + '">' + m.html + (m.undo ? '<button type="button" class="small-btn sec" data-asundo="' + i + '">↩️ Deshacer</button>' : '') + '</div>').join('')
     : '<div class="siri-hello">' + (driverName(S.cfg) ? 'Hola, ' + esc(driverName(S.cfg)) + '.<br>' : '') + '¿En qué te ayudo?</div>';
   ui.chat.scrollTop = ui.chat.scrollHeight;
+  // Para el lector de pantalla: se anuncia la última respuesta (también si la voz está apagada)
+  const last = history.length && history[history.length - 1];
+  if (ui.say && last && last.from === 'rutivo') {
+    const t = ui.chat.lastElementChild ? ui.chat.lastElementChild.textContent.replace(/↩️ Deshacer$/, '').trim() : '';
+    if (t && t !== ui.say.textContent) ui.say.textContent = t;
+  }
+}
+
+/** Tras «¿Lo apunto?», el foco va al «Sí» (teclado y lector de pantalla), salvo si estás escribiendo. */
+function focusYes() {
+  if (!ui || (ui.input && document.activeElement === ui.input)) return;
+  const b = ui.chat.querySelector('.siri-msg:last-child [data-asyes]');
+  if (b) try { b.focus({ preventScroll: true }); } catch { /* */ }
 }
 
 function undoAt(i) {
@@ -322,7 +497,7 @@ function swarmTurn(text) {
   return false;
 }
 
-function handle(text, alternatives = [], conf = 0) {
+function handle(text, alternatives = [], conf = 0, opts = {}) {
   stopped = false;
   // Las preguntas «¿Lo apunto?» anteriores ya no se pueden contestar con botones
   history.forEach((m) => { m.html = m.html.replace(/<div class="siri-yn">[\s\S]*?<\/div>/, ''); });
@@ -343,6 +518,10 @@ function handle(text, alternatives = [], conf = 0) {
   const pick = best([text, ...alternatives], conf);
   if (!pick) return;
   const q = pick.q;
+  aiCancel(); // una frase nueva deja sin efecto la respuesta de Gemini que estuviera en camino
+  if (memoryTurn(q)) return;
+  // Inteligencia avanzada: solo si las reglas no lo entienden o se pide razonar (comparar, explicar…)
+  if (!opts.noAI && aiReady() && !(ctx && (ctx.confirm || ctx.slot || ctx.payFor)) && wantsAI(q, pick.r)) { aiTurn(q, pick.r); return; }
   history.push({ from: 'yo', html: esc(q) });
   setState('thinking');
   const r = pick.r;
@@ -385,6 +564,7 @@ function handle(text, alternatives = [], conf = 0) {
     const undoing = r.ctx && r.ctx.confirm && r.ctx.confirm.undo;
     history.push({ from: 'rutivo', html: rich(r.text) + '<div class="siri-yn"><button type="button" data-asyes>' + (undoing ? '🗑️ Sí, quítalo' : r.ctx.confirm.action && r.ctx.confirm.action.list === 'pay' ? '✅ Sí, márcalo cobrado' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>' });
     speech = r.speech;
+    setTimeout(focusYes, 0);
   } else if (r.kind === 'worth') {
     const entry = { from: 'rutivo', html: rich(r.text) };
     history.push(entry);
@@ -414,8 +594,7 @@ function handle(text, alternatives = [], conf = 0) {
       // Solo se dice «apuntado» si de verdad ha quedado guardado
       const d = execute(r.action);
       if (d) {
-        lastDone = d;
-        entry.undo = d;
+        if (!d.noUndo) { lastDone = d; entry.undo = d; }
         rerenderAll();
       } else {
         entry.html = '⚠️ No he podido guardarlo (falta espacio en el móvil). <b>No está apuntado.</b> Inténtalo otra vez o apúntalo a mano.';
@@ -423,9 +602,86 @@ function handle(text, alternatives = [], conf = 0) {
       }
     }
     history.push(entry);
+    aiNote(q, speech || r.text);
   }
   paint();
   speak(speech);
+}
+
+/** «¿Qué recuerdas de mí?» y «olvida lo que sabes»: la memoria del asistente, a la vista y borrable. */
+function memoryTurn(q) {
+  const t = normalize(q);
+  const list = facts(S.cfg);
+  if (/^(que (recuerdas|sabes) de mi|que tienes (guardado|en (la|tu) memoria)|ensename tu memoria)/.test(t)) {
+    history.push({ from: 'yo', html: esc(q) });
+    const text = list.length ? '🧠 Recuerdo esto de ti:\n• ' + list.join('\n• ') + '\nPara borrarlo, dime «olvida lo que sabes».' : '🧠 No tengo nada guardado de ti. Solo recuerdo lo que me pidas.';
+    history.push({ from: 'rutivo', html: rich(text) });
+    paint();
+    speak(list.length ? 'Recuerdo ' + list.length + (list.length === 1 ? ' cosa' : ' cosas') + ' de ti. Te las he puesto en pantalla.' : 'No tengo nada guardado de ti.');
+    return true;
+  }
+  if (/^(olvida|borra|elimina) (todo )?(lo que (sabes|recuerdas)( de mi)?|tu memoria|la memoria)/.test(t)) {
+    history.push({ from: 'yo', html: esc(q) });
+    if (isGuest()) { history.push({ from: 'rutivo', html: 'Estás viendo la cuenta de otro conductor: su memoria no se borra desde aquí.' }); paint(); speak('Desde aquí no puedo borrar su memoria.'); return true; }
+    S.cfg.iaMem = [];
+    save();
+    aiHist = [];
+    history.push({ from: 'rutivo', html: '🧹 Hecho: he borrado mi memoria sobre ti.' });
+    paint();
+    speak('Hecho. He borrado mi memoria sobre ti.');
+    return true;
+  }
+  return false;
+}
+
+/** Una pregunta a Gemini (por el Worker). Si falla, se contesta con las reglas de siempre. */
+async function aiTurn(q, local) {
+  history.push({ from: 'yo', html: esc(q) });
+  const entry = { from: 'rutivo', html: '🧠 Pensando…' };
+  history.push(entry);
+  paint();
+  setState('thinking', '🧠 Pensando…');
+  if (Date.now() - aiAt > 15 * 60e3) aiHist = [];
+  const my = ++aiReq;
+  let memNote = '';
+  aiCtl = typeof AbortController === 'function' ? new AbortController() : null;
+  const r = await askAI(q, aiHist, {
+    url: FLIGHT_API.replace(/\/$/, '') + '/ia', token: aiToken, state: S, now: new Date(), driving: convo, signal: aiCtl ? aiCtl.signal : undefined, lockCfg: isGuest(), weather: weatherTool,
+    onCfg: (cfg) => { Object.assign(S.cfg, cfg); save(); rerenderAll(); if (cfg.iaMem && cfg.iaMem.length) memNote = cfg.iaMem[cfg.iaMem.length - 1]; },
+  });
+  if (my !== aiReq || !ui) return; // ya se preguntó otra cosa, se paró o se cerró: no se dice nada
+  aiCtl = null;
+  if (r.kind === 'error') {
+    if (r.code === 'aborted') return;
+    // Servidor sin Gemini (aún sin activar o sin actualizar) o sin cuenta: en esta sesión, solo lo básico
+    if (r.code === 'off' || r.code === 'not_found' || r.code === 'forbidden') aiOff = 'off';
+    if (r.code === 'unauthenticated') aiOff = 'auth';
+    if (r.code === 'unverified') aiOff = 'unverified';
+    const understood = local && !(local.kind === 'answer' && /No te he entendido/.test(local.text || ''));
+    history.splice(history.indexOf(entry) - 1, 2); // se quita «Pensando…» y se contesta con las reglas
+    // Solo se avisa de lo que el conductor debe saber (cupo, saturación, fallo de Gemini, sin cuenta: una vez);
+    // lo demás (sin conexión, servidor antiguo…) se contesta como siempre, sin mensajes raros
+    if (understood || !['quota', 'busy', 'upstream', 'empty', 'unauthenticated', 'unverified'].includes(r.code)) return handle(q, [], 0, { noAI: true });
+    history.push({ from: 'yo', html: esc(q) }, { from: 'rutivo', html: '⚠️ ' + esc(errorText(r.code)) });
+    paint();
+    return speak(errorText(r.code));
+  }
+  aiHist = r.history.slice(-16);
+  while (aiHist.length && aiHist[0].role !== 'user') aiHist.shift();
+  aiAt = Date.now();
+  if (r.kind === 'confirm') {
+    const c = r.confirm;
+    ctx = { confirm: { action: c.action, text: c.text, speech: c.speech } };
+    entry.html = rich(c.ask) + '<div class="siri-yn"><button type="button" data-asyes>' + (c.action.list === 'srv' ? '✅ Sí, apunta el transfer' : c.action.list === 'cfg' ? '✅ Sí, cámbialo' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';
+    paint();
+    focusYes();
+    return speak(c.askSpeech);
+  }
+  entry.html = rich(r.text);
+  // Lo que guarda en la memoria se ve siempre (y se borra con «olvida lo que sabes»)
+  if (memNote) history.push({ from: 'rutivo', html: '🧠 Guardado en tu memoria: «' + esc(memNote) + '». Para borrarlo, di «olvida lo que sabes».' });
+  paint();
+  speak(toSpeech(r.text));
 }
 
 // ---------- ¿me compensa? y ¿a qué hora salgo? ----------
@@ -514,13 +770,24 @@ async function cityCoords(wanted) {
   return geo;
 }
 
+/** Previsión de hoy o de mañana: {g: dónde, w: {text, speech}}. */
+async function weatherFor(place, when, rain = false) {
+  const g = await weatherWhere(place);
+  const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lon +
+    '&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2');
+  if (!res.ok) throw new Error('meteo');
+  return { g, w: weatherText(await res.json(), when, g.name, rain) };
+}
+
+/** Para Gemini (herramienta consultar_tiempo): solo el sitio y la previsión, nunca la posición exacta. */
+async function weatherTool({ lugar, cuando }) {
+  const { g, w } = await weatherFor(lugar, cuando, true);
+  return { lugar: g.name, prevision: w.speech, ...(g.guess ? { aviso: 'No se sabe dónde está el conductor (sin permiso de ubicación): es el tiempo de su ciudad.' } : {}) };
+}
+
 async function weather(entry, r) {
   try {
-    const g = await weatherWhere(r.place);
-    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lon +
-      '&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2');
-    if (!res.ok) throw new Error('meteo');
-    const w = weatherText(await res.json(), r.when, g.name, r.rain);
+    const { g, w } = await weatherFor(r.place, r.when, r.rain);
     // Sin ubicación: se dice de dónde es el tiempo y cómo arreglarlo
     entry.html = rich(w.text) + (g.guess ? '<br><small>📍 No sé dónde estás (sin permiso de ubicación): es el tiempo de ' + esc(g.name) + '. Para el de donde estés: Ajustes → Privacidad → Localización → Safari → «Al usar la app». O dime «¿qué tiempo hace en Madrid?».</small>' : '');
     paint();
@@ -683,8 +950,19 @@ function useDictation(why) {
 }
 
 /** Empieza a escuchar. Se llama SIEMPRE desde un toque (lo exige el iPhone). */
+/**
+ * Tocar la bola. Con inteligencia avanzada: voz en directo (Gemini Live). Si no puede
+ * empezar (sin red, sin cupo, el móvil no deja el audio…), el asistente de siempre.
+ */
 function listen() {
+  if (live && !live.ended) { live.interrupt(); return; } // hablando en directo: tocar = que Rutivo se calle y te escuche
+  if (liveWanted()) { goLive(); return; }
+  listenClassic();
+}
+
+function listenClassic() {
   unlockVoice();
+  aiCancel(); // si Gemini estaba contestando, ya no habla encima de ti
   // Tras una interrupción del iPhone (una notificación) o una escucha fallida: audio y micro de cero, dentro de este toque
   if (audioNeedsReset()) { resetAudio(); if (mic) { mic.close(); mic = null; } }
   try { speechSynthesis.cancel(); } catch { /* */ }
@@ -801,9 +1079,10 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
   root.setAttribute('role', 'dialog');
   root.innerHTML =
     '<div class="siri-top"><button type="button" class="siri-x" data-sx aria-label="Cerrar">✕</button>' +
-    '<b>Rutivo <span class="siri-mic" aria-hidden="true">● micro</span></b><span class="siri-tools"><button type="button" class="siri-voz" data-sclear aria-label="Borrar la conversación" title="Borrar la conversación">🗑️</button><button type="button" class="siri-voz" data-svoz></button></span></div>' +
+    '<b>Rutivo <span class="siri-mic" aria-hidden="true">● micro</span></b><span class="siri-tools"><button type="button" class="siri-voz" data-sclear aria-label="Borrar la conversación" title="Borrar la conversación">🗑️</button><button type="button" class="siri-voz" data-sia></button><button type="button" class="siri-voz" data-svoz></button></span></div>' +
     '<div class="siri-chat"></div>' +
     '<div class="siri-live" aria-live="polite"></div>' +
+    '<div class="siri-say" aria-live="polite" role="status" style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0"></div>' +
     '<div class="siri-sug">' + SUGGEST.map((q) => '<button type="button" data-asq="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
     '<form class="siri-form" hidden><input autocomplete="off" enterkeyhint="send" placeholder="Escribe o dicta con el 🎤 del teclado"><button aria-label="Enviar">➤</button></form>' +
     '<div class="siri-status"></div>' +
@@ -820,20 +1099,33 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
   }
   document.body.appendChild(root);
   ui = { root, companion: !!opts.companion, title: root.querySelector('.siri-top b').firstChild, chat: root.querySelector('.siri-chat'), live: root.querySelector('.siri-live'), status: root.querySelector('.siri-status'),
-    form: root.querySelector('.siri-form'), input: root.querySelector('.siri-form input'), voz: root.querySelector('[data-svoz]') };
+    form: root.querySelector('.siri-form'), input: root.querySelector('.siri-form input'), voz: root.querySelector('[data-svoz]'), say: root.querySelector('.siri-say') };
   const paintVoz = () => { ui.voz.textContent = voiceOn() ? '🔊' : '🔇'; ui.voz.title = voiceOn() ? 'Voz activada' : 'Sin voz'; };
   paintVoz();
+  const iaBtn = root.querySelector('[data-sia]');
+  const paintIA = () => {
+    iaBtn.textContent = '🧠';
+    // Apagado: gris y tachado (no solo más transparente), para que se distinga bien
+    iaBtn.style.opacity = aiOn() ? '1' : '0.7';
+    iaBtn.style.filter = aiOn() ? '' : 'grayscale(1)';
+    iaBtn.style.textDecoration = aiOn() ? '' : 'line-through';
+    iaBtn.setAttribute('aria-pressed', aiOn() ? 'true' : 'false');
+    iaBtn.title = iaBtn.ariaLabel = aiOn() ? 'Inteligencia avanzada activada (toca para usar solo lo básico)' : 'Solo lo básico (toca para activar la inteligencia avanzada)';
+    iaBtn.setAttribute('aria-label', iaBtn.title);
+  };
+  paintIA();
   root.addEventListener('click', (e) => {
     const el = e.target.closest('button');
     if (!el) return;
     if (el.matches('[data-sx]')) return closeAssistant();
     if (el.matches('[data-sstop]')) return stopAll();
-    if (el.matches('[data-sclear]')) { history.length = 0; ctx = {}; paint(); return setState('idle', 'Conversación borrada.'); }
+    if (el.matches('[data-sclear]')) { history.length = 0; ctx = {}; aiHist = []; aiCancel(); paint(); return setState('idle', 'Conversación borrada.'); }
+    if (el.matches('[data-sia]')) { writeFlag(IA_KEY, aiOn() ? '0' : '1'); aiOff = ''; aiCancel(); paintIA(); return setState('idle', aiOn() ? '🧠 Inteligencia avanzada activada.' : 'Solo lo básico: sin inteligencia avanzada.'); }
     if (el.matches('[data-svoz]')) { writeFlag(VOICE_KEY, voiceOn() ? '0' : '1'); paintVoz(); try { speechSynthesis.cancel(); } catch { /* */ } return setState('idle'); }
     if (el.matches('[data-sorb]')) return listen(); // escuchar; si ya escucha, «he terminado»; si habla, se calla y te escucha
     if (el.matches('[data-enopen]')) { const t = el.dataset.enopen; closeAssistant(); return openSwarm(t); }
-    if (el.matches('[data-asyes]')) { unlockVoice(); return handle('sí'); }
-    if (el.matches('[data-asno]')) { unlockVoice(); return handle('no'); }
+    if (el.matches('[data-asyes]')) { unlockVoice(); return liveConfirm ? liveDecide(true) : handle('sí'); }
+    if (el.matches('[data-asno]')) { unlockVoice(); return liveConfirm ? liveDecide(false) : handle('no'); }
     if (el.matches('[data-skb]')) { if (ui.form.hidden) showKeyboard(); else ui.form.hidden = true; return; }
     if (el.matches('[data-asq]')) { unlockVoice(); convo = false; return handle(el.dataset.asq); }
     if (el.matches('[data-asundo]')) { undoAt(+el.dataset.asundo); paint(); }
@@ -882,6 +1174,8 @@ export function openAssistant(cmd, textOnly = false, opts = {}) {
 /** «Parar»: se calla, deja de escuchar y no hace lo que estuviera entendiendo. */
 function stopAll() {
   stopped = true;
+  aiCancel();
+  liveStop();
   convo = false;
   try { speechSynthesis.cancel(); } catch { /* */ }
   stopListening();
@@ -891,6 +1185,8 @@ function stopAll() {
 }
 
 export function closeAssistant() {
+  aiCancel();
+  liveStop();
   stopListening();
   convo = false;
   if (mic) { mic.close(); mic = null; }

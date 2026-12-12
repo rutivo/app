@@ -8,7 +8,7 @@ import { quarterData } from './report.js';
 import { serviceTime } from './trips.js';
 import { MONTHS, eur, fd, quarterOf, r2, sum, titleCase } from './utils.js';
 import { driverName } from './welcome.js';
-import { crossesMidnight, openShift, shiftStats } from './turno.js';
+import { crossesMidnight, openShift, shiftStats, workDay } from './turno.js';
 
 // ---------- texto ----------
 
@@ -230,7 +230,8 @@ function previous(p) {
 // ---------- intenciones ----------
 
 const money = (state, p) => {
-  const list = state.mov.filter((x) => inRange(x.f, p));
+  // Por día de trabajo: lo de madrugada de un turno de ayer cuenta ayer (no en «hoy»)
+  const list = state.mov.filter((x) => inRange(workDay(state, x) || x.f, p));
   const inc = r2(sum(list.filter((x) => x.t === 'in'), (x) => x.i));
   const out = r2(sum(list.filter((x) => x.t === 'out'), (x) => x.i));
   return { inc, out, net: r2(inc - out), count: list.filter((x) => x.t === 'in').length };
