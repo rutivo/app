@@ -11,7 +11,7 @@
 // así que no gasta consultas de AeroDataBox.
 
 import { validSubscription } from './push.js';
-import { handleIA, handleVoz } from './ia.js';
+import { handleBuscar, handleIA, handleVoz } from './ia.js';
 
 const ALLOWED_ORIGINS = ['https://rutivo.github.io'];
 const CACHE_SECONDS = 300;
@@ -222,6 +222,7 @@ export default {
     if (url.pathname === '/ia') return handleIA(request, env, ctx, json, cors);
     // Voz en directo: pase temporal para hablar con Gemini desde el móvil (ver ia.js)
     if (url.pathname === '/voz') return handleVoz(request, env, ctx, json, cors);
+    if (url.pathname === '/buscar') return handleBuscar(request, env, ctx, json, cors);
 
     if (url.pathname === '/avisos') {
       if (request.method !== 'POST') return json({ error: 'method' }, 405, cors);

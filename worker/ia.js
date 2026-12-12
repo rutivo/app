@@ -32,7 +32,7 @@ export const TOOLS = [
   fn('mejores_dias', 'Días con más (o menos) beneficio neto en un periodo.', { periodo, cuantos: { type: 'integer', minimum: 1, maximum: 10 }, orden: { type: 'string', enum: ['mejores', 'peores'] } }, ['periodo']),
   fn('turno_actual', 'Turno de hoy: si está abierto, hora de inicio, horas, lo facturado en el turno, neto de hoy y objetivo diario con lo que falta.'),
   fn('gastos_por_concepto', 'Gastos de un periodo agrupados por concepto (combustible, peajes, taller…).', { periodo }, ['periodo']),
-  fn('agenda_servicios', 'Transfers/servicios reservados desde hoy durante N días: hora, origen, destino, importe y si está cobrado (sin nombres de clientes).', { dias: { type: 'integer', minimum: 1, maximum: 14 } }),
+  fn('agenda_servicios', 'Transfers/servicios reservados desde hoy durante N días (hasta 60): hora, origen, destino, importe y si está cobrado (sin nombres de clientes). Incluye siempre «proximo»: el siguiente servicio, falte lo que falte.', { dias: { type: 'integer', minimum: 1, maximum: 60 } }),
   fn('proponer_movimiento', 'PROPONE apuntar un ingreso o gasto en la caja. La app pedirá confirmación al conductor; no está apuntado hasta que diga que sí.', {
     tipo: { type: 'string', enum: ['ingreso', 'gasto'] }, importe: { type: 'number', minimum: 0.01, maximum: 5000 },
     pago: { type: 'string', enum: ['efectivo', 'tarjeta'] }, concepto: { type: 'string', description: 'Breve: carrera, propina, combustible, peaje, parking, lavado, taller…' },
@@ -42,6 +42,8 @@ export const TOOLS = [
     importe: { type: 'number', minimum: 0, maximum: 5000 }, pasajero: { type: 'string' }, vuelo: { type: 'string' } }, ['fecha', 'hora']),
   fn('consultar_tiempo', 'El tiempo REAL (previsión de hoy o de mañana: temperatura, cielo, lluvia y viento) donde está el conductor o en la ciudad que diga. Úsala siempre que pregunte por el tiempo, la lluvia, el calor o el frío.', {
     lugar: { type: 'string', description: 'Ciudad o pueblo si lo dice («en Sevilla»); vacío = donde está el conductor' }, cuando: { type: 'string', enum: ['hoy', 'manana'] } }),
+  fn('buscar_internet', 'Busca en internet (Google) datos de actualidad o de cultura general que no están en la app: resultados y horarios de partidos, noticias, tráfico, horarios, información de un sitio… Devuelve una respuesta corta.', {
+    pregunta: { type: 'string', description: 'Lo que hay que buscar, en una frase (sin datos personales de clientes)' } }, ['pregunta']),
   fn('poner_objetivo', 'Cambia el objetivo diario de ganancia limpia del conductor (euros).', { euros: { type: 'number', minimum: 1, maximum: 2000 } }, ['euros']),
   fn('recordar', 'Guarda en la memoria del conductor un dato ÚTIL y NO sensible para futuras conversaciones (preferencias, costumbres). Nunca teléfonos, emails, DNI, matrículas, datos bancarios ni datos de clientes.', { dato: { type: 'string' } }, ['dato']),
 ];
@@ -381,6 +383,61 @@ export async function handleIA(request, env, ctx, json, cors, deps = {}) {
   return json({ ...out, ms }, 200, noStore);
 }
 
+// ---------- Búsqueda en internet (Google) para la herramienta buscar_internet ----------
+//   POST /buscar  {pregunta}  (mismo control que /ia: sesión con email confirmado y cupos)
+// Gemini con la Búsqueda de Google responde en 1-3 frases; a la app solo vuelve ese texto.
+const SEARCH_URL = (model) => 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+export function searchBody(q, today = '') {
+  return {
+    systemInstruction: { parts: [{ text: 'Respondes a un taxista de España que conduce. Busca en Google y contesta en español de España en 1 a 3 frases cortas para decirlas en voz alta: datos concretos y con su fecha. Sin enlaces, sin listas, sin markdown.' + (today ? ' Hoy es ' + today + '.' : '') }] },
+    contents: [{ role: 'user', parts: [{ text: q }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.3, maxOutputTokens: 300 },
+  };
+}
+export async function handleBuscar(request, env, ctx, json, cors, deps = {}) {
+  const noStore = { ...cors, 'Cache-Control': 'no-store' };
+  if (request.method !== 'POST') return json({ error: 'method' }, 405, cors);
+  if (!(request.headers.get('content-type') || '').startsWith('application/json')) return json({ error: 'bad_request' }, 415, cors);
+  if (!env.GEMINI_API_KEY) return json({ error: 'off' }, 503, noStore);
+  const auth = request.headers.get('Authorization') || '';
+  const who = await (deps.verify || verifyIdToken)(auth.replace(/^Bearer\s+/i, ''), { fetchFn: deps.fetchFn || fetch });
+  const uid = who && typeof who === 'object' ? who.uid : who;
+  if (!uid) return json({ error: 'unauthenticated' }, 401, noStore);
+  if (who && typeof who === 'object' && !who.verified) return json({ error: 'unverified' }, 403, noStore);
+  const text = await request.text();
+  if (text.length > 2000) return json({ error: 'too_big' }, 413, noStore);
+  let data;
+  try { data = JSON.parse(text || '{}'); } catch { return json({ error: 'bad_request' }, 400, noStore); }
+  const q = clip(data && data.pregunta, 300).trim();
+  if (!q) return json({ error: 'bad_request' }, 400, noStore);
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(data.fecha || '') ? data.fecha : '';
+  const limits = envLimits(env);
+  const user = await hex('rutivo-ia:' + uid);
+  const u = await quota(env, user, { op: 'pedir', limits });
+  if (!u.ok) return json({ error: 'quota', why: u.why }, 429, noStore);
+  const g = await quota(env, 'todos', { op: 'pedir', global: true, limits });
+  if (!g.ok) return json({ error: 'busy' }, 503, noStore);
+  const model = env.GEMINI_MODEL_BUSCAR || env.GEMINI_MODEL_LISTO || MODELS.listo;
+  let r;
+  try {
+    r = await (deps.fetchFn || fetch)(SEARCH_URL(model), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': String(env.GEMINI_API_KEY || '').trim() },
+      body: JSON.stringify(searchBody(q, today)),
+    });
+  } catch {
+    return json({ error: 'upstream' }, 502, noStore);
+  }
+  let body = null;
+  try { body = await r.json(); } catch { /* */ }
+  const parts = (body && body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts) || [];
+  const answer = clip(parts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join(' ').replace(/\s+/g, ' '), 900).trim();
+  console.log(JSON.stringify({ buscar: 1, u: user.slice(0, 10), st: r.status, ok: !!answer }));
+  if (!r.ok || !answer) return json({ error: r.status === 429 ? 'busy' : 'upstream', st: r.status }, r.status === 429 ? 503 : 502, noStore);
+  return json({ respuesta: answer }, 200, noStore);
+}
+
 // ---------- Voz en directo (Gemini Live): pase temporal para el móvil ----------
 //   POST /voz   (mismo control que /ia: sesión de Firebase con email confirmado y cupos)
 // Devuelve un pase de un solo uso (1 min para empezar, 30 min de conversación) con las
@@ -399,6 +456,12 @@ export function liveInstructions(ctx = {}, mem = []) {
     '- Para apuntar algo usa proponer_movimiento o proponer_servicio y después pregunta «¿Lo apunto?». La app lo apunta solo cuando el conductor dice que sí (o toca el botón) y te avisará con un mensaje que empieza por «[Rutivo]». No digas que está apuntado hasta recibir ese aviso.',
     '- Si no entiendes algo por ruido, pide que lo repita.',
     '- Para el tiempo, la lluvia o la temperatura usa siempre consultar_tiempo (nunca digas que no lo sabes).',
+    '- Para fútbol, noticias, horarios o cualquier dato de actualidad usa buscar_internet antes de contestar.',
+    'MODO TRADUCTOR (intérprete):',
+    '- Si el conductor te pide que hagas de traductor o intérprete (por ejemplo «conviértete en traductor»), di solo «Vale, traduzco» y desde ese momento traduce TODO lo que oigas: lo que se diga en español, dilo en inglés; lo que se diga en inglés, dilo en español.',
+    '- En ese modo di SOLO la traducción, fiel, natural y en primera persona («I will pick you up at ten», no «dice que…»). No contestes tú a las preguntas, no comentes nada y no uses herramientas.',
+    '- Espera a que cada persona termine su frase antes de traducir. Si alguien empieza a hablar mientras traduces, calla y traduce lo nuevo cuando termine.',
+    '- Sales del modo traductor cuando el conductor diga en español «deja de traducir», «para de traducir» o «fin del traductor»: entonces di «Vale, dejo de traducir» y vuelve a ser Rutivo.',
   ].join('\n');
 }
 

@@ -108,7 +108,7 @@ function gastosConcepto(state, args, now) {
 
 function agenda(state, args, now) {
   const from = iso(now);
-  const d = new Date(now); d.setDate(d.getDate() + Math.max(1, Math.min(14, Math.floor(+args.dias || 1))) - 1);
+  const d = new Date(now); d.setDate(d.getDate() + Math.max(1, Math.min(60, Math.floor(+args.dias || 1))) - 1);
   const to = iso(d);
   const byTime = (a, b) => (a.f + (a.h || '')).localeCompare(b.f + (b.h || ''));
   const list = (state.srv || []).filter((s) => s.f >= from && s.f <= to).sort(byTime).slice(0, 15);
@@ -225,8 +225,14 @@ export function runTool(name, args, state, now = new Date()) {
  * Los datos del tiempo no son del conductor: solo el sitio y la previsión.
  */
 export async function runToolAsync(name, args, state, now = new Date(), extra = {}) {
-  if (name !== 'consultar_tiempo') return runTool(name, args, state, now);
   const a = args && typeof args === 'object' ? args : {};
+  if (name === 'buscar_internet') {
+    const q = typeof a.pregunta === 'string' ? redact(a.pregunta.trim().slice(0, 300), knownNames(state)) : '';
+    if (!q) return { result: { error: 'Falta qué buscar.' } };
+    if (!extra.search) return { result: { error: 'La búsqueda en internet no está disponible ahora.' } };
+    try { return { result: { respuesta: await extra.search(q) } }; } catch { return { result: { error: 'No se ha podido buscar en internet ahora.' } }; }
+  }
+  if (name !== 'consultar_tiempo') return runTool(name, args, state, now);
   if (!extra.weather) return { result: { error: 'El tiempo no está disponible ahora.' } };
   try {
     const lugar = typeof a.lugar === 'string' ? a.lugar.trim().slice(0, 60) : '';
@@ -315,7 +321,7 @@ export const errorText = (code) => ERRORS[code] || ERRORS.upstream;
  *  (lockCfg = se está viendo el perfil de un trabajador: ni ajustes, ni memoria, ni transfers)
  */
 export async function askAI(userText, history, deps) {
-  const { url, token, fetchFn = fetch, state, now = new Date(), driving = false, onCfg = () => {}, signal, lockCfg = false, weather = null } = deps;
+  const { url, token, fetchFn = fetch, state, now = new Date(), driving = false, onCfg = () => {}, signal, lockCfg = false, weather = null, search = null } = deps;
   const msgs = [...history, { role: 'user', content: clip(userText, 1500) }];
   const stats = { calls: 0, ms: 0, in: 0, out: 0, model: '', cache: false };
   for (let round = 0; round < 4; round++) {
@@ -349,7 +355,7 @@ export async function askAI(userText, history, deps) {
     for (const c of calls) {
       // Cada herramienta pedida recibe su respuesta (Gemini exige todas las de la tanda en la vuelta siguiente)
       if (pending) { msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ omitido: 'Primero el conductor tiene que confirmar lo anterior.' }) }); continue; }
-      const r = await runToolAsync(c.name, c.args, state, now, { weather });
+      const r = await runToolAsync(c.name, c.args, state, now, { weather, search });
       if (r.confirm && lockCfg && r.confirm.action.list === 'cfg') {
         msgs.push({ role: 'tool', tool_call_id: c.id, content: JSON.stringify({ ok: false, motivo: 'Se está viendo la cuenta de otro conductor: sus ajustes no se cambian desde aquí.' }) });
         continue;

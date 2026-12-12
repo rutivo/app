@@ -168,7 +168,7 @@ function liveHooks() {
     onTool: async (calls) => {
       const out = [];
       for (const c of calls) {
-        let r = await runToolAsync(c.name, c.args, S, new Date(), { weather: weatherTool });
+        let r = await runToolAsync(c.name, c.args, S, new Date(), { weather: weatherTool, search: searchTool });
         const guest = isGuest();
         if (guest && r.confirm && (r.confirm.action.list === 'cfg' || r.confirm.action.list === 'srv')) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: ni ajustes ni transfers desde aquí; solo ingresos y gastos.' } };
         if (guest && r.cfg) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: su memoria y ajustes no se cambian desde aquí.' } };
@@ -654,7 +654,7 @@ async function aiTurn(q, local) {
   let memNote = '';
   aiCtl = typeof AbortController === 'function' ? new AbortController() : null;
   const r = await askAI(q, aiHist, {
-    url: FLIGHT_API.replace(/\/$/, '') + '/ia', token: aiToken, state: S, now: new Date(), driving: convo, signal: aiCtl ? aiCtl.signal : undefined, lockCfg: isGuest(), weather: weatherTool,
+    url: FLIGHT_API.replace(/\/$/, '') + '/ia', token: aiToken, state: S, now: new Date(), driving: convo, signal: aiCtl ? aiCtl.signal : undefined, lockCfg: isGuest(), weather: weatherTool, search: searchTool,
     onCfg: (cfg) => { Object.assign(S.cfg, cfg); save(); rerenderAll(); if (cfg.iaMem && cfg.iaMem.length) memNote = cfg.iaMem[cfg.iaMem.length - 1]; },
   });
   if (my !== aiReq || !ui) return; // ya se preguntó otra cosa, se paró o se cerró: no se dice nada
@@ -785,6 +785,19 @@ async function weatherFor(place, when, rain = false) {
     '&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2');
   if (!res.ok) throw new Error('meteo');
   return { g, w: weatherText(await res.json(), when, g.name, rain) };
+}
+
+/** Para Gemini (herramienta buscar_internet): el servidor busca en Google y devuelve una respuesta corta. */
+async function searchTool(pregunta) {
+  const tok = await aiToken();
+  if (!tok) throw new Error('unauthenticated');
+  const res = await fetch(FLIGHT_API.replace(/\/$/, '') + '/buscar', {
+    method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok },
+    body: JSON.stringify({ pregunta, fecha: new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10) }),
+  });
+  const r = await res.json().catch(() => null);
+  if (!res.ok || !r || !r.respuesta) throw new Error((r && r.error) || 'upstream');
+  return r.respuesta;
 }
 
 /** Para Gemini (herramienta consultar_tiempo): solo el sitio y la previsión, nunca la posición exacta. */

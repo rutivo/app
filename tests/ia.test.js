@@ -545,3 +545,50 @@ test('agenda: siempre dice cuál es el próximo transfer aunque sea dentro de m�
   assert.ok(!JSON.stringify(r).includes('Geraldine'), 'sin nombres de pasajeros');
   assert.equal(runTool('agenda_servicios', {}, { srv: [st.srv[0]], mov: [], cfg: {} }, now).result.proximo, null);
 });
+
+import { handleBuscar, searchBody } from '../worker/ia.js';
+test('/buscar: busca en Google con la clave solo en el servidor y devuelve una respuesta corta', async () => {
+  const seen = [];
+  const env = { GEMINI_API_KEY: 'CLAVE-SECRETA', AVISOS: fakeDO() };
+  const fetchFn = async (u, i) => { seen.push({ u, i }); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'El Málaga ganó 2-1' }, { text: ' el domingo.' }] } }] }), { status: 200 }); };
+  const mk = (b, tok = 'BUENO') => new Request('https://w/buscar', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(b) });
+  assert.equal((await handleBuscar(mk({ pregunta: 'x' }, 'MALO'), env, ctxW(), json, {}, { verify, fetchFn })).status, 401);
+  assert.equal((await handleBuscar(mk({ pregunta: 'x' }), env, ctxW(), json, {}, { verify: async () => ({ uid: 'x', verified: false }), fetchFn })).status, 403);
+  assert.equal((await handleBuscar(mk({ pregunta: '  ' }), env, ctxW(), json, {}, { verify, fetchFn })).status, 400);
+  const r = await handleBuscar(mk({ pregunta: '¿Cómo quedó el Málaga?', fecha: '2026-12-12' }), env, ctxW(), json, {}, { verify, fetchFn });
+  const text = await r.text();
+  assert.equal(r.status, 200);
+  assert.doesNotMatch(text, /CLAVE-SECRETA/);
+  assert.equal(JSON.parse(text).respuesta, 'El Málaga ganó 2-1 el domingo.');
+  assert.match(seen.at(-1).u, /generativelanguage\.googleapis\.com\/v1beta\/models\/.+:generateContent$/);
+  assert.equal(seen.at(-1).i.headers['x-goog-api-key'], 'CLAVE-SECRETA');
+  const body = JSON.parse(seen.at(-1).i.body);
+  assert.deepEqual(body.tools, [{ google_search: {} }]);
+  assert.match(body.systemInstruction.parts[0].text, /Hoy es 2026-12-12/);
+  assert.equal((await handleBuscar(mk({ pregunta: 'x' }), env, ctxW(), json, {}, { verify, fetchFn: async () => new Response('{}', { status: 200 }) })).status, 502, 'sin respuesta de Google: error, no texto vacío');
+  assert.deepEqual(searchBody('hola').contents, [{ role: 'user', parts: [{ text: 'hola' }] }]);
+});
+
+test('voz: modo traductor español ↔ inglés en las instrucciones; buscar en internet y agenda de 60 días como herramientas', () => {
+  const s = liveTokenBody({}, []).bidiGenerateContentSetup;
+  const t = s.systemInstruction.parts[0].text;
+  assert.match(t, /MODO TRADUCTOR/);
+  assert.match(t, /en español, dilo en inglés; lo que se diga en inglés, dilo en español/);
+  assert.match(t, /deja de traducir/);
+  const names = s.tools[0].functionDeclarations.map((f) => f.name);
+  assert.ok(names.includes('buscar_internet') && names.includes('consultar_tiempo'));
+  assert.equal(s.tools.length, 1, 'sin la Búsqueda de Google integrada: no se puede mezclar con herramientas propias');
+  assert.equal(TOOLS.find((x) => x.function.name === 'agenda_servicios').function.parameters.properties.dias.maximum, 60);
+});
+
+test('herramienta buscar_internet: pide la búsqueda sin nombres de clientes; sin búsqueda, un error claro', async () => {
+  const seen = [];
+  const st = { srv: [{ id: 's', f: '2026-12-27', pa: 'Geraldine Brosnan' }], mov: [], cfg: {} };
+  const r = await runToolAsync('buscar_internet', { pregunta: 'vuelo de Geraldine Brosnan hoy' }, st, new Date(), { search: async (q) => { seen.push(q); return 'Aterriza a las 10:05.'; } });
+  assert.equal(r.result.respuesta, 'Aterriza a las 10:05.');
+  assert.doesNotMatch(seen[0], /Geraldine|Brosnan/);
+  assert.match((await runToolAsync('buscar_internet', { pregunta: 'x' }, st)).result.error, /no está disponible/);
+  assert.match((await runToolAsync('buscar_internet', { pregunta: 'x' }, st, new Date(), { search: async () => { throw new Error('caído'); } })).result.error, /No se ha podido buscar/);
+  const ag = runTool('agenda_servicios', { dias: 30 }, st, new Date(2026, 11, 12)).result;
+  assert.equal(ag.servicios.length, 1, 'con 30 días entra el del 27');
+});

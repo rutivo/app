@@ -95,7 +95,7 @@ var TOOLS = [
   fn("mejores_dias", "D\xEDas con m\xE1s (o menos) beneficio neto en un periodo.", { periodo, cuantos: { type: "integer", minimum: 1, maximum: 10 }, orden: { type: "string", enum: ["mejores", "peores"] } }, ["periodo"]),
   fn("turno_actual", "Turno de hoy: si est\xE1 abierto, hora de inicio, horas, lo facturado en el turno, neto de hoy y objetivo diario con lo que falta."),
   fn("gastos_por_concepto", "Gastos de un periodo agrupados por concepto (combustible, peajes, taller\u2026).", { periodo }, ["periodo"]),
-  fn("agenda_servicios", "Transfers/servicios reservados desde hoy durante N d\xEDas: hora, origen, destino, importe y si est\xE1 cobrado (sin nombres de clientes).", { dias: { type: "integer", minimum: 1, maximum: 14 } }),
+  fn("agenda_servicios", "Transfers/servicios reservados desde hoy durante N d\xEDas (hasta 60): hora, origen, destino, importe y si est\xE1 cobrado (sin nombres de clientes). Incluye siempre \xABproximo\xBB: el siguiente servicio, falte lo que falte.", { dias: { type: "integer", minimum: 1, maximum: 60 } }),
   fn("proponer_movimiento", "PROPONE apuntar un ingreso o gasto en la caja. La app pedir\xE1 confirmaci\xF3n al conductor; no est\xE1 apuntado hasta que diga que s\xED.", {
     tipo: { type: "string", enum: ["ingreso", "gasto"] },
     importe: { type: "number", minimum: 0.01, maximum: 5e3 },
@@ -116,6 +116,9 @@ var TOOLS = [
     lugar: { type: "string", description: "Ciudad o pueblo si lo dice (\xABen Sevilla\xBB); vac\xEDo = donde est\xE1 el conductor" },
     cuando: { type: "string", enum: ["hoy", "manana"] }
   }),
+  fn("buscar_internet", "Busca en internet (Google) datos de actualidad o de cultura general que no est\xE1n en la app: resultados y horarios de partidos, noticias, tr\xE1fico, horarios, informaci\xF3n de un sitio\u2026 Devuelve una respuesta corta.", {
+    pregunta: { type: "string", description: "Lo que hay que buscar, en una frase (sin datos personales de clientes)" }
+  }, ["pregunta"]),
   fn("poner_objetivo", "Cambia el objetivo diario de ganancia limpia del conductor (euros).", { euros: { type: "number", minimum: 1, maximum: 2e3 } }, ["euros"]),
   fn("recordar", "Guarda en la memoria del conductor un dato \xDATIL y NO sensible para futuras conversaciones (preferencias, costumbres). Nunca tel\xE9fonos, emails, DNI, matr\xEDculas, datos bancarios ni datos de clientes.", { dato: { type: "string" } }, ["dato"])
 ];
@@ -433,6 +436,64 @@ async function handleIA(request, env, ctx, json2, cors, deps = {}) {
   if (cache && ctx && ctx.waitUntil) ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { "cache-control": "max-age=60" } })));
   return json2({ ...out, ms }, 200, noStore);
 }
+var SEARCH_URL = (model) => "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+function searchBody(q, today = "") {
+  return {
+    systemInstruction: { parts: [{ text: "Respondes a un taxista de Espa\xF1a que conduce. Busca en Google y contesta en espa\xF1ol de Espa\xF1a en 1 a 3 frases cortas para decirlas en voz alta: datos concretos y con su fecha. Sin enlaces, sin listas, sin markdown." + (today ? " Hoy es " + today + "." : "") }] },
+    contents: [{ role: "user", parts: [{ text: q }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0.3, maxOutputTokens: 300 }
+  };
+}
+async function handleBuscar(request, env, ctx, json2, cors, deps = {}) {
+  const noStore = { ...cors, "Cache-Control": "no-store" };
+  if (request.method !== "POST") return json2({ error: "method" }, 405, cors);
+  if (!(request.headers.get("content-type") || "").startsWith("application/json")) return json2({ error: "bad_request" }, 415, cors);
+  if (!env.GEMINI_API_KEY) return json2({ error: "off" }, 503, noStore);
+  const auth = request.headers.get("Authorization") || "";
+  const who = await (deps.verify || verifyIdToken)(auth.replace(/^Bearer\s+/i, ""), { fetchFn: deps.fetchFn || fetch });
+  const uid = who && typeof who === "object" ? who.uid : who;
+  if (!uid) return json2({ error: "unauthenticated" }, 401, noStore);
+  if (who && typeof who === "object" && !who.verified) return json2({ error: "unverified" }, 403, noStore);
+  const text = await request.text();
+  if (text.length > 2e3) return json2({ error: "too_big" }, 413, noStore);
+  let data;
+  try {
+    data = JSON.parse(text || "{}");
+  } catch {
+    return json2({ error: "bad_request" }, 400, noStore);
+  }
+  const q = clip(data && data.pregunta, 300).trim();
+  if (!q) return json2({ error: "bad_request" }, 400, noStore);
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(data.fecha || "") ? data.fecha : "";
+  const limits = envLimits(env);
+  const user = await hex("rutivo-ia:" + uid);
+  const u = await quota(env, user, { op: "pedir", limits });
+  if (!u.ok) return json2({ error: "quota", why: u.why }, 429, noStore);
+  const g = await quota(env, "todos", { op: "pedir", global: true, limits });
+  if (!g.ok) return json2({ error: "busy" }, 503, noStore);
+  const model = env.GEMINI_MODEL_BUSCAR || env.GEMINI_MODEL_LISTO || MODELS.listo;
+  let r;
+  try {
+    r = await (deps.fetchFn || fetch)(SEARCH_URL(model), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY || "").trim() },
+      body: JSON.stringify(searchBody(q, today))
+    });
+  } catch {
+    return json2({ error: "upstream" }, 502, noStore);
+  }
+  let body = null;
+  try {
+    body = await r.json();
+  } catch {
+  }
+  const parts = body && body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts || [];
+  const answer = clip(parts.map((p) => p && typeof p.text === "string" ? p.text : "").join(" ").replace(/\s+/g, " "), 900).trim();
+  console.log(JSON.stringify({ buscar: 1, u: user.slice(0, 10), st: r.status, ok: !!answer }));
+  if (!r.ok || !answer) return json2({ error: r.status === 429 ? "busy" : "upstream", st: r.status }, r.status === 429 ? 503 : 502, noStore);
+  return json2({ respuesta: answer }, 200, noStore);
+}
 var LIVE_MODEL = "gemini-2.5-flash-native-audio-latest";
 var LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained";
 var TOKENS_URL = "https://generativelanguage.googleapis.com/v1alpha/auth_tokens";
@@ -443,7 +504,13 @@ function liveInstructions(ctx = {}, mem = []) {
     "- Si te interrumpe, para y esc\xFAchale.",
     "- Para apuntar algo usa proponer_movimiento o proponer_servicio y despu\xE9s pregunta \xAB\xBFLo apunto?\xBB. La app lo apunta solo cuando el conductor dice que s\xED (o toca el bot\xF3n) y te avisar\xE1 con un mensaje que empieza por \xAB[Rutivo]\xBB. No digas que est\xE1 apuntado hasta recibir ese aviso.",
     "- Si no entiendes algo por ruido, pide que lo repita.",
-    "- Para el tiempo, la lluvia o la temperatura usa siempre consultar_tiempo (nunca digas que no lo sabes)."
+    "- Para el tiempo, la lluvia o la temperatura usa siempre consultar_tiempo (nunca digas que no lo sabes).",
+    "- Para f\xFAtbol, noticias, horarios o cualquier dato de actualidad usa buscar_internet antes de contestar.",
+    "MODO TRADUCTOR (int\xE9rprete):",
+    "- Si el conductor te pide que hagas de traductor o int\xE9rprete (por ejemplo \xABconvi\xE9rtete en traductor\xBB), di solo \xABVale, traduzco\xBB y desde ese momento traduce TODO lo que oigas: lo que se diga en espa\xF1ol, dilo en ingl\xE9s; lo que se diga en ingl\xE9s, dilo en espa\xF1ol.",
+    "- En ese modo di SOLO la traducci\xF3n, fiel, natural y en primera persona (\xABI will pick you up at ten\xBB, no \xABdice que\u2026\xBB). No contestes t\xFA a las preguntas, no comentes nada y no uses herramientas.",
+    "- Espera a que cada persona termine su frase antes de traducir. Si alguien empieza a hablar mientras traduces, calla y traduce lo nuevo cuando termine.",
+    "- Sales del modo traductor cuando el conductor diga en espa\xF1ol \xABdeja de traducir\xBB, \xABpara de traducir\xBB o \xABfin del traductor\xBB: entonces di \xABVale, dejo de traducir\xBB y vuelve a ser Rutivo."
   ].join("\n");
 }
 function liveTokenBody(ctx, mem, env = {}, now = Date.now()) {
@@ -827,6 +894,7 @@ var vuelos_default = {
     const cache = caches.default;
     if (url.pathname === "/ia") return handleIA(request, env, ctx, json, cors);
     if (url.pathname === "/voz") return handleVoz(request, env, ctx, json, cors);
+    if (url.pathname === "/buscar") return handleBuscar(request, env, ctx, json, cors);
     if (url.pathname === "/avisos") {
       if (request.method !== "POST") return json({ error: "method" }, 405, cors);
       if (!(request.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "bad_request" }, 415, cors);
