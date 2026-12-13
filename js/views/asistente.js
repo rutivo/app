@@ -168,6 +168,8 @@ function liveHooks() {
     onTool: async (calls) => {
       const out = [];
       for (const c of calls) {
+        // Una sola propuesta pendiente por tanda: los botones siempre apuntan a lo que se ve
+        if (liveConfirm && /^proponer_|^poner_objetivo$/.test(c.name)) { out.push({ id: c.id, name: c.name, response: { omitido: 'Primero el conductor tiene que confirmar lo anterior.' } }); continue; }
         let r = await runToolAsync(c.name, c.args, S, new Date(), { weather: weatherTool, search: searchTool });
         const guest = isGuest();
         if (guest && r.confirm && (r.confirm.action.list === 'cfg' || r.confirm.action.list === 'srv')) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: ni ajustes ni transfers desde aquí; solo ingresos y gastos.' } };

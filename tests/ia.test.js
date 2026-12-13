@@ -609,3 +609,9 @@ test('/buscar: no se queda sin respuesta porque el modelo «piense»; ignora el 
   assert.notEqual(seen[0], seen[1], 'el plan B usa otro modelo');
   assert.match(seen[0], /models\/gemini-3\.5-flash:generateContent$/, 'primero un modelo completo (no «lite»)');
 });
+
+test('outgoing: también se tapan los nombres en los resultados de las herramientas', () => {
+  const st = { srv: [{ id: 's', f: '2026-12-27', pa: 'Geraldine Brosnan' }], mov: [], cfg: {} };
+  const out = outgoing([{ role: 'tool', tool_call_id: 'a', content: JSON.stringify({ conceptos: [{ concepto: 'Taxi de Geraldine Brosnan', total: 20 }] }) }], st);
+  assert.doesNotMatch(out[0].content, /Geraldine|Brosnan/);
+});

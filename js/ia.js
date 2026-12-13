@@ -273,7 +273,8 @@ export function redact(text, names = []) {
 /** La conversación tal como sale hacia el servidor: frases tapadas (las herramientas ya no llevan nombres). */
 export function outgoing(msgs, state) {
   const names = knownNames(state);
-  return msgs.map((m) => (m.role === 'tool' || typeof m.content !== 'string' ? m : { ...m, content: redact(m.content, names) }));
+  // También los resultados de las herramientas (un concepto de gasto puede llevar el nombre de un cliente)
+  return msgs.map((m) => (typeof m.content !== 'string' ? m : { ...m, content: redact(m.content, names) }));
 }
 
 /** El contexto que se manda con cada pregunta (sin nombre ni email). */
