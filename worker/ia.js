@@ -387,7 +387,8 @@ export async function handleIA(request, env, ctx, json, cors, deps = {}) {
 //   POST /buscar  {pregunta}  (mismo control que /ia: sesión con email confirmado y cupos)
 // Gemini con la Búsqueda de Google responde en 1-3 frases; a la app solo vuelve ese texto.
 const SEARCH_URL = (model) => 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
-export const SEARCH_MODELS = ['gemini-3.5-flash', 'gemini-2.5-flash'];
+// Los que tu clave usa ya sin problemas (los del asistente por escrito) primero; 2.5 ya no se admite en cuentas nuevas (404)
+export const SEARCH_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
 export function searchBody(q, today = '') {
   return {
     systemInstruction: { parts: [{ text: 'Respondes a un taxista de España que conduce. Busca en Google y contesta en español de España en 1 a 3 frases cortas para decirlas en voz alta: datos concretos y con su fecha. Sin enlaces, sin listas, sin markdown.' + (today ? ' Hoy es ' + today + '.' : '') }] },
@@ -420,8 +421,8 @@ export async function handleBuscar(request, env, ctx, json, cors, deps = {}) {
   if (!u.ok) return json({ error: 'quota', why: u.why }, 429, noStore);
   const g = await quota(env, 'todos', { op: 'pedir', global: true, limits });
   if (!g.ok) return json({ error: 'busy' }, 503, noStore);
-  // Modelos completos primero (los «lite» pueden no admitir la Búsqueda de Google); si uno falla o no contesta, el siguiente
-  const models = [...new Set([env.GEMINI_MODEL_BUSCAR, ...SEARCH_MODELS, env.GEMINI_MODEL_LISTO || MODELS.listo].filter(Boolean))].slice(0, 4);
+  // Uno detrás de otro: si uno falla (sin cupo, no disponible) o no contesta, el siguiente
+  const models = [...new Set([env.GEMINI_MODEL_BUSCAR, env.GEMINI_MODEL_RAPIDO, ...SEARCH_MODELS].filter(Boolean))].slice(0, 4);
   let st = 0;
   let lastWhy = '';
   for (const model of models) {

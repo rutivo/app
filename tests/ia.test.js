@@ -607,7 +607,8 @@ test('/buscar: no se queda sin respuesta porque el modelo «piense»; ignora el 
   assert.equal((await r.json()).respuesta, 'Ganó 2-0.');
   assert.equal(seen.length, 2);
   assert.notEqual(seen[0], seen[1], 'el plan B usa otro modelo');
-  assert.match(seen[0], /models\/gemini-3\.5-flash:generateContent$/, 'primero un modelo completo (no «lite»)');
+  assert.match(seen[0], /models\/gemini-3\.1-flash-lite:generateContent$/, 'primero el modelo que la clave ya usa');
+  assert.ok(seen.every((u) => !/gemini-2\.5/.test(u)), 'nunca 2.5 (404 en cuentas nuevas)');
 });
 
 test('outgoing: también se tapan los nombres en los resultados de las herramientas', () => {

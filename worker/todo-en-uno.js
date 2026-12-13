@@ -437,7 +437,7 @@ async function handleIA(request, env, ctx, json2, cors, deps = {}) {
   return json2({ ...out, ms }, 200, noStore);
 }
 var SEARCH_URL = (model) => "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-var SEARCH_MODELS = ["gemini-3.5-flash", "gemini-2.5-flash"];
+var SEARCH_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.5-flash"];
 function searchBody(q, today = "") {
   return {
     systemInstruction: { parts: [{ text: "Respondes a un taxista de Espa\xF1a que conduce. Busca en Google y contesta en espa\xF1ol de Espa\xF1a en 1 a 3 frases cortas para decirlas en voz alta: datos concretos y con su fecha. Sin enlaces, sin listas, sin markdown." + (today ? " Hoy es " + today + "." : "") }] },
@@ -474,7 +474,7 @@ async function handleBuscar(request, env, ctx, json2, cors, deps = {}) {
   if (!u.ok) return json2({ error: "quota", why: u.why }, 429, noStore);
   const g = await quota(env, "todos", { op: "pedir", global: true, limits });
   if (!g.ok) return json2({ error: "busy" }, 503, noStore);
-  const models = [...new Set([env.GEMINI_MODEL_BUSCAR, ...SEARCH_MODELS, env.GEMINI_MODEL_LISTO || MODELS.listo].filter(Boolean))].slice(0, 4);
+  const models = [...new Set([env.GEMINI_MODEL_BUSCAR, env.GEMINI_MODEL_RAPIDO, ...SEARCH_MODELS].filter(Boolean))].slice(0, 4);
   let st = 0;
   let lastWhy = "";
   for (const model of models) {
