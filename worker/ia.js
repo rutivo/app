@@ -387,6 +387,7 @@ export async function handleIA(request, env, ctx, json, cors, deps = {}) {
 //   POST /buscar  {pregunta}  (mismo control que /ia: sesión con email confirmado y cupos)
 // Gemini con la Búsqueda de Google responde en 1-3 frases; a la app solo vuelve ese texto.
 const SEARCH_URL = (model) => 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+export const SEARCH_MODELS = ['gemini-3.5-flash', 'gemini-2.5-flash'];
 export function searchBody(q, today = '') {
   return {
     systemInstruction: { parts: [{ text: 'Respondes a un taxista de España que conduce. Busca en Google y contesta en español de España en 1 a 3 frases cortas para decirlas en voz alta: datos concretos y con su fecha. Sin enlaces, sin listas, sin markdown.' + (today ? ' Hoy es ' + today + '.' : '') }] },
@@ -419,9 +420,10 @@ export async function handleBuscar(request, env, ctx, json, cors, deps = {}) {
   if (!u.ok) return json({ error: 'quota', why: u.why }, 429, noStore);
   const g = await quota(env, 'todos', { op: 'pedir', global: true, limits });
   if (!g.ok) return json({ error: 'busy' }, 503, noStore);
-  // Primero el modelo «listo»; si falla o no contesta, el «rápido» (plan B)
-  const models = [...new Set([env.GEMINI_MODEL_BUSCAR || env.GEMINI_MODEL_LISTO || MODELS.listo, env.GEMINI_MODEL_RAPIDO || MODELS.rapido])];
+  // Modelos completos primero (los «lite» pueden no admitir la Búsqueda de Google); si uno falla o no contesta, el siguiente
+  const models = [...new Set([env.GEMINI_MODEL_BUSCAR, ...SEARCH_MODELS, env.GEMINI_MODEL_LISTO || MODELS.listo].filter(Boolean))].slice(0, 4);
   let st = 0;
+  let lastWhy = '';
   for (const model of models) {
     let r;
     try {
@@ -439,10 +441,11 @@ export async function handleBuscar(request, env, ctx, json, cors, deps = {}) {
     // Solo el texto de la respuesta, nunca el «pensamiento» del modelo
     const answer = clip(parts.filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text).join(' ').replace(/\s+/g, ' '), 900).trim();
     const why = body && body.error ? clip(body.error.status || body.error.message, 60) : (cand && cand.finishReason) || '';
+    lastWhy = why;
     console.log(JSON.stringify({ buscar: 1, u: user.slice(0, 10), m: model, st, ok: !!answer, why }));
     if (r.ok && answer) return json({ respuesta: answer }, 200, noStore);
   }
-  return json({ error: st === 429 ? 'busy' : 'upstream', st }, st === 429 ? 503 : 502, noStore);
+  return json({ error: st === 429 ? 'busy' : 'upstream', st, why: lastWhy }, st === 429 ? 503 : 502, noStore);
 }
 
 // ---------- Voz en directo (Gemini Live): pase temporal para el móvil ----------

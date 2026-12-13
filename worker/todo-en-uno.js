@@ -437,6 +437,7 @@ async function handleIA(request, env, ctx, json2, cors, deps = {}) {
   return json2({ ...out, ms }, 200, noStore);
 }
 var SEARCH_URL = (model) => "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+var SEARCH_MODELS = ["gemini-3.5-flash", "gemini-2.5-flash"];
 function searchBody(q, today = "") {
   return {
     systemInstruction: { parts: [{ text: "Respondes a un taxista de Espa\xF1a que conduce. Busca en Google y contesta en espa\xF1ol de Espa\xF1a en 1 a 3 frases cortas para decirlas en voz alta: datos concretos y con su fecha. Sin enlaces, sin listas, sin markdown." + (today ? " Hoy es " + today + "." : "") }] },
@@ -473,8 +474,9 @@ async function handleBuscar(request, env, ctx, json2, cors, deps = {}) {
   if (!u.ok) return json2({ error: "quota", why: u.why }, 429, noStore);
   const g = await quota(env, "todos", { op: "pedir", global: true, limits });
   if (!g.ok) return json2({ error: "busy" }, 503, noStore);
-  const models = [.../* @__PURE__ */ new Set([env.GEMINI_MODEL_BUSCAR || env.GEMINI_MODEL_LISTO || MODELS.listo, env.GEMINI_MODEL_RAPIDO || MODELS.rapido])];
+  const models = [...new Set([env.GEMINI_MODEL_BUSCAR, ...SEARCH_MODELS, env.GEMINI_MODEL_LISTO || MODELS.listo].filter(Boolean))].slice(0, 4);
   let st = 0;
+  let lastWhy = "";
   for (const model of models) {
     let r;
     try {
@@ -497,10 +499,11 @@ async function handleBuscar(request, env, ctx, json2, cors, deps = {}) {
     const parts = cand && cand.content && cand.content.parts || [];
     const answer = clip(parts.filter((p) => p && !p.thought && typeof p.text === "string").map((p) => p.text).join(" ").replace(/\s+/g, " "), 900).trim();
     const why = body && body.error ? clip(body.error.status || body.error.message, 60) : cand && cand.finishReason || "";
+    lastWhy = why;
     console.log(JSON.stringify({ buscar: 1, u: user.slice(0, 10), m: model, st, ok: !!answer, why }));
     if (r.ok && answer) return json2({ respuesta: answer }, 200, noStore);
   }
-  return json2({ error: st === 429 ? "busy" : "upstream", st }, st === 429 ? 503 : 502, noStore);
+  return json2({ error: st === 429 ? "busy" : "upstream", st, why: lastWhy }, st === 429 ? 503 : 502, noStore);
 }
 var LIVE_MODEL = "gemini-2.5-flash-native-audio-latest";
 var LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained";

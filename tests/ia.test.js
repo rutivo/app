@@ -607,4 +607,5 @@ test('/buscar: no se queda sin respuesta porque el modelo «piense»; ignora el 
   assert.equal((await r.json()).respuesta, 'Ganó 2-0.');
   assert.equal(seen.length, 2);
   assert.notEqual(seen[0], seen[1], 'el plan B usa otro modelo');
+  assert.match(seen[0], /models\/gemini-3\.5-flash:generateContent$/, 'primero un modelo completo (no «lite»)');
 });
