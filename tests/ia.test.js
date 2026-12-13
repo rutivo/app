@@ -592,3 +592,19 @@ test('herramienta buscar_internet: pide la búsqueda sin nombres de clientes; si
   const ag = runTool('agenda_servicios', { dias: 30 }, st, new Date(2026, 11, 12)).result;
   assert.equal(ag.servicios.length, 1, 'con 30 días entra el del 27');
 });
+
+test('/buscar: no se queda sin respuesta porque el modelo «piense»; ignora el pensamiento y prueba el plan B', async () => {
+  const env = { GEMINI_API_KEY: 'k', AVISOS: fakeDO() };
+  const mk = () => new Request('https://w/buscar', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer BUENO' }, body: JSON.stringify({ pregunta: 'Málaga CF' }) });
+  assert.ok(searchBody('x').generationConfig.maxOutputTokens >= 2048, 'margen para pensar y contestar');
+  // Solo pensamiento en el primero (tope alcanzado) → plan B con otro modelo
+  const seen = [];
+  const fetchFn = async (u) => { seen.push(u); return seen.length === 1
+    ? new Response(JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'pensando…', thought: true }] } }] }), { status: 200 })
+    : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'idea', thought: true }, { text: 'Ganó 2-0.' }] } }] }), { status: 200 }); };
+  const r = await handleBuscar(mk(), env, ctxW(), json, {}, { verify, fetchFn });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).respuesta, 'Ganó 2-0.');
+  assert.equal(seen.length, 2);
+  assert.notEqual(seen[0], seen[1], 'el plan B usa otro modelo');
+});

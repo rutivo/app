@@ -392,7 +392,8 @@ export function searchBody(q, today = '') {
     systemInstruction: { parts: [{ text: 'Respondes a un taxista de España que conduce. Busca en Google y contesta en español de España en 1 a 3 frases cortas para decirlas en voz alta: datos concretos y con su fecha. Sin enlaces, sin listas, sin markdown.' + (today ? ' Hoy es ' + today + '.' : '') }] },
     contents: [{ role: 'user', parts: [{ text: q }] }],
     tools: [{ google_search: {} }],
-    generationConfig: { temperature: 0.3, maxOutputTokens: 300 },
+    // Sin tope corto: los modelos nuevos «piensan» antes de contestar y ese pensamiento gasta del mismo tope (con 300 llegaba vacío)
+    generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
   };
 }
 export async function handleBuscar(request, env, ctx, json, cors, deps = {}) {
@@ -418,24 +419,30 @@ export async function handleBuscar(request, env, ctx, json, cors, deps = {}) {
   if (!u.ok) return json({ error: 'quota', why: u.why }, 429, noStore);
   const g = await quota(env, 'todos', { op: 'pedir', global: true, limits });
   if (!g.ok) return json({ error: 'busy' }, 503, noStore);
-  const model = env.GEMINI_MODEL_BUSCAR || env.GEMINI_MODEL_LISTO || MODELS.listo;
-  let r;
-  try {
-    r = await (deps.fetchFn || fetch)(SEARCH_URL(model), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': String(env.GEMINI_API_KEY || '').trim() },
-      body: JSON.stringify(searchBody(q, today)),
-    });
-  } catch {
-    return json({ error: 'upstream' }, 502, noStore);
+  // Primero el modelo «listo»; si falla o no contesta, el «rápido» (plan B)
+  const models = [...new Set([env.GEMINI_MODEL_BUSCAR || env.GEMINI_MODEL_LISTO || MODELS.listo, env.GEMINI_MODEL_RAPIDO || MODELS.rapido])];
+  let st = 0;
+  for (const model of models) {
+    let r;
+    try {
+      r = await (deps.fetchFn || fetch)(SEARCH_URL(model), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': String(env.GEMINI_API_KEY || '').trim() },
+        body: JSON.stringify(searchBody(q, today)),
+      });
+    } catch { st = 0; continue; }
+    st = r.status;
+    let body = null;
+    try { body = await r.json(); } catch { /* */ }
+    const cand = body && body.candidates && body.candidates[0];
+    const parts = (cand && cand.content && cand.content.parts) || [];
+    // Solo el texto de la respuesta, nunca el «pensamiento» del modelo
+    const answer = clip(parts.filter((p) => p && !p.thought && typeof p.text === 'string').map((p) => p.text).join(' ').replace(/\s+/g, ' '), 900).trim();
+    const why = body && body.error ? clip(body.error.status || body.error.message, 60) : (cand && cand.finishReason) || '';
+    console.log(JSON.stringify({ buscar: 1, u: user.slice(0, 10), m: model, st, ok: !!answer, why }));
+    if (r.ok && answer) return json({ respuesta: answer }, 200, noStore);
   }
-  let body = null;
-  try { body = await r.json(); } catch { /* */ }
-  const parts = (body && body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts) || [];
-  const answer = clip(parts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join(' ').replace(/\s+/g, ' '), 900).trim();
-  console.log(JSON.stringify({ buscar: 1, u: user.slice(0, 10), st: r.status, ok: !!answer }));
-  if (!r.ok || !answer) return json({ error: r.status === 429 ? 'busy' : 'upstream', st: r.status }, r.status === 429 ? 503 : 502, noStore);
-  return json({ respuesta: answer }, 200, noStore);
+  return json({ error: st === 429 ? 'busy' : 'upstream', st }, st === 429 ? 503 : 502, noStore);
 }
 
 // ---------- Voz en directo (Gemini Live): pase temporal para el móvil ----------
