@@ -4,7 +4,7 @@
 // Todo se procesa dentro del móvil (Whisper); no se envía audio a nadie.
 // Se escucha en trozos de hasta unos segundos: con ruido de fondo constante (motor,
 // radio, aire) la frase nunca «termina», así que los trozos largos también se analizan.
-import { acquireStream, createMic, releaseStream, resample, stopSharedMic } from './microfono.js';
+import { acquireStream, createMic, releaseAudio, releaseStream, resample, setAnyTapUnlock, stopSharedMic } from './microfono.js';
 import { calibrate, detectIn, dtwPrefix, templateOf, templateSamples, trimSilence } from './kws.js';
 import { earSupported, prepareEar, transcribe } from './oido.js';
 
@@ -385,6 +385,8 @@ export function turnOff(why = '') {
   queue = [];
   if (mic) { mic.cancel(); mic.close(); mic = null; }
   stopSharedMic();
+  setAnyTapUnlock(false);
+  releaseAudio(); // apagado: el audio se suelta y la música del móvil puede seguir
   setState(why === 'denied' ? 'denied' : 'off');
 }
 
@@ -393,6 +395,7 @@ export async function turnOn() {
   if (wakeOn) return true;
   if (!earSupported()) { setState('unsupported'); return false; }
   wakeOn = true;
+  setAnyTapUnlock(true);
   paused = false;
   setState('starting');
   let stream;
@@ -401,6 +404,7 @@ export async function turnOn() {
     releaseStream();
   } catch (err) {
     wakeOn = false;
+    setAnyTapUnlock(false);
     stopSharedMic();
     setState(err && err.name === 'NotAllowedError' ? 'denied' : 'error');
     return false;

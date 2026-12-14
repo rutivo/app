@@ -8,7 +8,7 @@ import { bottomSheet, readFlag, writeFlag } from '../dom.js';
 import { duringSystemSheet } from '../bloqueo.js';
 import { cachedStatus, etaLine, openFlight } from '../flight.js';
 import { initWake, pauseWake, resumeWake, toggleWake, wakeIsOn } from '../despertar.js';
-import { audioNeedsReset, audioRunning, createMic, markAudioBroken, resetAudio, stopSharedMic } from '../microfono.js';
+import { audioNeedsReset, audioRunning, createMic, markAudioBroken, releaseAudio, resetAudio, stopSharedMic } from '../microfono.js';
 import { currentPosition } from '../ruta.js';
 import { leavePlanOf, scheduleReminders } from '../reminders.js';
 import { leaveBody, leaveLine } from '../salida.js';
@@ -1219,6 +1219,7 @@ export function closeAssistant() {
   if (ui) ui.root.remove();
   ui = null;
   resumeWake(); // vuelve a esperar «Oye Rutivo»
+  if (!wakeIsOn()) releaseAudio(); // sin «Oye Rutivo» encendido: el audio se suelta y tu música puede seguir
   if (wasCompanion) document.dispatchEvent(new Event('rutivo-companero')); // el panel del enjambre se pone al día (nombre…)
 }
 
