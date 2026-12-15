@@ -121,20 +121,31 @@ const FAKE_VOICE = () => {
     ok('6 · en pantalla: lo que dijiste y lo que contesta Rutivo', /¿Cuánto llevo hoy\?/.test(m1) && /Hoy llevas 120 euros/.test(m1), m1.slice(-120));
     ok('7 · no se usa la voz del móvil (habla Gemini): nada se dice dos veces', (await page.evaluate(() => self.__dicho.length)) === 0);
 
-    // 8 · Proponer un gasto: pregunta y espera tu «sí» de palabra
-    g.ws.send(JSON.stringify({ toolCall: { functionCalls: [{ id: 'c2', name: 'proponer_movimiento', args: { tipo: 'gasto', importe: 25, pago: 'tarjeta', concepto: 'combustible' } }] } }));
-    await wait(800);
+    // 8 · Un gasto con todo dicho (importe, tarjeta, concepto): se apunta AL MOMENTO, sin «¿Lo apunto?» (conduciendo)
     const before = (await local()).mov.length;
-    ok('8 · propone el gasto con botones y NO lo apunta solo', /¿Apunto/.test(await msgs()) && !!(await page.$('[data-asyes]')) && (await local()).mov.length === before);
+    g.ws.send(JSON.stringify({ toolCall: { functionCalls: [{ id: 'c2', name: 'proponer_movimiento', args: { tipo: 'gasto', importe: 25, pago: 'tarjeta', concepto: 'combustible' } }] } }));
+    await wait(900);
+    let L = await local();
+    const gm = L.mov.find((m) => m.t === 'out' && m.i === 25);
+    ok('8 · gasto completo: queda apuntado al momento (con tarjeta y su ticket de combustible), sin botones de «sí/no»', L.mov.length === before + 1 && gm && gm.p === 'tarjeta' && L.gas.some((x) => x.mid === gm.id) && !(await page.$('[data-asyes]')), JSON.stringify(gm));
     const r2 = g.toolResp.find((t) => t.functionResponses[0].id === 'c2');
-    ok('9 · a Gemini se le dice que espere tu confirmación', r2 && /pendiente/.test(JSON.stringify(r2)));
+    ok('9 · a Gemini se le dice que ya está hecho (que lo confirme en una frase, sin preguntar)', r2 && /hecho/.test(JSON.stringify(r2)) && !/pendiente/.test(JSON.stringify(r2)), JSON.stringify(r2 && r2.functionResponses[0].response).slice(0, 120));
+    // 10 · «Deshaz»: lo quita
+    g.ws.send(JSON.stringify({ toolCall: { functionCalls: [{ id: 'c3', name: 'deshacer_ultimo', args: {} }] } }));
+    await wait(900);
+    L = await local();
+    ok('10 · «deshaz» (deshacer_ultimo): lo quita de la caja y del combustible', !L.mov.some((m) => m.id === gm.id) && !L.gas.some((x) => x.mid === gm.id), JSON.stringify(L.mov.map((m) => m.i)));
+    // 11 · Un transfer sigue preguntando y espera tu «sí» de palabra
+    const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+    g.ws.send(JSON.stringify({ toolCall: { functionCalls: [{ id: 'c4', name: 'proponer_servicio', args: { fecha: tomorrow, hora: '10:00', origen: 'Aeropuerto', destino: 'Marbella', importe: 80 } }] } }));
+    await wait(900);
+    const r4 = g.toolResp.find((t) => t.functionResponses[0].id === 'c4');
+    const srvBefore = (await local()).srv.length;
+    ok('11 · un transfer sigue preguntando antes (botones y «pendiente» para Gemini)', !!(await page.$('[data-asyes]')) && r4 && /pendiente/.test(JSON.stringify(r4)), JSON.stringify(r4 && r4.functionResponses[0].response).slice(0, 100));
     g.ws.send(JSON.stringify({ serverContent: { inputTranscription: { text: 'Sí, apúntalo' } } }));
     g.ws.send(JSON.stringify({ serverContent: { turnComplete: true } }));
     await wait(900);
-    const L = await local();
-    const gm = L.mov.find((m) => m.t === 'out' && m.i === 25);
-    ok('10 · al decir «sí» de palabra: queda apuntado (con tarjeta) y con su ticket de combustible', gm && gm.p === 'tarjeta' && L.gas.some((x) => x.mid === gm.id), JSON.stringify(gm));
-    ok('11 · y se avisa a Gemini de que está guardado (para que te lo confirme)', g.said.some((t) => /^\[Rutivo\] Hecho y guardado/.test(t)), JSON.stringify(g.said));
+    ok('11b · al decir «sí» de palabra queda guardado y se avisa a Gemini', (await local()).srv.length === srvBefore + 1 && g.said.some((t) => /^\[Rutivo\] Hecho y guardado/.test(t)), JSON.stringify(g.said));
 
     // 12 · Interrumpir: mientras Rutivo habla, tocar la bola le corta
     g.ws.send(JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: tone(4) } }] } } }));

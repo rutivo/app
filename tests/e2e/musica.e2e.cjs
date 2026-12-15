@@ -24,7 +24,8 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
       self.__ctx = 0;
       Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' }, configurable: true });
       const Real = window.AudioContext;
-      window.AudioContext = window.webkitAudioContext = class extends Real { constructor(...a) { super(...a); self.__ctx++; } };
+      self.__ctxs = [];
+      window.AudioContext = window.webkitAudioContext = class extends Real { constructor(...a) { super(...a); self.__ctx++; self.__ctxs.push(this); } };
       window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { setTimeout(() => this.onstart && this.onstart(), 10); } stop() { setTimeout(() => this.onend && this.onend(), 10); } abort() { this.stop(); } };
     });
     await page.goto(app.url);
@@ -47,7 +48,8 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.click('.siri [data-close], .siri .siri-x, .siri button[aria-label="Cerrar"]').catch(() => page.keyboard.press('Escape'));
     await page.waitForTimeout(500);
     s = await st();
-    ok('3 · al cerrar el asistente se suelta el audio (vuelve a «auto»: la música puede seguir)', !(await page.$('.siri')) && s.type === 'auto', JSON.stringify(s));
+    const closed = await page.evaluate(() => self.__ctxs.every((c) => c.state === 'closed'));
+    ok('3 · al cerrar el asistente se suelta el audio del todo (cerrado y modo «auto»: el iPhone puede devolver la música)', !(await page.$('.siri')) && s.type === 'auto' && closed, JSON.stringify(s) + ' cerrado=' + closed);
     await page.click('.tabs [data-v="sv"]'); await page.waitForTimeout(300);
     s = await st();
     ok('4 · después, seguir usando la app no lo vuelve a tomar', s.type === 'auto', JSON.stringify(s));

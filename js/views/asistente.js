@@ -168,12 +168,38 @@ function liveHooks() {
     onTool: async (calls) => {
       const out = [];
       for (const c of calls) {
+        if (c.name === 'deshacer_ultimo') {
+          const i = history.findIndex((m) => m.undo && m.undo === lastDone);
+          const okU = i >= 0 ? undoAt(i) : !!lastDone && undoDone(lastDone);
+          if (okU) { lastDone = null; rerenderAll(); }
+          history.push({ from: 'rutivo', html: okU ? '↩️ Hecho, lo he quitado.' : 'No he podido quitarlo (¿ya estaba borrado?).' });
+          paint();
+          out.push({ id: c.id, name: c.name, response: okU ? { hecho: 'Quitado lo último que se apuntó. Díselo en una frase.' } : { ok: false, motivo: 'No había nada reciente que quitar.' } });
+          continue;
+        }
         // Una sola propuesta pendiente por tanda: los botones siempre apuntan a lo que se ve
         if (liveConfirm && /^proponer_|^poner_objetivo$/.test(c.name)) { out.push({ id: c.id, name: c.name, response: { omitido: 'Primero el conductor tiene que confirmar lo anterior.' } }); continue; }
         let r = await runToolAsync(c.name, c.args, S, new Date(), { weather: weatherTool, search: searchTool });
         const guest = isGuest();
         if (guest && r.confirm && (r.confirm.action.list === 'cfg' || r.confirm.action.list === 'srv')) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: ni ajustes ni transfers desde aquí; solo ingresos y gastos.' } };
         if (guest && r.cfg) r = { result: { ok: false, motivo: 'Viendo el perfil de un trabajador: su memoria y ajustes no se cambian desde aquí.' } };
+        // Ingreso o gasto con todo dicho (importe, efectivo/tarjeta y concepto): se apunta YA, sin «¿Lo apunto?»
+        // (conduciendo no hay que contestar más). Se puede quitar con «deshaz» o con el botón.
+        if (r.confirm && r.confirm.action && r.confirm.action.list === 'mov' && c.name === 'proponer_movimiento') {
+          const d = execute(r.confirm.action);
+          if (d) {
+            if (!d.noUndo) lastDone = d;
+            rerenderAll();
+            history.push({ from: 'rutivo', html: rich(r.confirm.text), undo: d.noUndo ? undefined : d });
+            paint();
+            out.push({ id: c.id, name: c.name, response: { hecho: 'Ya está apuntado y guardado: ' + toSpeech(r.confirm.speech) + ' Díselo al conductor en una frase muy corta (no preguntes si lo apuntas). Si dice que está mal o «deshaz», usa deshacer_ultimo.' } });
+          } else {
+            history.push({ from: 'rutivo', html: '⚠️ No he podido guardarlo. <b>No está apuntado.</b>' });
+            paint();
+            out.push({ id: c.id, name: c.name, response: { ok: false, motivo: 'No se ha podido guardar. Díselo al conductor: no está apuntado.' } });
+          }
+          continue;
+        }
         if (r.confirm) {
           liveConfirm = r.confirm;
           const yn = '<div class="siri-yn"><button type="button" data-asyes>' + (r.confirm.action.list === 'srv' ? '✅ Sí, apunta el transfer' : r.confirm.action.list === 'cfg' ? '✅ Sí, cámbialo' : '✅ Sí, apúntalo') + '</button><button type="button" class="sec" data-asno>❌ No</button></div>';

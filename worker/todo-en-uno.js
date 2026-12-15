@@ -119,6 +119,7 @@ var TOOLS = [
   fn("buscar_internet", "Busca en internet (Google) datos de actualidad o de cultura general que no est\xE1n en la app: resultados y horarios de partidos, noticias, tr\xE1fico, horarios, informaci\xF3n de un sitio\u2026 Devuelve una respuesta corta.", {
     pregunta: { type: "string", description: "Lo que hay que buscar, en una frase (sin datos personales de clientes)" }
   }, ["pregunta"]),
+  fn("deshacer_ultimo", "Quita lo \xFAltimo que se apunt\xF3 en esta conversaci\xF3n (si el conductor dice que estaba mal o \xABdeshaz\xBB)."),
   fn("poner_objetivo", "Cambia el objetivo diario de ganancia limpia del conductor (euros).", { euros: { type: "number", minimum: 1, maximum: 2e3 } }, ["euros"]),
   fn("recordar", "Guarda en la memoria del conductor un dato \xDATIL y NO sensible para futuras conversaciones (preferencias, costumbres). Nunca tel\xE9fonos, emails, DNI, matr\xEDculas, datos bancarios ni datos de clientes.", { dato: { type: "string" } }, ["dato"])
 ];
@@ -513,7 +514,8 @@ function liveInstructions(ctx = {}, mem = []) {
     "CONVERSACI\xD3N POR VOZ EN DIRECTO:",
     "- Habla en espa\xF1ol de Espa\xF1a, natural y breve: 1 o 2 frases. El conductor puede estar conduciendo.",
     "- Si te interrumpe, para y esc\xFAchale.",
-    "- Para apuntar algo usa proponer_movimiento o proponer_servicio y despu\xE9s pregunta \xAB\xBFLo apunto?\xBB. La app lo apunta solo cuando el conductor dice que s\xED (o toca el bot\xF3n) y te avisar\xE1 con un mensaje que empieza por \xAB[Rutivo]\xBB. No digas que est\xE1 apuntado hasta recibir ese aviso.",
+    "- Ingresos y gastos: en cuanto el conductor diga el importe, si es efectivo o tarjeta y de qu\xE9 es (\xABap\xFAntame 15 con tarjeta de una carrera\xBB), usa proponer_movimiento: la app lo apunta AL MOMENTO y te contesta \xABhecho\xBB. Entonces conf\xEDrmalo en una frase muy corta (\xABApuntados 15 euros con tarjeta\xBB) sin preguntar nada m\xE1s. Solo si falta el importe o el pago, preg\xFAntalo (una sola pregunta). Si el conductor dice que est\xE1 mal o \xABdeshaz\xBB, usa deshacer_ultimo.",
+    "- Transfers (proponer_servicio) y el objetivo: pregunta \xAB\xBFLo apunto?\xBB. La app lo apunta solo cuando el conductor dice que s\xED (o toca el bot\xF3n) y te avisar\xE1 con un mensaje que empieza por \xAB[Rutivo]\xBB. No digas que est\xE1 apuntado hasta recibir ese aviso.",
     "- Si no entiendes algo por ruido, pide que lo repita.",
     "- Para el tiempo, la lluvia o la temperatura usa siempre consultar_tiempo (nunca digas que no lo sabes).",
     "- Para f\xFAtbol, noticias, horarios o cualquier dato de actualidad usa buscar_internet antes de contestar.",

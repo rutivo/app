@@ -184,7 +184,12 @@ export const setAnyTapUnlock = (on) => { anyTapUnlock = !!on; };
  * puede seguir. La próxima vez que toques el asistente se vuelve a preparar.
  */
 export function releaseAudio() {
-  try { if (sharedCtx && sharedCtx.state === 'running') sharedCtx.suspend().catch(() => {}); } catch { /* */ }
+  // Del todo: micro apagado (sin él el iPhone no devuelve la música), audio de la app cerrado y modo normal.
+  // Si el micro o el audio siguen reservados, el iPhone (y CarPlay) no reanuda la música de otras apps.
+  stopShared(); users = 0;
+  try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch { /* */ }
+  try { if (sharedCtx && sharedCtx.state !== 'closed') sharedCtx.close().catch(() => {}); } catch { /* */ }
+  sharedCtx = null; needReset = false;
   try { if (typeof navigator !== 'undefined' && navigator.audioSession && navigator.audioSession.type !== 'auto') navigator.audioSession.type = 'auto'; } catch { /* navegador sin esta opción */ }
 }
 /** ¿Se quedó el audio interrumpido (o una escucha falló sin motivo)? Entonces el próximo toque lo rehace. */

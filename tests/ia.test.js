@@ -616,3 +616,10 @@ test('outgoing: también se tapan los nombres en los resultados de las herramien
   const out = outgoing([{ role: 'tool', tool_call_id: 'a', content: JSON.stringify({ conceptos: [{ concepto: 'Taxi de Geraldine Brosnan', total: 20 }] }) }], st);
   assert.doesNotMatch(out[0].content, /Geraldine|Brosnan/);
 });
+
+test('voz: ingresos y gastos completos se apuntan al momento (sin «¿Lo apunto?») y se pueden deshacer; transfers siguen preguntando', () => {
+  const t = liveTokenBody({}, []).bidiGenerateContentSetup.systemInstruction.parts[0].text;
+  assert.match(t, /la app lo apunta AL MOMENTO/);
+  assert.match(t, /Transfers \(proponer_servicio\) y el objetivo: pregunta «¿Lo apunto\?»/);
+  assert.ok(TOOLS.some((x) => x.function.name === 'deshacer_ultimo'));
+});
