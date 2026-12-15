@@ -44,7 +44,6 @@ export const TOOLS = [
     lugar: { type: 'string', description: 'Ciudad o pueblo si lo dice («en Sevilla»); vacío = donde está el conductor' }, cuando: { type: 'string', enum: ['hoy', 'manana'] } }),
   fn('buscar_internet', 'Busca en internet (Google) datos de actualidad o de cultura general que no están en la app: resultados y horarios de partidos, noticias, tráfico, horarios, información de un sitio… Devuelve una respuesta corta.', {
     pregunta: { type: 'string', description: 'Lo que hay que buscar, en una frase (sin datos personales de clientes)' } }, ['pregunta']),
-  fn('deshacer_ultimo', 'Quita lo último que se apuntó en esta conversación (si el conductor dice que estaba mal o «deshaz»).'),
   fn('poner_objetivo', 'Cambia el objetivo diario de ganancia limpia del conductor (euros).', { euros: { type: 'number', minimum: 1, maximum: 2000 } }, ['euros']),
   fn('recordar', 'Guarda en la memoria del conductor un dato ÚTIL y NO sensible para futuras conversaciones (preferencias, costumbres). Nunca teléfonos, emails, DNI, matrículas, datos bancarios ni datos de clientes.', { dato: { type: 'string' } }, ['dato']),
 ];
@@ -465,8 +464,7 @@ export function liveInstructions(ctx = {}, mem = []) {
     'CONVERSACIÓN POR VOZ EN DIRECTO:',
     '- Habla en español de España, natural y breve: 1 o 2 frases. El conductor puede estar conduciendo.',
     '- Si te interrumpe, para y escúchale.',
-    '- Ingresos y gastos: en cuanto el conductor diga el importe, si es efectivo o tarjeta y de qué es («apúntame 15 con tarjeta de una carrera»), usa proponer_movimiento: la app lo apunta AL MOMENTO y te contesta «hecho». Entonces confírmalo en una frase muy corta («Apuntados 15 euros con tarjeta») sin preguntar nada más. Solo si falta el importe o el pago, pregúntalo (una sola pregunta). Si el conductor dice que está mal o «deshaz», usa deshacer_ultimo.',
-    '- Transfers (proponer_servicio) y el objetivo: pregunta «¿Lo apunto?». La app lo apunta solo cuando el conductor dice que sí (o toca el botón) y te avisará con un mensaje que empieza por «[Rutivo]». No digas que está apuntado hasta recibir ese aviso.',
+    '- Para apuntar algo usa proponer_movimiento o proponer_servicio y después pregunta «¿Lo apunto?». La app lo apunta solo cuando el conductor dice que sí (o toca el botón) y te avisará con un mensaje que empieza por «[Rutivo]». No digas que está apuntado hasta recibir ese aviso.',
     '- Si no entiendes algo por ruido, pide que lo repita.',
     '- Para el tiempo, la lluvia o la temperatura usa siempre consultar_tiempo (nunca digas que no lo sabes).',
     '- Para fútbol, noticias, horarios o cualquier dato de actualidad usa buscar_internet antes de contestar.',
