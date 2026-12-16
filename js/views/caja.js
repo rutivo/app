@@ -13,6 +13,7 @@ import { renderJornada } from './jornada.js';
 import { renderUpcoming } from './proximos.js';
 import { renderTips } from './tips.js';
 import { tagNew } from '../turno.js';
+import { myCar } from '../garaje.js';
 
 const statsGrid = (cells) =>
   '<div class="grid">' + cells.map(([value, label, cls]) => '<div><b' + (cls ? ' class="' + cls + '"' : '') + '>' + value + '</b>' + label + '</div>').join('') + '</div>';
@@ -78,7 +79,17 @@ function fxStatus() {
   const hoyJ = today();
   const j = (S.jor || []).find((x) => x.f === hoyJ);
   const st = j && j.hi && !j.hf ? ['on', 'En servicio', 'desde las ' + j.hi] : j && j.hf ? ['done', 'Jornada terminada', j.hi + ' – ' + j.hf] : ['off', 'Fuera de servicio', 'Empieza tu jornada abajo'];
-  box.innerHTML = '<div class="fx-st"><div><b><span class="fx-dot ' + st[0] + '"></span>' + st[1] + '</b><small>' + esc(st[2]) + '</small></div>' +
+  const car = myCar();
+  box.classList.toggle('has-car', !!car);
+  if (car) {
+    // Rutivo Garage: la foto del coche elegido, con el estado del día encima
+    box.innerHTML = '<div class="gr-hero"><div class="gr-img" style="background-image:url(&quot;' + esc(car.src) + '&quot;)"></div><div class="gr-shade"></div>' +
+      '<div class="gr-txt"><small>MI VEHÍCULO</small><b>' + esc(car.name) + '</b><span>' + (car.kind === 'vtc' ? 'VTC' : 'Taxi') + (S.cfg.mat ? ' · ' + esc(String(S.cfg.mat).toUpperCase()) : '') + '</span></div>' +
+      '<button type="button" class="gr-pick" data-garaje aria-label="Cambiar de coche">🚗 Cambiar</button>' +
+      '<div class="gr-st ' + st[0] + '"><i></i><div><b>' + st[1] + '</b><small>' + esc(st[2]) + '</small></div></div></div>';
+    return;
+  }
+  box.innerHTML = '<div class="fx-st"><div><b><span class="fx-dot ' + st[0] + '"></span>' + st[1] + '</b><small>' + esc(st[2]) + '</small><button type="button" class="fx-garaje" data-garaje>🚗 Elige tu coche</button></div>' +
     '<svg viewBox="0 0 160 70" aria-hidden="true"><path class="fx-route" d="M4 58 C30 58 34 36 58 40 S88 54 104 30 S132 10 150 12" pathLength="1"/><circle cx="58" cy="40" r="3"/><circle cx="104" cy="30" r="3"/>' +
     '<path class="fx-pin" d="M150 2c-5 0-9 4-9 9 0 7 9 15 9 15s9-8 9-15c0-5-4-9-9-9z"/><circle cx="150" cy="11" r="3" fill="#021026"/></svg></div>';
 }

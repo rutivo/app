@@ -36,22 +36,36 @@ export function renderInicio() {
   const box = $('#inbal');
   if (!box) return;
   const open = openShift(S);
+  box.classList.toggle('is-day', !open);
   if (open) { box.innerHTML = shiftPanel(open); renderActivity(shiftStats(S, open).list, 'Actividad del turno'); return; }
   const d = today();
   const h = homeSummary({ ...S, mov: byWorkDay(S) }, d); // lo de madrugada de un turno de ayer cuenta ayer
   const goal = +S.cfg.objDia || 0;
   const pct = goal ? Math.max(0, Math.min(100, Math.round((h.today.net / goal) * 100))) : 0;
+  const ICO = (d) => '<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg></i>';
   box.innerHTML =
     '<div class="in-h"><b>Hoy</b><small>' + new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }) + '</small></div>' +
+    (goal ? goalRoute(pct, goal) : '') +
     '<div class="in-net"><small>Beneficio</small><b class="' + (h.today.net < 0 ? 'neg' : '') + '">' + eur(h.today.net) + '</b></div>' +
-    '<div class="in-two"><span><small>Ingresos</small><b>' + eur(h.today.inc) + '</b></span><span><small>Gastos</small><b>' + eur(h.today.out) + '</b></span></div>' +
+    '<div class="in-two"><span class="in-chip up">' + ICO('<path d="M12 19V5M6 11l6-6 6 6"/>') + '<small>Ingresos</small><b>' + eur(h.today.inc) + '</b></span><span class="in-chip down">' + ICO('<path d="M12 5v14M6 13l6 6 6-6"/>') + '<small>Gastos</small><b>' + eur(h.today.out) + '</b></span></div>' +
     (goal
-      ? '<div class="in-goal" role="img" aria-label="Objetivo diario: ' + pct + ' %"><div class="in-bar"><i style="width:' + pct + '%"></i></div><small>' + (h.today.net >= goal ? '🎯 Objetivo de ' + eur(goal) + ' cumplido' : '🎯 ' + pct + ' % de tu objetivo · te faltan ' + eur(goal - h.today.net)) + '</small></div>'
+      ? '<div class="in-goal" role="img" aria-label="Objetivo diario: ' + pct + ' %"><small>' + (h.today.net >= goal ? '🎯 Objetivo de ' + eur(goal) + ' cumplido' : '🎯 ' + pct + ' % de tu objetivo · te faltan ' + eur(goal - h.today.net)) + '</small></div>'
       : '<button type="button" class="in-link" data-inobj>🎯 Ponte un objetivo diario</button>') +
-    '<button type="button" class="in-add" data-inadd>＋ Apuntar ingreso o gasto</button>' +
     (forgottenShift(S) ? '<div class="in-night">⚠️ Tienes un turno sin finalizar del ' + esc(forgottenShift(S).f.split('-').reverse().join('/')) + '. Ponle la hora de terminar en Caja → Mi jornada.</div>' : '') +
-    '<button type="button" class="in-start" data-inturno="inicio">▶️ Iniciar turno</button>';
+    '<div class="in-btns"><button type="button" class="in-add" data-inadd>' + ICO('<path d="M12 5v14M5 12h14"/>') + '<span>Apuntar<small>ingreso o gasto</small></span></button>' +
+    '<button type="button" class="in-start" data-inturno="inicio">' + ICO('<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>') + '<span>Iniciar turno<small>empezar jornada</small></span></button></div>';
   renderActivity(onWorkDay(S, d), 'Actividad de hoy');
+}
+
+/** Ruta al objetivo: un coche (sin distintivos: vale para taxi y VTC) avanza de la salida a la meta. */
+function goalRoute(pct, goal) {
+  const pos = Math.min(Math.max(pct, 4), 90);
+  const car = '<svg viewBox="0 0 96 30" aria-hidden="true"><defs><linearGradient id="inrb" x1="0" x2="1"><stop offset="0" stop-color="#9ff6ff" stop-opacity=".55"/><stop offset="1" stop-color="#9ff6ff" stop-opacity="0"/></linearGradient><linearGradient id="inrc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9d8ee"/></linearGradient></defs>' +
+    '<path d="M61 13 L96 5 L96 23 Z" fill="url(#inrb)"/><path d="M3 21 L5 14.5 Q7 12.5 13 11.5 L21 5.5 Q24.5 3.5 30 3.5 L40 3.5 Q45 4 49.5 8.5 L54 10.5 Q60 11.5 61.5 15.5 L61.5 21 Z" fill="url(#inrc)" stroke="#22e3d3" stroke-width="1.1" stroke-linejoin="round"/>' +
+    '<path d="M22.5 6.8 L30.5 5.3 L31 10.2 L18.8 10.2Z M33.3 5.3 L40.2 5.3 Q44 5.6 47.2 10.2 L33.8 10.2Z" fill="#0b1a3a"/><rect x="58.5" y="13" width="3" height="2.2" rx="1" fill="#eaffff"/><rect x="2.8" y="15" width="2.4" height="2.4" rx="1" fill="#ff3b5c"/>' +
+    '<circle cx="16" cy="21" r="5" fill="#0a1330" stroke="#22e3d3" stroke-width="1.6"/><circle cx="16" cy="21" r="1.8" fill="#9ff6ff"/><circle cx="49" cy="21" r="5" fill="#0a1330" stroke="#22e3d3" stroke-width="1.6"/><circle cx="49" cy="21" r="1.8" fill="#9ff6ff"/></svg>';
+  return '<div class="in-route" aria-hidden="true"><div class="in-road"><div class="in-trail" style="width:' + pos + '%"></div><div class="in-car" style="left:max(6px, calc(' + pos + '% - 62px))">' + car + '</div><div class="in-finish"><i></i><b>🏁</b></div></div>' +
+    '<div class="in-rl"><span>Salida</span><span class="in-pct">' + pct + ' %</span><span>Meta · ' + eur(goal) + '</span></div></div>';
 }
 
 function renderActivity(list, title) {

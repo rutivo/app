@@ -29,6 +29,7 @@ import { initTransfer, renderTransfer } from './views/transfer.js';
 import { initEquipo, renderEquipo, showWorkerBilling } from './views/equipo.js';
 import { initSelector } from './views/selector.js';
 import { initPerfil } from './perfil.js';
+import { initGarage } from './garaje.js';
 
 // Seguridad: Rutivo no se deja abrir dentro de otra web (clickjacking: una página
 // falsa encima que te hace tocar botones sin darte cuenta). GitHub Pages no deja
@@ -160,6 +161,7 @@ document.addEventListener('keydown', (e) => {
 });
 initEquipo(showView); // antes de la cuenta: una invitación abierta lleva a Equipo al entrar
 initPerfil(render);
+initGarage(render);
 initSelector(showView, showWorkerBilling);
 initAccount(render);
 // Móvil sin espacio para guardar: avisar (como mucho una vez cada 10 minutos)
