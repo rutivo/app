@@ -16,6 +16,7 @@ const MAX = 140; // ningún dato del enlace puede ser más largo que esto
 const FIELDS = {
   l: 'idioma', n: 'nombre del cliente', d: 'conductor', t: 'teléfono del conductor', c: 'coche', m: 'matrícula',
   p: 'punto de encuentro', f: 'vuelo', dt: 'fecha', h: 'hora', o: 'origen', de: 'destino',
+  vh: 'foto del coche (una de Rutivo Garage)',
 };
 
 const clean = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX);
@@ -29,6 +30,8 @@ export function linkData(s, cfg, lang = 'en') {
     t: (cfg.tel || '').replace(/[^\d+]/g, ''),
     c: cfg.coche,
     m: (cfg.mat || '').toUpperCase(),
+    // Foto del coche: solo las de Rutivo Garage (la foto propia se queda en el móvil del conductor)
+    vh: cfg.veh && cfg.veh.id && cfg.veh.id !== 'propia' ? cfg.veh.id : '',
     p: cfg.punto,
     f: (s.vu || '').toUpperCase().replace(/\s/g, ''),
     dt: s.f,
@@ -91,6 +94,7 @@ export function cleanLink(obj, ph, maxPh = PHOTO_MAX) {
   if (out.h && !/^\d{2}:\d{2}$/.test(out.h)) delete out.h;
   if (out.f && !/^[A-Z0-9]{3,8}$/.test(out.f)) delete out.f;
   if (out.t && !/^\+?\d{6,15}$/.test(out.t)) delete out.t;
+  if (out.vh && !/^(taxi|vtc)-[a-z0-9]+(-[a-z0-9]+){1,5}$/.test(out.vh)) delete out.vh;
   // Foto: solo una JPEG (empieza por /9j/), solo letras del base64 y con tamaño máximo
   if (typeof ph === 'string' && ph.length <= maxPh + 4 && /^[A-Za-z0-9_+/-]+={0,2}$/.test(ph)) {
     const b = ph.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');

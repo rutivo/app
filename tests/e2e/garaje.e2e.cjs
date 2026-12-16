@@ -64,6 +64,17 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAAA60lEQVR
     let d = await data();
     ok('7 · se guarda en el perfil: coche, nombre y matrícula (en mayúsculas)', d.cfg.veh && d.cfg.veh.id === 'vtc-mercedes-clase-e' && d.cfg.coche === 'Mercedes-Benz Clase E negro' && d.cfg.mat === '1234 ABC', JSON.stringify([d.cfg.veh, d.cfg.coche, d.cfg.mat]));
 
+    // 3b. El enlace del cliente enseña la foto del coche
+    const link = await page.evaluate(async () => { const m = await import('./js/enlace.js'); const st = JSON.parse(localStorage.getItem('cajaTransfer')); return 'cliente.html#' + m.encodeLink(m.linkData({ f: '2026-12-20', h: '10:00', o: 'Aeropuerto', d: 'Hotel', pa: 'John Smith' }, st.cfg, 'en')); });
+    const cp = await ctx.newPage();
+    await cp.goto(new URL(link, page.url()).href);
+    await cp.waitForSelector('img.carph');
+    await cp.waitForFunction(() => document.querySelector('img.carph').naturalWidth > 0, null, { timeout: 8000 }).catch(() => {});
+    const cimg = await cp.evaluate(() => { const i = document.querySelector('img.carph'); return { src: i.getAttribute('src'), w: i.naturalWidth, txt: document.body.innerText.slice(0, 200) }; });
+    ok('7b · el enlace del cliente enseña la foto del coche (con su nombre y matrícula)', cimg.src === 'img/garage/vtc-mercedes-clase-e.webp' && cimg.w > 0 && /1234 ABC/.test(cimg.txt), JSON.stringify(cimg));
+    await cp.screenshot({ path: process.env.SHOT || '/tmp/cliente-coche.png' });
+    await cp.close();
+
     // 4. El Inicio enseña la foto con el estado del día
     await page.click('.tabs [data-v="in"]');
     await page.waitForSelector('#fxst .gr-hero');
