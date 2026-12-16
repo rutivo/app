@@ -72,13 +72,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAAA60lEQVR
       return { vis: getComputedStyle(document.querySelector('#fxst')).display !== 'none', bg: getComputedStyle(h.querySelector('.gr-img')).backgroundImage, txt: h.textContent, st: h.querySelector('.gr-st').className, old: !!document.querySelector('#fxst .fx-st') };
     });
     ok('8 · el Inicio enseña la foto del coche, su nombre, VTC · matrícula y «Fuera de servicio»', hero.vis && /vtc-mercedes-clase-e\.webp/.test(hero.bg) && /Mercedes-Benz Clase E/.test(hero.txt) && /VTC · 1234 ABC/.test(hero.txt) && /Fuera de servicio/.test(hero.txt) && /off/.test(hero.st) && !hero.old, JSON.stringify(hero));
-    const drv = await page.evaluate(() => ({ chip: (document.querySelector('#fxst .gr-drv') || {}).textContent || '', logo: !!document.querySelector('#fxst .gr-drv .gr-ava svg'), user: !!document.querySelector('#brand .rv-user'), head: !!document.querySelector('#brand .rv-head') }));
-    ok('8b · con coche, el nombre del conductor y su logo van dentro de la foto (y arriba solo la marca Rutivo)', /TAXI PRUEBA/.test(drv.chip) && drv.logo && !drv.user && drv.head, JSON.stringify(drv));
+    const drv = await page.evaluate(() => ({ chip: (document.querySelector('#fxst .gr-drv') || {}).textContent || '', logo: !!document.querySelector('#fxst .gr-drv .gr-ava svg'), user: !!document.querySelector('#brand .rv-user'), head: !!document.querySelector('#brand .rv-head'), all: document.querySelector('#fxst .gr-hero').textContent }));
+    ok('8b · con coche, el nombre del conductor y su logo van dentro de la foto (y arriba solo la marca Rutivo), sin botón «Cambiar»', /TAXI PRUEBA/.test(drv.chip) && drv.logo && !drv.user && drv.head && !/Cambiar/.test(drv.all), JSON.stringify(drv));
     const theme = await page.evaluate(() => { document.documentElement.removeAttribute('data-fx'); const v = getComputedStyle(document.querySelector('#fxst')).display; return v; });
     ok('9 · la foto del coche se ve también con los otros aspectos (no solo el futurista)', theme !== 'none', theme);
 
     // 5. Subir su propia foto
-    await page.click('#fxst [data-garaje]');
+    await page.click('#fxst .gr-drv');
     await page.waitForSelector('#garaje .gr-car');
     ok('10 · al volver a abrirlo está marcado su coche y en su pestaña (VTC)', await page.evaluate(() => !!document.querySelector('#garaje [data-grcar="vtc-mercedes-clase-e"].on') && document.querySelector('#garaje [data-grtab="vtc"]').classList.contains('on')));
     await page.setInputFiles('#grfile', { name: 'coche.png', mimeType: 'image/png', buffer: PNG });
