@@ -14,6 +14,7 @@ import { renderUpcoming } from './proximos.js';
 import { renderTips } from './tips.js';
 import { tagNew } from '../turno.js';
 import { myCar } from '../garaje.js';
+import { markSvg } from '../logo.js';
 
 const statsGrid = (cells) =>
   '<div class="grid">' + cells.map(([value, label, cls]) => '<div><b' + (cls ? ' class="' + cls + '"' : '') + '>' + value + '</b>' + label + '</div>').join('') + '</div>';
@@ -83,9 +84,14 @@ function fxStatus() {
   box.classList.toggle('has-car', !!car);
   if (car) {
     // Rutivo Garage: la foto del coche elegido, con el estado del día encima
+    const who = (S.cfg.ln || S.cfg.nom || 'Tu nombre').toUpperCase();
+    const lic = S.cfg.ls || S.cfg.lic || '';
     box.innerHTML = '<div class="gr-hero"><div class="gr-img" style="background-image:url(&quot;' + esc(car.src) + '&quot;)"></div><div class="gr-shade"></div>' +
-      '<div class="gr-txt"><small>MI VEHÍCULO</small><b>' + esc(car.name) + '</b><span>' + (car.kind === 'vtc' ? 'VTC' : 'Taxi') + (S.cfg.mat ? ' · ' + esc(String(S.cfg.mat).toUpperCase()) : '') + '</span></div>' +
-      '<button type="button" class="gr-pick" data-garaje aria-label="Cambiar de coche">🚗 Cambiar</button>' +
+      '<div class="gr-route" aria-hidden="true"><svg viewBox="0 0 220 70" preserveAspectRatio="none"><defs><linearGradient id="grrt" x1="0" x2="1"><stop offset="0" stop-color="#2f7bff" stop-opacity="0"/><stop offset=".5" stop-color="#2f7bff"/><stop offset="1" stop-color="#22e3d3"/></linearGradient></defs>' +
+      '<path d="M0 58 C50 64 90 40 130 50 S190 62 214 40" fill="none" stroke="url(#grrt)" stroke-width="3" stroke-linecap="round"/></svg>' +
+      '<svg class="gr-pin" viewBox="0 0 24 30"><path d="M12 1c-6 0-10.5 4.5-10.5 10.2C1.5 19 12 29 12 29s10.5-10 10.5-17.8C22.5 5.5 18 1 12 1z" fill="#38bdf8"/><circle cx="12" cy="11" r="4" fill="#021026"/></svg></div>' +
+      '<button type="button" class="gr-drv" data-mas="logo" aria-label="Mi logo: ' + esc(who) + '"><span class="gr-ava">' + markSvg(42) + '</span><span class="gr-who"><b>' + esc(who) + '</b><small>' + esc(lic) + '</small></span><span class="gr-chev" aria-hidden="true">›</span></button>' +
+      '<button type="button" class="gr-car-l" data-garaje aria-label="Cambiar de coche"><b>' + esc(car.name) + '</b> · ' + (car.kind === 'vtc' ? 'VTC' : 'Taxi') + (S.cfg.mat ? ' · ' + esc(String(S.cfg.mat).toUpperCase()) : '') + ' <span aria-hidden="true">✎</span></button>' +
       '<div class="gr-st ' + st[0] + '"><i></i><div><b>' + st[1] + '</b><small>' + esc(st[2]) + '</small></div></div></div>';
     return;
   }

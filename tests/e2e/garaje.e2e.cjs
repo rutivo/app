@@ -36,6 +36,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAAA60lEQVR
     // 1. Sin coche: el Inicio como antes, con un botón para elegirlo
     const before = await page.evaluate(() => ({ hero: !!document.querySelector('#fxst .gr-hero'), st: !!document.querySelector('#fxst .fx-st'), btn: !!document.querySelector('#fxst [data-garaje]') }));
     ok('1 · sin coche elegido el Inicio se ve como siempre (y ofrece «Elige tu coche»)', !before.hero && before.st && before.btn, JSON.stringify(before));
+    const b0 = await page.evaluate(() => ({ head: (document.querySelector('#brand .rv-head') || {}).textContent || '', user: !!document.querySelector('#brand .rv-user svg') }));
+    ok('1b · arriba sale la marca Rutivo y, sin coche, el logo del conductor debajo como siempre', /Rutivo/.test(b0.head) && /Tu trabajo, en control/.test(b0.head) && b0.user, JSON.stringify(b0));
     ok('2 · no se descarga ninguna foto del Garage hasta abrirlo', imgs.length === 0, imgs.join(','));
 
     // 2. Abrir desde Más → Rutivo Garage
@@ -70,6 +72,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAAA60lEQVR
       return { vis: getComputedStyle(document.querySelector('#fxst')).display !== 'none', bg: getComputedStyle(h.querySelector('.gr-img')).backgroundImage, txt: h.textContent, st: h.querySelector('.gr-st').className, old: !!document.querySelector('#fxst .fx-st') };
     });
     ok('8 · el Inicio enseña la foto del coche, su nombre, VTC · matrícula y «Fuera de servicio»', hero.vis && /vtc-mercedes-clase-e\.webp/.test(hero.bg) && /Mercedes-Benz Clase E/.test(hero.txt) && /VTC · 1234 ABC/.test(hero.txt) && /Fuera de servicio/.test(hero.txt) && /off/.test(hero.st) && !hero.old, JSON.stringify(hero));
+    const drv = await page.evaluate(() => ({ chip: (document.querySelector('#fxst .gr-drv') || {}).textContent || '', logo: !!document.querySelector('#fxst .gr-drv .gr-ava svg'), user: !!document.querySelector('#brand .rv-user'), head: !!document.querySelector('#brand .rv-head') }));
+    ok('8b · con coche, el nombre del conductor y su logo van dentro de la foto (y arriba solo la marca Rutivo)', /TAXI PRUEBA/.test(drv.chip) && drv.logo && !drv.user && drv.head, JSON.stringify(drv));
     const theme = await page.evaluate(() => { document.documentElement.removeAttribute('data-fx'); const v = getComputedStyle(document.querySelector('#fxst')).display; return v; });
     ok('9 · la foto del coche se ve también con los otros aspectos (no solo el futurista)', theme !== 'none', theme);
 
