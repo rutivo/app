@@ -15,7 +15,7 @@ async function open(browser, app, state) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.addInitScript((st) => {
-    for (const [k, v] of [['tipInstall', '1'], ['legalAcepta', '1'], ['lastBackup', String(Date.now())], ['oyeRutivo', '0']]) localStorage.setItem(k, v);
+    for (const [k, v] of [['primerUsoPrueba', '1'], ['tipInstall', '1'], ['legalAcepta', '1'], ['lastBackup', String(Date.now())], ['oyeRutivo', '0']]) localStorage.setItem(k, v);
     if (!localStorage.getItem('cajaTransfer')) localStorage.setItem('cajaTransfer', JSON.stringify(st));
   }, state);
   await page.goto(app.url);

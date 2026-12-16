@@ -25,6 +25,8 @@ const R = '<svg viewBox="0 0 100 82" aria-hidden="true"><defs><linearGradient id
 /** ¿Hay que enseñarlo? Solo a quien empieza de cero (y ya aceptó las condiciones). */
 export function needsOnboarding() {
   if (get(DONE) || currentProfile() || hasLocalData()) return false;
+  // En las pruebas automáticas (navegador controlado) no sale, salvo en la suya propia: así no tapa las demás
+  if (navigator.webdriver && !get('primerUsoPrueba')) return false;
   return !!(S.cfg.legal && S.cfg.legal.v >= LEGAL_VERSION);
 }
 
