@@ -1429,12 +1429,13 @@ button, a, label, summary, select, input, textarea, [role="button"], .tag.pay, .
   --out: #ff8a6b;
   --fx-glow: 0 0 18px rgba(34, 211, 238, .35);
 }
-/* Fondo: negro azulado + rejilla tenue de «pantalla» */
+/* Fondo: el paseo marítimo de Málaga de noche, desenfocado (a juego con las fotos de Rutivo Garage) */
 :root[data-fx="neon"] body::before {
   content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-  background-image: linear-gradient(rgba(59, 130, 255, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(59, 130, 255, .07) 1px, transparent 1px);
-  background-size: 28px 28px; -webkit-mask: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 75%); mask: radial-gradient(ellipse at 50% 0%, #000 0%, transparent 75%);
+  background: linear-gradient(180deg, rgba(3, 8, 23, .35) 0%, rgba(3, 8, 23, .05) 40%, rgba(3, 8, 23, .45) 100%), url(../img/fondo-noche.webp) center / cover no-repeat;
 }
+/* Lo que pasa por debajo de la barra se apaga suavemente (no se ve a través ni por los lados) */
+:root[data-fx="neon"] body::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 150px; pointer-events: none; z-index: 5; background: linear-gradient(180deg, transparent, rgba(3, 8, 23, .85) 60%, #030817); }
 :root[data-fx="neon"] .app { position: relative; z-index: 1; }
 :root[data-fx="neon"] h1 { font-size: 28px; letter-spacing: -.01em; text-shadow: 0 0 24px rgba(59, 130, 255, .35); }
 :root[data-fx="neon"] h2 { color: #cfe3ff; }
@@ -1508,7 +1509,8 @@ button, a, label, summary, select, input, textarea, [role="button"], .tag.pay, .
 :root[data-fx="neon"] #mes .grid div:nth-child(8) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 17a8 8 0 1 1 16 0'/%3E%3Cpath d='M12 17l4-5'/%3E%3C/svg%3E"); }
 
 /* Barra inferior flotante con luz en la pestaña activa */
-:root[data-fx="neon"] .tabs { left: 10px; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 26px; padding: 6px; border: 1px solid rgba(70, 150, 255, .38); box-shadow: 0 0 28px rgba(31, 107, 255, .25), 0 10px 30px rgba(0, 0, 0, .5); }
+:root[data-fx="neon"] .tabs { left: 0; right: 0; bottom: 0; border-radius: 24px 24px 0 0; padding: 8px max(8px, calc((100vw - 548px) / 2)) calc(8px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(10, 22, 52, .97), rgba(4, 10, 26, .99)); border: 0; border-top: 1px solid rgba(70, 150, 255, .45); box-shadow: 0 -1px 0 rgba(34, 227, 211, .25), 0 -12px 30px rgba(0, 0, 0, .55); }
+:root[data-fx="neon"] .tabs::before { content: ''; position: absolute; left: 22%; right: 22%; top: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #22e3d3, transparent); box-shadow: 0 0 12px #22e3d3; pointer-events: none; }
 :root[data-fx="neon"] .tabs button { position: relative; transition: color .2s; }
 :root[data-fx="neon"] .tabs button.on { background: linear-gradient(180deg, rgba(31, 107, 255, .32), rgba(31, 107, 255, .08)) !important; color: #7fe3ff !important; box-shadow: inset 0 0 0 1px rgba(34, 211, 238, .35), 0 0 18px rgba(31, 107, 255, .35) !important; }
 :root[data-fx="neon"] .tabs button.on::before { filter: drop-shadow(0 0 6px var(--neon)); animation: fx-pop .35s ease-out; }
