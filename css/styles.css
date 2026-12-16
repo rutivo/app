@@ -2110,3 +2110,35 @@ body.sin-srv .tabs [data-v="sv"], body.sin-fac .mas-list [data-v="fa"], body.sin
 .gr-route { position: absolute; left: 44%; right: 0; bottom: 0; height: 44px; pointer-events: none; }
 .gr-route > svg:first-child { width: 100%; height: 100%; filter: drop-shadow(0 0 5px #2f7bff); }
 .gr-pin { position: absolute; right: 4%; top: -4px; width: 22px; height: 28px; filter: drop-shadow(0 0 8px #38bdf8); }
+
+/* ---------- Primer uso guiado (conductores nuevos) ---------- */
+.pu { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top, 0px)) 18px calc(18px + env(safe-area-inset-bottom, 0px)); color: #eaf1ff; background: linear-gradient(180deg, rgba(3, 8, 23, .55), rgba(3, 8, 23, .9)), url(../img/fondo-noche.webp) center / cover, #030817; }
+.pu-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pu-tile { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(145deg, #1b3f97, #0b1a44) padding-box, linear-gradient(135deg, #22e3d3, #2f7bff 55%, #8b5cf6) border-box; border: 1.5px solid transparent; box-shadow: 0 0 18px -6px #2f7bff; }
+.pu-tile svg { width: 26px; height: 22px; overflow: visible; }
+.pu-big { width: 78px; height: 78px; border-radius: 24px; margin: 0 auto 14px; } .pu-big svg { width: 52px; height: 44px; }
+.pu-dots { display: flex; gap: 6px; } .pu-dots i { width: 22px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .18); } .pu-dots i.on { background: linear-gradient(90deg, #2f7bff, #22e3d3); box-shadow: 0 0 8px #22e3d3; }
+.pu-skip, .pu-back { width: auto; min-height: 0; margin: 0; padding: 8px; background: none; border: 0; box-shadow: none; color: #9fb0d4; font-size: 14px; font-weight: 600; }
+.pu-body { flex: 1; overflow-y: auto; padding-top: 18px; }
+.pu-hero { text-align: center; margin: 22px 0 22px; } .pu-hero h1 { font-size: 28px; margin: 0 0 8px; color: #fff; } .pu-hero h1 b { background: linear-gradient(90deg, #7fe3ff, #2f7bff); -webkit-background-clip: text; background-clip: text; color: transparent; } .pu-hero p { color: #b7c6e6; font-size: 15px; margin: 0 10px; }
+.pu-q { font-size: 15px; font-weight: 700; color: #9fdfff; margin: 0 0 10px; }
+.pu-h { font-size: 26px; font-weight: 800; margin: 4px 0 6px; color: #fff; }
+.pu-sub { color: #b7c6e6; font-size: 14px; margin: 0 0 14px; }
+.pu-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pu-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; padding: 18px 8px; border-radius: 20px; color: #fff; background: rgba(14, 28, 64, .7); border: 1px solid rgba(120, 170, 255, .25); box-shadow: none; }
+.pu-opt span { font-size: 34px; } .pu-opt b { font-size: 18px; } .pu-opt small { color: #9fb0d4; font-size: 12px; }
+.pu-opt.on, .pu-car.on { border-color: #22e3d3; box-shadow: 0 0 0 1px #22e3d3 inset, 0 0 22px -6px #22e3d3; background: rgba(34, 227, 211, .1); }
+.pu-l { display: block; font-size: 12px; color: #9fb0d4; margin: 14px 0 6px; letter-spacing: .04em; }
+.pu input { width: 100%; padding: 14px; border-radius: 14px; background: rgba(8, 16, 36, .78); border: 1px solid rgba(120, 170, 255, .3); font-size: 17px; font-weight: 700; color: #fff; }
+.pu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pu-car { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 5px 5px 8px; min-height: 0; border-radius: 14px; background: rgba(20, 36, 70, .6); border: 1px solid rgba(120, 170, 255, .16); color: #fff; text-align: left; box-shadow: none; }
+.pu-car img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: #0a1430; } .pu-car b { font-size: 12px; padding: 0 3px; }
+.pu-link { width: 100%; margin: 10px 0 0; padding: 10px; min-height: 0; border-radius: 12px; background: none; border: 1px dashed rgba(120, 170, 255, .4); box-shadow: none; color: #9fdfff; font-weight: 600; }
+.pu-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.pu-chips button { margin: 0; padding: 16px 0; border-radius: 16px; font-size: 17px; font-weight: 800; color: #fff; background: rgba(14, 28, 64, .7); border: 1px solid rgba(120, 170, 255, .25); box-shadow: none; }
+.pu-chips .on { border-color: #22e3d3; background: linear-gradient(135deg, rgba(47, 123, 255, .45), rgba(34, 227, 211, .3)); box-shadow: 0 0 20px -6px #22e3d3; }
+.pu-ok { width: 76px; height: 76px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; font-size: 38px; font-weight: 900; color: #04121c; background: linear-gradient(135deg, #34d399, #22e3d3); box-shadow: 0 0 30px -4px #22e3d3; }
+.pu-go { margin: 0; padding: 16px 8px; min-height: 58px; border-radius: 999px; border: 0; font-weight: 800; font-size: 15px; color: #fff; }
+.pu-go.g { background: linear-gradient(135deg, #059669, #34d399); } .pu-go.b { background: linear-gradient(135deg, #2f7bff, #22e3d3); }
+.pu-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; }
+.pu-next { width: auto; margin: 0; padding: 15px 30px; border-radius: 999px; border: 0; font-size: 16px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #2f7bff, #1fb6ff 55%, #22e3d3); box-shadow: 0 10px 26px -10px #22b8ff; }
