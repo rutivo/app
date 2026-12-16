@@ -60,11 +60,23 @@ export function renderInicio() {
 /** Ruta al objetivo: un coche (sin distintivos: vale para taxi y VTC) avanza de la salida a la meta. */
 function goalRoute(pct, goal) {
   const pos = Math.min(Math.max(pct, 4), 90);
-  const car = '<svg viewBox="0 0 96 30" aria-hidden="true"><defs><linearGradient id="inrb" x1="0" x2="1"><stop offset="0" stop-color="#9ff6ff" stop-opacity=".55"/><stop offset="1" stop-color="#9ff6ff" stop-opacity="0"/></linearGradient><linearGradient id="inrc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9d8ee"/></linearGradient></defs>' +
-    '<path d="M61 13 L96 5 L96 23 Z" fill="url(#inrb)"/><path d="M3 21 L5 14.5 Q7 12.5 13 11.5 L21 5.5 Q24.5 3.5 30 3.5 L40 3.5 Q45 4 49.5 8.5 L54 10.5 Q60 11.5 61.5 15.5 L61.5 21 Z" fill="url(#inrc)" stroke="#22e3d3" stroke-width="1.1" stroke-linejoin="round"/>' +
-    '<path d="M22.5 6.8 L30.5 5.3 L31 10.2 L18.8 10.2Z M33.3 5.3 L40.2 5.3 Q44 5.6 47.2 10.2 L33.8 10.2Z" fill="#0b1a3a"/><rect x="58.5" y="13" width="3" height="2.2" rx="1" fill="#eaffff"/><rect x="2.8" y="15" width="2.4" height="2.4" rx="1" fill="#ff3b5c"/>' +
-    '<circle cx="16" cy="21" r="5" fill="#0a1330" stroke="#22e3d3" stroke-width="1.6"/><circle cx="16" cy="21" r="1.8" fill="#9ff6ff"/><circle cx="49" cy="21" r="5" fill="#0a1330" stroke="#22e3d3" stroke-width="1.6"/><circle cx="49" cy="21" r="1.8" fill="#9ff6ff"/></svg>';
-  return '<div class="in-route" aria-hidden="true"><div class="in-road"><div class="in-trail" style="width:' + pos + '%"></div><div class="in-car" style="left:max(6px, calc(' + pos + '% - 62px))">' + car + '</div><div class="in-finish"><i></i><b>🏁</b></div></div>' +
+  // Coche de neón (solo contorno luminoso, sin distintivos: vale para taxi y VTC) con estela de velocidad
+  const car = '<svg viewBox="0 0 124 34" aria-hidden="true"><defs>' +
+    '<linearGradient id="inng" x1="0" x2="1"><stop offset="0" stop-color="#ff3cf0"/><stop offset=".45" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22e3d3"/></linearGradient>' +
+    '<linearGradient id="insp" x1="0" x2="1"><stop offset="0" stop-color="#22e3d3" stop-opacity="0"/><stop offset="1" stop-color="#22e3d3" stop-opacity=".9"/></linearGradient>' +
+    '<linearGradient id="inbm" x1="0" x2="1"><stop offset="0" stop-color="#bffcff" stop-opacity=".6"/><stop offset="1" stop-color="#bffcff" stop-opacity="0"/></linearGradient>' +
+    '<filter id="ingl" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+    '<filter id="inub" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="2.5"/></filter></defs>' +
+    '<path d="M2 13 H24 M8 18 H26 M0 23 H22" stroke="url(#insp)" stroke-width="1.6" stroke-linecap="round"/>' +
+    '<path d="M86 16 L124 8 L124 26 Z" fill="url(#inbm)"/>' +
+    '<ellipse cx="56" cy="30" rx="30" ry="2.2" fill="#22e3d3" opacity=".75" filter="url(#inub)"/>' +
+    '<g filter="url(#ingl)"><path d="M27 24 L29 17.5 Q31 15.5 37 14.5 L45 8.5 Q48.5 6.5 54 6.5 L64 6.5 Q69 7 73.5 11.5 L78 13.5 Q84 14.5 85.5 18.5 L85.5 24 Z" fill="rgba(10,20,56,.55)" stroke="url(#inng)" stroke-width="1.8" stroke-linejoin="round"/>' +
+    '<path d="M46.5 9.8 L54.5 8.3 L55 13.2 L42.8 13.2Z M57.3 8.3 L64.2 8.3 Q68 8.6 71.2 13.2 L57.8 13.2Z" fill="rgba(34,227,211,.12)" stroke="#7ff3ff" stroke-width="1" stroke-linejoin="round"/>' +
+    '<path d="M31 19 H84" stroke="#8b5cf6" stroke-width=".8" opacity=".8"/>' +
+    '<rect x="82.5" y="16" width="3.4" height="2.2" rx="1" fill="#eaffff"/><rect x="26.6" y="18" width="2.6" height="2.4" rx="1" fill="#ff3cf0"/>' +
+    '<circle cx="40" cy="24" r="5" fill="#050b1a" stroke="#22e3d3" stroke-width="1.8"/><circle cx="40" cy="24" r="1.8" fill="#ff3cf0"/>' +
+    '<circle cx="73" cy="24" r="5" fill="#050b1a" stroke="#22e3d3" stroke-width="1.8"/><circle cx="73" cy="24" r="1.8" fill="#ff3cf0"/></g></svg>';
+  return '<div class="in-route" aria-hidden="true"><div class="in-road"><div class="in-trail" style="width:' + pos + '%"></div><div class="in-car" style="left:max(2px, calc(' + pos + '% - 78px))">' + car + '</div><div class="in-finish"><i></i><b>🏁</b></div></div>' +
     '<div class="in-rl"><span>Salida</span><span class="in-pct">' + pct + ' %</span><span>Meta · ' + eur(goal) + '</span></div></div>';
 }
 
