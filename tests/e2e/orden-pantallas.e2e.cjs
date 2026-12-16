@@ -56,7 +56,7 @@ async function open(browser, app, agents) {
       talk: (document.querySelector('#enj .enj-talk') || {}).textContent || '',
       kpi: document.querySelectorAll('#enj .enj-kpi span').length,
     }));
-    ok('1 · Inicio: una sola recomendación, sin robots, sin cara animada ni estados de agentes', home.recs === 1 && home.robots === 0 && !home.face && home.ring === 0 && !home.line, JSON.stringify(home));
+    ok('1 · Inicio: una sola recomendación, sin robots ni estados de agentes; Ruti (cara y anillo) sí se ve', home.recs === 1 && home.robots === 0 && home.face && home.ring === 1 && !home.line, JSON.stringify(home));
     ok('2 · Inicio: tarjeta quieta (sin barrido de luz) y se mantienen semana y €/hora', home.calm && home.anim === 'none' && home.kpi === 2, JSON.stringify(home));
     ok('3 · Inicio: botón sencillo para hablar con Ruti', /Hablar con Ruti/.test(home.talk), home.talk);
 

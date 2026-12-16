@@ -143,8 +143,9 @@ function kpiHTML() {
 /** Rutivo Predict sin agentes: una sola recomendación, la semana y el €/hora; el detalle, en Análisis. */
 function paintCalm(b) {
   if (b.dataset.built !== 'calm') {
+    // Ruti (su cara y el anillo de puntos) se queda: al titular le gusta; tocarla = hablar con Ruti
     b.innerHTML = '<div class="enj-h"><b>RUTIVO PREDICT</b></div>' +
-      '<div class="enj-rec"></div>' +
+      '<div class="enj-ruti"><button type="button" class="cp-who enj-face" data-cptalk data-state="idle">' + faceSVG() + ringHTML(sw) + '</button><div class="enj-rec"></div></div>' +
       (config.ASSISTANT_ENABLED !== false ? '<button type="button" class="sec enj-talk" data-cptalk></button>' : '') +
       '<div class="enj-kpi"></div>' +
       '<div class="enj-go"><button type="button" class="sec small-btn" data-enjgo="zonas">🗺️ Mapa de zonas</button><button type="button" class="sec small-btn" data-enjgo="an">Ver análisis</button></div>';
@@ -154,6 +155,10 @@ function paintCalm(b) {
   }
   const talk = b.querySelector('.enj-talk');
   if (talk) talk.textContent = '💬 Hablar con ' + prefs(S.cfg).name;
+  const face = b.querySelector('.enj-face');
+  face.setAttribute('aria-label', 'Hablar con ' + prefs(S.cfg).name);
+  const ring = face.querySelector('.cp-ring');
+  if (ring) AGENTS.forEach((a, i) => { if (ring.children[i]) ring.children[i].className = sw.agents[a.id].state; });
   b.querySelector('.enj-rec').innerHTML = recHTML();
   b.querySelector('.enj-kpi').innerHTML = kpiHTML();
 }
