@@ -1803,9 +1803,6 @@ body.en-open { overflow: hidden; }
 .enj-mini::after { content: ''; position: absolute; top: 0; bottom: 0; left: -30%; width: 25%; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgba(125, 211, 252, .12), transparent); animation: en-scan 7s ease-in-out infinite; }
 .enj-mini.busy::after { animation-duration: 1.4s; background: linear-gradient(90deg, transparent, rgba(125, 211, 252, .22), transparent); }
-/* Agentes escondidos (js/config.js → AGENTS_ENABLED = false): tarjeta quieta, sin barrido de luz (ahorra batería) */
-.enj-mini.calm::after { content: none; animation: none; }
-.enj-talk { margin: 0 0 6px; width: 100%; min-height: 38px; font-size: 13px; }
 .enj-mini.busy { box-shadow: 0 0 26px rgba(34, 211, 238, .45), inset 0 1px 0 rgba(125, 211, 252, .2) !important; border-color: rgba(34, 211, 238, .75); }
 @keyframes en-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
 @keyframes en-breathe { 0%, 100% { opacity: .35; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.08); } }

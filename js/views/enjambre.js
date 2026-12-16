@@ -14,18 +14,6 @@ import { openAssistant } from './asistente.js';
 import { bestJourney, homeSummary } from '../mejorJornada.js';
 import { afterZones, cachedGeo, initZonas, leaveZonas, paintZonas, zonasHTML, zonesAnswer } from './zonas.js';
 import { currentPosition, lastPosition, trafficFactor } from '../ruta.js';
-import * as config from '../config.js';
-import { goView } from '../nav.js';
-
-// Equipo de agentes a la vista (js/config.js → AGENTS_ENABLED). Escondido: el motor sigue trabajando
-// igual (recomendaciones, Zonas, Radar, Ruti), pero sin robots, estados de agentes ni animaciones.
-const AGENTS_SHOWN = config.AGENTS_ENABLED !== false;
-/** Con los agentes escondidos, el detalle del análisis vive en un solo sitio: la pestaña Análisis. */
-function toAnalysis() {
-  closeSwarm();
-  goView('an');
-  setTimeout(() => { const r = document.getElementById('anradar'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
-}
 
 // Posiciones en el dibujo (el Coordinador en el centro)
 const POS = { coordinador: [170, 46], datos: [22, 28], zonas: [60, 64], predictor: [98, 24], rentabilidad: [132, 66], eventos: [210, 66], aprendizaje: [258, 26], supervision: [314, 60] };
@@ -87,7 +75,7 @@ function graph(big) {
 
 /** Una bolita de luz de un agente a otro, solo cuando hay un mensaje real. */
 function packet(from, to) {
-  if (!AGENTS_SHOWN || !POS[from] || !POS[to] || from === to) return;
+  if (!POS[from] || !POS[to] || from === to) return;
   if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   for (const g of document.querySelectorAll('.en-packets')) {
     const svgNS = 'http://www.w3.org/2000/svg';
@@ -140,29 +128,10 @@ function kpiHTML() {
   return '<span><small>Semana (beneficio)</small><b>' + eur0(sum.week.net) + '</b>' + (ch === null ? '' : '<em class="' + (ch >= 0 ? 'up' : 'down') + '">' + (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + ' % frente a la anterior</em>') + '</span>' +
     '<span><small>€/hora (30 días)</small><b>' + (ph ? eur0(ph) : '—') + '</b></span>';
 }
-/** Rutivo Predict sin agentes: una sola recomendación, la semana y el €/hora; el detalle, en Análisis. */
-function paintCalm(b) {
-  if (b.dataset.built !== 'calm') {
-    b.innerHTML = '<div class="enj-h"><b>RUTIVO PREDICT</b></div>' +
-      '<div class="enj-rec"></div>' +
-      (config.ASSISTANT_ENABLED !== false ? '<button type="button" class="sec enj-talk" data-cptalk></button>' : '') +
-      '<div class="enj-kpi"></div>' +
-      '<div class="enj-go"><button type="button" class="sec small-btn" data-enjgo="zonas">🗺️ Mapa de zonas</button><button type="button" class="sec small-btn" data-enjgo="an">Ver análisis</button></div>';
-    b.dataset.built = 'calm';
-    b.classList.add('calm');
-    b.setAttribute('aria-label', 'Rutivo Predict: recomendación y resumen');
-  }
-  const talk = b.querySelector('.enj-talk');
-  if (talk) talk.textContent = '💬 Hablar con ' + prefs(S.cfg).name;
-  b.querySelector('.enj-rec').innerHTML = recHTML();
-  b.querySelector('.enj-kpi').innerHTML = kpiHTML();
-}
-
 /** Rutivo Predict en el Inicio, con Ruti (su cara y el anillo de agentes) en lugar de los robots. */
 function paintMini() {
   const b = $('#enj');
   if (!b) return;
-  if (!AGENTS_SHOWN) { paintCalm(b); return; }
   const busy = AGENTS.some((a) => sw.agents[a.id].state === 'trabajando');
   const live = busy ? 'analizando' : swarmPaused() ? 'en pausa' : sw.runs ? 'al día' : '…';
   const name = prefs(S.cfg).name;
@@ -293,20 +262,10 @@ function paintOps() {
   } else if (tab === 'comandos' && body.querySelector('#encform')) {
     // El formulario no se repinta: así no se pierde lo que estás escribiendo
     body.querySelector('#encmdlist').innerHTML = cmdList();
-  } else if (!AGENTS_SHOWN && tab === 'equipo') {
-    // Sin agentes a la vista: «Detalle» junta conclusiones, estado, previsión, el interruptor del análisis
-    // automático, la actividad y las incidencias (nada se pierde; solo se agrupa)
-    body.innerHTML = opsEquipo() + '<details class="card"><summary><b>Actividad</b></summary>' + opsActividad() + '</details>' +
-      '<details class="card"><summary><b>Incidencias</b></summary>' + opsIncidencias() + '</details>';
   } else body.innerHTML = tab === 'equipo' ? opsEquipo() : tab === 'actividad' ? opsActividad() : tab === 'incidencias' ? opsIncidencias() : opsComandos();
 }
 
 export function openSwarm(which = 'equipo') {
-  if (!AGENTS_SHOWN) {
-    // El Radar ya está en la pestaña Análisis: se va allí en vez de duplicarlo aquí
-    if (which === 'analisis' || which === 'an') { toAnalysis(); return; }
-    if (which === 'actividad' || which === 'incidencias') which = 'equipo';
-  }
   tab = which;
   let box = $('#enjops');
   if (!box) {
@@ -314,12 +273,10 @@ export function openSwarm(which = 'equipo') {
     box.id = 'enjops';
     box.className = 'en-ops';
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', AGENTS_SHOWN ? 'Centro de operaciones del enjambre' : 'Zonas y detalle del análisis');
-    const tabs = AGENTS_SHOWN ? [['zonas', 'Zonas'], ['equipo', 'Equipo'], ['actividad', 'Actividad'], ['analisis', 'Análisis'], ['incidencias', 'Incidencias'], ['comandos', 'Comandos']]
-      : [['zonas', 'Zonas'], ['equipo', 'Detalle'], ['comandos', 'Comandos']];
-    box.innerHTML = '<div class="en-top"><div><b>' + (AGENTS_SHOWN ? 'Centro de operaciones' : 'Análisis detallado') + '</b><small class="en-status"></small></div><button type="button" class="sec small-btn" id="enrun">Analizar ahora</button><button type="button" class="en-x" data-close aria-label="Cerrar">×</button></div>' +
-      (AGENTS_SHOWN ? '<div class="en-graph"></div>' : '') +
-      '<div class="en-tabs" role="tablist">' + tabs.map(([k, l]) => '<button type="button" role="tab" data-entab="' + k + '">' + l + '</button>').join('') + '</div>' +
+    box.setAttribute('aria-label', 'Centro de operaciones del enjambre');
+    box.innerHTML = '<div class="en-top"><div><b>Centro de operaciones</b><small class="en-status"></small></div><button type="button" class="sec small-btn" id="enrun">Analizar ahora</button><button type="button" class="en-x" data-close aria-label="Cerrar">×</button></div>' +
+      '<div class="en-graph"></div>' +
+      '<div class="en-tabs" role="tablist">' + [['zonas', 'Zonas'], ['equipo', 'Equipo'], ['actividad', 'Actividad'], ['analisis', 'Análisis'], ['incidencias', 'Incidencias'], ['comandos', 'Comandos']].map(([k, l]) => '<button type="button" role="tab" data-entab="' + k + '">' + l + '</button>').join('') + '</div>' +
       '<div class="en-body"></div>';
     document.body.appendChild(box);
     document.body.classList.add('en-open');
@@ -351,7 +308,7 @@ function paint() {
   for (const e of fresh) if (e.kind === 'msg') packet(e.from, e.to);
   flashDone();
   const mini = $('#enj');
-  if (mini && AGENTS_SHOWN) mini.classList.toggle('busy', AGENTS.some((a) => sw.agents[a.id].state === 'trabajando'));
+  if (mini) mini.classList.toggle('busy', AGENTS.some((a) => sw.agents[a.id].state === 'trabajando'));
   if (!$('#enjops') && tab === 'analisis') tab = 'equipo';
   // Anillo de agentes alrededor de Ruti (cuando está hablando contigo)
   const ring = document.querySelector('.siri.cp-mode .cp-ring');
@@ -473,20 +430,11 @@ export async function swarmAnswer(intent, said) {
 
 export function initSwarm() {
   initZonas();
-  onClick('#enj', (el, e) => {
-    if (e.target.closest('[data-cptalk]')) return;
-    const go = e.target.closest('[data-enjgo]');
-    if (!AGENTS_SHOWN && (!go || go.dataset.enjgo === 'an')) { toAnalysis(); return; }
-    openSwarm(go ? go.dataset.enjgo : 'equipo');
-  });
-  // Sin agentes a la vista, el botón «Ruti y los agentes» de Análisis no se enseña (su contenido está en «Detalle»)
-  if (!AGENTS_SHOWN) for (const b of document.querySelectorAll('[data-ango="equipo"]')) b.hidden = true;
+  onClick('#enj', (el, e) => { if (e.target.closest('[data-cptalk]')) return; const go = e.target.closest('[data-enjgo]'); openSwarm(go ? go.dataset.enjgo : 'equipo'); });
   onClick('#enjops [data-close]', () => closeSwarm());
   document.addEventListener('rutivo-companero', () => { paintMini(); if ($('#enjops')) paintOps(); }); // nombre nuevo de Ruti, al momento en el Inicio
   onClick('[data-cptalk]', () => openAssistant(undefined, false, { companion: true }));
-  onClick('[data-entab]', (el) => {
-    if (!AGENTS_SHOWN && el.dataset.entab === 'analisis') { toAnalysis(); return; }
-    tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
+  onClick('[data-entab]', (el) => { tab = el.dataset.entab; if (!$('#enjops')) openSwarm(tab); else paintOps(); });
   document.addEventListener('change', (e) => {
     if (e.target.id !== 'enauto') return;
     S.cfg.enj = { ...(S.cfg.enj || {}), auto: e.target.checked };
