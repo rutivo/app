@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rutivo · La app para taxistas y VTC</title>
+<meta name="description" content="Rutivo: caja diaria, turnos, servicios y vuelos, facturas y un asistente por voz para taxistas, VTC y transfers. Gratis durante el lanzamiento.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#030817">
+<meta property="og:title" content="Rutivo · La app para taxistas y VTC">
+<meta property="og:description" content="Tu caja, tus servicios y tu coche. Todo en control. Gratis durante el lanzamiento.">
+<meta property="og:image" content="https://rutivo.es/img/web/app-inicio.jpg">
+<meta property="og:url" content="https://rutivo.es/">
+<link rel="icon" href="rutivo-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@font-face{font-family:'Manrope';font-style:normal;font-weight:200 800;font-display:swap;src:url(fonts/manrope-latin.woff2) format('woff2')}
+:root{--bg:#030817;--card:rgba(12,24,56,.72);--line:rgba(120,170,255,.22);--ink:#eef4ff;--mut:#a9bde6;--cy:#22e3d3;--bl:#2f7bff;--vi:#8b5cf6;--gr:#34d399}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Manrope,system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.5}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+/* cabecera */
+header{position:sticky;top:0;z-index:10;background:rgba(3,8,23,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+.brand{display:flex;align-items:center;gap:10px}
+.tile{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#1b3f97,#0b1a44) padding-box,linear-gradient(135deg,var(--cy),var(--bl) 55%,var(--vi)) border-box;border:1.5px solid transparent;box-shadow:0 0 18px -6px var(--bl)}
+.tile svg{width:26px;height:22px;overflow:visible}
+.brand b{font-size:21px;font-weight:800}
+nav{display:flex;gap:26px;font-size:14px;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,var(--bl),#1fb6ff 55%,var(--cy));box-shadow:0 10px 26px -10px #22b8ff;border:0}
+.btn.ghost{background:transparent;border:1px solid var(--line);box-shadow:none;color:var(--ink)}
+.btn.sm{padding:9px 16px;font-size:14px}
+/* hero */
+.hero{position:relative;overflow:hidden;padding:70px 0 60px}
+.hero::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(3,8,23,.35),rgba(3,8,23,.92) 85%),url(img/garage/taxi-dacia-jogger.webp) 70% 55%/cover;opacity:.9}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;color:#bff4ff;background:rgba(34,227,211,.12);border:1px solid rgba(34,227,211,.4)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--gr);box-shadow:0 0 10px var(--gr)}
+h1{font-size:52px;line-height:1.05;letter-spacing:-.02em;margin:18px 0 16px}
+h1 em{font-style:normal;background:linear-gradient(90deg,#7fe3ff,var(--bl) 60%,var(--vi));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:18px;color:#c9d6f5;max-width:540px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 14px}
+.small{font-size:13px;color:var(--mut)}
+.phones{position:relative;height:520px}
+.phone{position:absolute;width:250px;border-radius:34px;padding:8px;background:#0a1124;border:1px solid var(--line);box-shadow:0 30px 70px -20px rgba(0,0,0,.9),0 0 50px -20px var(--bl)}
+.phone img{display:block;width:100%;border-radius:27px}
+.phone.a{right:150px;top:10px;transform:rotate(-4deg)}
+.phone.b{right:0;top:60px;transform:rotate(4deg)}
+/* franjas */
+section{padding:70px 0}
+.kicker{font-size:12px;letter-spacing:.24em;font-weight:800;color:var(--cy)}
+h2{font-size:36px;letter-spacing:-.01em;margin:8px 0 12px}
+.sub{color:var(--mut);max-width:620px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:32px}
+.card{padding:22px;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.card .ic{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:22px;margin-bottom:12px;background:linear-gradient(145deg,var(--c,#2f7bff),#0b1a44);box-shadow:0 0 18px -6px var(--c,#2f7bff)}
+.card h3{font-size:18px;margin-bottom:6px}
+.card p{font-size:14px;color:var(--mut)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.list{list-style:none;padding:0;margin-top:18px;display:grid;gap:10px}
+.list li{display:flex;gap:10px;font-size:15px;color:#c9d6f5}
+.list li::before{content:'✓';flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:900;color:#04121c;background:var(--cy)}
+.shot{border-radius:26px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 60px -24px rgba(0,0,0,.9)}
+.shot img{display:block;width:100%}
+.split .shot{max-width:340px;justify-self:center}
+.cars{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}
+.cars figure{border-radius:16px;overflow:hidden;border:1px solid var(--line);position:relative}
+.cars img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:62% 58%}
+.cars figcaption{position:absolute;left:10px;bottom:8px;font-size:13px;font-weight:700;text-shadow:0 2px 8px #000}
+.band{background:linear-gradient(180deg,rgba(47,123,255,.08),transparent);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:28px;text-align:center}
+.stats b{display:block;font-size:34px;background:linear-gradient(180deg,#fff,#9eeaff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stats span{font-size:13px;color:var(--mut)}
+.prices{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:32px}
+.price{padding:26px;border-radius:22px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column}
+.price.pro{border-color:var(--cy);box-shadow:0 0 0 1px var(--cy) inset,0 0 40px -14px var(--cy);position:relative}
+.price.pro::before{content:'El más elegido';position:absolute;top:-12px;left:22px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;color:#04121c;background:var(--cy)}
+.price h3{font-size:18px}.price .amt{font-size:40px;font-weight:800;margin:10px 0 2px}.price .amt small{font-size:15px;color:var(--mut);font-weight:600}
+.price ul{list-style:none;padding:0;margin:16px 0 20px;display:grid;gap:8px;font-size:14px;color:#c9d6f5;flex:1}
+.price li::before{content:'✓ ';color:var(--cy);font-weight:900}
+.faq{display:grid;gap:10px;margin-top:26px}
+.faq details{padding:16px 18px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.faq summary{font-weight:700;cursor:pointer}
+.faq p{margin-top:8px;color:var(--mut);font-size:14px}
+.final{text-align:center;padding:80px 0;background:linear-gradient(180deg,rgba(3,8,23,.6),rgba(3,8,23,.95)),url(img/fondo-noche.webp) center/cover}
+footer{border-top:1px solid var(--line);padding:30px 0;color:var(--mut);font-size:13px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.note{font-size:12px;color:#7d8fb4;margin-top:14px}
+@media (max-width:820px){
+  nav{display:none}
+  .hero{padding:40px 0 30px}.hero .wrap,.split{grid-template-columns:1fr}
+  h1{font-size:36px}.lead{font-size:16px}
+  .phones{height:420px}.phone{width:200px}.phone.a{left:6%;right:auto}.phone.b{right:4%}
+  h2{font-size:28px}.grid,.prices{grid-template-columns:1fr}.cars{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}
+  .split .shot{max-width:320px;margin:0 auto}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="./bienvenida.html"><span class="tile"><svg viewBox="0 0 100 82"><defs><linearGradient id="r" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#bfe6ff"/><stop offset="1" stop-color="#5fb0ff"/></linearGradient></defs><path transform="skewX(-10) translate(12 0)" d="M16 6 H62 Q87 6 87 28 Q87 44 71 49.5 L90 74 H66 L50.5 52 H37 L32 74 H8 Z M41 21 L38 37 H60 Q68.5 37 68.5 28.5 Q68.5 21 60 21 Z" fill="url(#r)" fill-rule="evenodd"/><path d="M4 70 L96 46" stroke="#22e3d3" stroke-width="3" stroke-linecap="round"/></svg></span><b>Rutivo</b></a>
+  <nav><a href="#funciones">Funciones</a><a href="#vtc">Taxi y VTC</a><a href="#precios">Precios</a><a href="#faq">Preguntas</a></nav>
+  <a class="btn sm" href="./?empezar=1">Entrar</a>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div>
+    <span class="pill"><i></i>Para taxistas, VTC y transfers</span>
+    <h1>Tu caja, tus servicios y tu coche.<br><em>Todo en control.</em></h1>
+    <p class="lead">Rutivo es la app que apunta lo que ganas, te avisa de tus recogidas y vuelos, hace tus facturas y te dice cuánto ganas limpio por hora. Con voz, mientras conduces.</p>
+    <div class="cta"><a class="btn" href="./?empezar=1">Empieza gratis</a><a class="btn ghost" href="#funciones">Ver cómo funciona</a></div>
+    <p class="small">¿Ya tienes cuenta? <a href="./?empezar=1" style="text-decoration:underline">Entra aquí</a><br>Gratis · Sin tarjeta · Funciona en iPhone y Android · Sin instalar nada de tiendas</p>
+  </div>
+  <div class="phones">
+    <div class="phone a"><img src="img/web/app-inicio.jpg" alt="Inicio de Rutivo con el coche del conductor"></div>
+    <div class="phone b"><img src="img/web/app-hoy.jpg" alt="Tarjeta Hoy con la ruta al objetivo"></div>
+  </div>
+</div></div>
+
+<section id="funciones"><div class="wrap">
+  <p class="kicker">FUNCIONES</p>
+  <h2>Todo lo que necesitas en el coche</h2>
+  <p class="sub">Pensada por un taxista para conductores profesionales: botones grandes, voz y lo importante de un vistazo.</p>
+  <div class="grid">
+    <div class="card" style="--c:#2f7bff"><div class="ic">💶</div><h3>Caja diaria</h3><p>Ingresos y gastos en efectivo y tarjeta, beneficio limpio, turnos y kilómetros. Tu objetivo del día, con un coche de neón que avanza hasta la meta.</p></div>
+    <div class="card" style="--c:#22e3d3"><div class="ic">✈️</div><h3>Servicios y vuelos</h3><p>Agenda de transfers, seguimiento de vuelos y aviso de a qué hora salir. Pega el mensaje de la agencia y se apunta solo.</p></div>
+    <div class="card" style="--c:#8b5cf6"><div class="ic">🎙️</div><h3>Ruti, tu asistente</h3><p>«¿Cuánto llevo hoy?», «Apunta 45 euros en tarjeta». Te responde por voz sin soltar el volante.</p></div>
+    <div class="card" style="--c:#34d399"><div class="ic">🧾</div><h3>Facturas</h3><p>Facturas a agencias y hoteles con tus datos fiscales y numeración correcta. El trimestre, listo para tu gestor.</p></div>
+    <div class="card" style="--c:#f5b942"><div class="ic">📈</div><h3>Análisis</h3><p>Tus mejores días y horas, €/hora y €/km, y las zonas donde más te conviene trabajar.</p></div>
+    <div class="card" style="--c:#f43f5e"><div class="ic">👥</div><h3>Equipo</h3><p>¿Tienes conductores? Invítalos, dales permisos y mira la facturación de cada uno.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="vtc"><div class="wrap split">
+  <div>
+    <p class="kicker">RUTIVO GARAGE</p>
+    <h2>Tu coche, de protagonista</h2>
+    <p class="sub">Elige tu taxi o tu VTC entre más de 20 modelos, o sube la foto del tuyo. Sale en tu app y en el enlace que recibe tu pasajero.</p>
+    <ul class="list"><li>Taxis blancos con luminoso y VTC negros premium</li><li>Tu nombre, licencia y matrícula en la foto</li><li>«En servicio» o «Fuera de servicio» de un vistazo</li></ul>
+    <div class="cars">
+      <figure><img src="img/garage/taxi-dacia-jogger.webp" alt="" loading="lazy"><figcaption>Dacia Jogger</figcaption></figure>
+      <figure><img src="img/garage/vtc-mercedes-clase-e.webp" alt="" loading="lazy"><figcaption>Mercedes Clase E</figcaption></figure>
+      <figure><img src="img/garage/taxi-toyota-rav4.webp" alt="" loading="lazy"><figcaption>Toyota RAV4</figcaption></figure>
+      <figure><img src="img/garage/vtc-tesla-model-3.webp" alt="" loading="lazy"><figcaption>Tesla Model 3</figcaption></figure>
+      <figure><img src="img/garage/taxi-mercedes-vito.webp" alt="" loading="lazy"><figcaption>Mercedes Vito</figcaption></figure>
+      <figure><img src="img/garage/vtc-bmw-serie-5.webp" alt="" loading="lazy"><figcaption>BMW Serie 5</figcaption></figure>
+    </div>
+  </div>
+  <div class="shot"><img src="img/web/app-garage.jpg" loading="lazy" alt="Rutivo Garage"></div>
+</div></section>
+
+<section><div class="wrap split">
+  <div class="shot"><img src="img/web/app-cliente.jpg" loading="lazy" alt="Página que recibe el pasajero"></div>
+  <div>
+    <p class="kicker">ENLACE PARA TU PASAJERO</p>
+    <h2>Que te reconozcan al llegar</h2>
+    <p class="sub">Mándale un enlace por WhatsApp: verá tu coche, tu matrícula, el punto de encuentro y el estado de su vuelo. En español, inglés, alemán y francés.</p>
+    <ul class="list"><li>Sin instalar nada: se abre en el navegador</li><li>Botones para escribirte o llamarte</li><li>Pasa a «Recogido» cuando le recoges</li></ul>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <p class="kicker">SEGURA Y FIABLE</p>
+  <h2>Tus datos, solo tuyos</h2>
+  <p class="sub">Cuenta con contraseña, copias de seguridad cifradas y bloqueo con PIN o Face ID. Funciona sin cobertura y se sincroniza al volver.</p>
+  <div class="stats"><div><b>100 %</b><span>tus datos son solo tuyos</span></div><div><b>Sin cobertura</b><span>sigue funcionando</span></div><div><b>4 idiomas</b><span>para tus pasajeros</span></div><div><b>1 minuto</b><span>para dejarla lista</span></div></div>
+</div></section>
+
+<section id="precios"><div class="wrap">
+  <p class="kicker">PRECIO</p>
+  <h2>Gratis durante el lanzamiento</h2>
+  <p class="sub">Todas las funciones, sin tarjeta y sin letra pequeña. Solo te pedimos tu opinión para seguir mejorándola.</p>
+  <div class="prices" style="grid-template-columns:1fr;max-width:560px">
+    <div class="price pro"><h3>Rutivo completo</h3><div class="amt">0 €<small> durante el lanzamiento</small></div><p class="small">Para taxistas, VTC y conductores de transfers</p><ul><li>Caja diaria, turnos y combustible</li><li>Servicios, vuelos y avisos de salida</li><li>Facturas y envío al gestor</li><li>Ruti, tu asistente con voz</li><li>Rutivo Garage y enlace para tu pasajero</li><li>Análisis, zonas y equipo</li></ul><a class="btn" href="./?empezar=1">Empezar gratis</a></div>
+  </div>
+  <p class="note">Si en el futuro hay planes de pago, quien se apunte ahora tendrá condiciones de fundador.</p>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <p class="kicker">PREGUNTAS</p>
+  <h2>Lo que suelen preguntar</h2>
+  <div class="faq">
+    <details open><summary>¿Tengo que instalarla desde la App Store o Google Play?</summary><p>No. Se abre desde rutivo.es y se añade a la pantalla de inicio como cualquier app, en iPhone y Android.</p></details>
+    <details><summary>¿Sirve para VTC o solo para taxi?</summary><p>Para los dos, y para conductores de transfers. Al empezar eliges taxi o VTC.</p></details>
+    <details><summary>¿Y si no tengo cobertura?</summary><p>Funciona igual. Lo que apuntes se guarda y se sube solo cuando vuelve la conexión.</p></details>
+    <details><summary>¿Quién ve mis datos?</summary><p>Solo tú (y los conductores de tu equipo a los que des permiso). Nadie más puede verlos.</p></details>
+  </div>
+</div></section>
+
+<div class="final"><div class="wrap">
+  <h2>Tu trabajo, en control.</h2>
+  <p class="sub" style="margin:0 auto 24px">Pruébala hoy y deja tu caja lista en un minuto.</p>
+  <a class="btn" href="./?empezar=1">Empieza gratis</a>
+</div></div>
+
+<footer><div class="wrap">
+  <span>© 2026 Rutivo · Málaga</span>
+  <span><a href="legal.html">Aviso legal y privacidad</a></span>
+</div></footer>
+</body>
+</html>
