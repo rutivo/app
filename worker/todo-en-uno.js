@@ -732,7 +732,7 @@ var Avisos = class {
 };
 
 // worker/vuelos.js
-var ALLOWED_ORIGINS = ["https://rutivo.github.io"];
+var ALLOWED_ORIGINS = ["https://rutivo.github.io", "https://rutivo.es", "https://www.rutivo.es"];
 var CACHE_SECONDS = 300;
 var POS_SECONDS = 30;
 var ADSB = ["https://api.adsb.lol/v2/hex/", "https://api.airplanes.live/v2/hex/"];

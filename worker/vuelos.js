@@ -13,7 +13,7 @@
 import { validSubscription } from './push.js';
 import { handleBuscar, handleIA, handleVoz } from './ia.js';
 
-const ALLOWED_ORIGINS = ['https://rutivo.github.io'];
+const ALLOWED_ORIGINS = ['https://rutivo.github.io', 'https://rutivo.es', 'https://www.rutivo.es'];
 const CACHE_SECONDS = 300;
 const POS_SECONDS = 30;
 const ADSB = ['https://api.adsb.lol/v2/hex/', 'https://api.airplanes.live/v2/hex/'];
