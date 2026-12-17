@@ -72,12 +72,15 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     // 02:00 · Finalizar turno
     await at('2026-12-02T02:00:00+01:00');
     await page.click('[data-inturno="fin"]'); await page.waitForTimeout(600);
+    const fin = await page.evaluate(() => ({ caja: !!document.querySelector('#v-hoy.on'), hora: document.querySelector('#jhf').value, foco: document.activeElement && document.activeElement.id, jor: document.querySelector('#jor').textContent }));
+    ok('7b · «Finalizar turno» para el reloj (02:00) y lleva del tirón a «Km al terminar» del turno de ayer', fin.caja && fin.hora === '02:00' && fin.foco === 'jkf' && /Turno de ayer/.test(fin.jor) && !/sigue abierto/.test(fin.jor), JSON.stringify({ ...fin, jor: fin.jor.slice(0, 80) }));
+    await page.fill('#jkf', '125480'); await page.dispatchEvent('#jkf', 'change'); await page.waitForTimeout(600);
     const sheet = await page.evaluate(() => (document.querySelector('.bsheet') || {}).innerText || '');
-    ok('8 · «Finalizar turno»: resumen del turno entero (260 €, 6 h, 4 cobros)', /260,00/.test(sheet) && /4 cobros/.test(sheet) && /6 h 00 min/.test(sheet), sheet.replace(/\s+/g, ' ').slice(0, 220));
+    ok('8 · al apuntar los km del final: resumen del turno entero (260 €, 6 h, 4 cobros)', /260,00/.test(sheet) && /4 cobros/.test(sheet) && /6 h 00 min/.test(sheet), sheet.replace(/\s+/g, ' ').slice(0, 220));
     for (const b of await page.$$('.bsheet [data-close]')) if (await b.isVisible()) await b.click();
     const d = await data();
     const j = d.jor.find((x) => x.f === '2026-12-01');
-    ok('9 · queda guardado: turno del día 1, de 20:00 a 02:00, con los km del principio (su jornada operativa es el día de inicio)', j && j.hi === '20:00' && j.hf === '02:00' && +j.ki === 125300 && d.jor.length === 1, JSON.stringify(d.jor));
+    ok('9 · queda guardado: turno del día 1, de 20:00 a 02:00, con los km del principio (su jornada operativa es el día de inicio)', j && j.hi === '20:00' && j.hf === '02:00' && +j.ki === 125300 && +j.kf === 125480 && d.jor.length === 1, JSON.stringify(d.jor));
     ok('10 · cada cobro con su fecha real y su turno; sin duplicados', d.mov.length === 4 && d.mov.every((m) => m.tu === j.id) && d.mov.filter((m) => m.f === '2026-12-01').length === 2 && d.mov.filter((m) => m.f === '2026-12-02').length === 2 && new Set(d.mov.map((m) => m.id)).size === 4, JSON.stringify(d.mov.map((m) => [m.f, m.i, m.tu])));
     t = await inicio();
     ok('11 · terminado el turno, el «Hoy» del día 2 NO vuelve a contar los 80 € de madrugada (son del turno del día 1) y sale «Iniciar turno»', /Hoy/.test(t) && /Ingresos\s*0,00/.test(t) && !!(await page.$('[data-inturno="inicio"]')), t.slice(0, 200));

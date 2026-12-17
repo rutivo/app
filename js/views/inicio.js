@@ -10,7 +10,7 @@ import { S } from '../store.js';
 import { esc, eur, today } from '../utils.js';
 import { byWorkDay, forgottenShift, onWorkDay, openShift, shiftStats } from '../turno.js';
 import { jornadaNow } from '../vozAcciones.js';
-import { closeDay } from './jornada.js';
+import { askEndKm, closeDay } from './jornada.js';
 
 const timeOf = (m) => (m.h ? m.h : '');
 
@@ -100,9 +100,24 @@ export function initInicio(rerender) {
     const hm = hhmm(new Date());
     if (fin) {
       if (!open || !jornadaNow('hf', hm)) return toast('No se pudo finalizar el turno. Prueba en Caja → Mi jornada.');
+      const j = (S.jor || []).find((x) => x.f === open.f) || {};
+      if (j.kf !== undefined && j.kf !== '') { // ya tiene los km del final: resumen directo
+        rerenderAll();
+        toast('🏁 Turno finalizado a las ' + hm + '.');
+        closeDay(open.f); // resumen del turno entero: total, efectivo, tarjeta, horas…
+        return;
+      }
+      // Reloj parado; del tirón a Caja → Mi jornada, en «Km al terminar». Al apuntarlos sale el resumen.
+      askEndKm(open.f);
       rerenderAll();
-      toast('🏁 Turno finalizado a las ' + hm + '.');
-      closeDay(open.f); // resumen del turno entero: total, efectivo, tarjeta, horas…
+      goView('hoy');
+      setTimeout(() => {
+        const box = $('#jor');
+        if (box) box.scrollIntoView({ block: 'start' });
+        const k = $('#jkf');
+        if (k) k.focus();
+      }, 120);
+      toast('🏁 Turno parado a las ' + hm + '. Apunta los km del cuentakilómetros y verás el resumen.');
       return;
     }
     if (!jornadaNow('hi', hm)) return toast(open ? 'Ya tienes un turno abierto.' : 'No se pudo iniciar el turno.');
