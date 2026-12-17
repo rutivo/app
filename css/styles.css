@@ -2073,6 +2073,8 @@ body.sin-srv .tabs [data-v="sv"], body.sin-fac .mas-list [data-v="fa"], body.sin
 .is-day .in-goal small { text-align: center; margin-top: 0; }
 .in-chip { display: grid !important; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px 12px !important; border-radius: 16px !important; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent) !important; background: linear-gradient(150deg, color-mix(in srgb, var(--c) 22%, #0b1430), #0a1330 70%) !important; box-shadow: 0 10px 22px -16px var(--c); }
 .in-chip.up { --c: #34d399; } .in-chip.down { --c: #f43f5e; }
+.in-chip.cash { --c: #f59e0b; } .in-chip.card { --c: #3b82f6; } .in-chip.srv { --c: #a78bfa; }
+.in-chip b.neg { color: #fda4af; }
 .in-chip > i { grid-row: 1 / 3; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, var(--c), color-mix(in srgb, var(--c) 40%, #0a1330)); box-shadow: 0 4px 12px -4px var(--c); }
 .in-chip > i svg { width: 18px; height: 18px; }
 .in-chip small { font-size: 10.5px !important; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; color: color-mix(in srgb, var(--c) 60%, #e6eeff) !important; }
@@ -2084,6 +2086,7 @@ body.sin-srv .tabs [data-v="sv"], body.sin-fac .mas-list [data-v="fa"], body.sin
 .in-btns button span { display: flex; flex-direction: column; font-size: 15px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
 .in-btns button span small { font-size: 10.5px; font-weight: 600; opacity: .85; letter-spacing: .02em; }
 .in-btns .in-add { background: linear-gradient(135deg, #2f7bff, #22b8ff 55%, #22e3d3) !important; box-shadow: 0 10px 26px -10px #22b8ff, inset 0 1px 0 rgba(255, 255, 255, .35) !important; }
+.in-btns .in-end { background: linear-gradient(135deg, #be123c, #e11d48 55%, #fb7185) !important; box-shadow: 0 10px 26px -10px #e11d48, inset 0 1px 0 rgba(255, 255, 255, .35) !important; }
 .in-btns .in-start { background: linear-gradient(135deg, #059669, #10b981 55%, #34d399) !important; box-shadow: 0 10px 26px -10px #10b981, inset 0 1px 0 rgba(255, 255, 255, .35) !important; }
 
 /* ---------- Marca Rutivo arriba y tarjeta del conductor en la foto del coche ---------- */

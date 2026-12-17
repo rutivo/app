@@ -17,6 +17,8 @@ const timeOf = (m) => (m.h ? m.h : '');
 const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 const dur = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min'; };
 
+const ICO = (d) => '<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg></i>';
+
 /** Turno activo: lo acumulado desde que empezó, aunque haya pasado la medianoche. */
 function shiftPanel(j) {
   const st = shiftStats(S, j);
@@ -24,25 +26,25 @@ function shiftPanel(j) {
   const pct = goal ? Math.max(0, Math.min(100, Math.round((st.ben / goal) * 100))) : 0;
   return '<div class="in-h"><b>🟢 Turno activo</b><small>desde las ' + esc(j.hi) + (j.f !== today() ? ' de ayer' : '') + ' · ' + dur(st.h || 0) + '</small></div>' +
     (st.crosses ? '<div class="in-night">🌙 Pasada la medianoche, el turno sigue: no vuelve a cero.</div>' : '') +
+    (goal ? goalRoute(pct, goal) : '') +
     '<div class="in-net"><small>Acumulado del turno</small><b>' + eur(st.inc) + '</b></div>' +
-    '<div class="in-two"><span><small>Efectivo</small><b>' + eur(st.cash) + '</b></span><span><small>Tarjeta</small><b>' + eur(st.card) + '</b></span></div>' +
-    '<div class="in-two"><span><small>Servicios</small><b>' + st.count + '</b></span><span><small>Beneficio (− gastos)</small><b class="' + (st.ben < 0 ? 'neg' : '') + '">' + eur(st.ben) + '</b></span></div>' +
-    (goal ? '<div class="in-goal" role="img" aria-label="Objetivo: ' + pct + ' %"><div class="in-bar"><i style="width:' + pct + '%"></i></div><small>' + (st.ben >= goal ? '🎯 Objetivo de ' + eur(goal) + ' cumplido' : '🎯 ' + pct + ' % de tu objetivo · te faltan ' + eur(goal - st.ben)) + '</small></div>' : '') +
-    '<button type="button" class="in-add" data-inadd>＋ Apuntar ingreso o gasto</button>' +
-    '<button type="button" class="in-end" data-inturno="fin">🏁 Finalizar turno</button>';
+    '<div class="in-two"><span class="in-chip cash">' + ICO('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>') + '<small>Efectivo</small><b>' + eur(st.cash) + '</b></span><span class="in-chip card">' + ICO('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>') + '<small>Tarjeta</small><b>' + eur(st.card) + '</b></span></div>' +
+    '<div class="in-two"><span class="in-chip srv">' + ICO('<path d="M5 17h14M6 17l1.5-6h9L18 17M8 11l1-3h6l1 3"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/>') + '<small>Servicios</small><b>' + st.count + '</b></span><span class="in-chip up">' + ICO('<path d="M4 16l5-5 4 4 7-7"/><path d="M15 8h5v5"/>') + '<small>Beneficio</small><b class="' + (st.ben < 0 ? 'neg' : '') + '">' + eur(st.ben) + '</b></span></div>' +
+    (goal ? '<div class="in-goal" role="img" aria-label="Objetivo: ' + pct + ' %"><small>' + (st.ben >= goal ? '🎯 Objetivo de ' + eur(goal) + ' cumplido' : '🎯 ' + pct + ' % de tu objetivo · te faltan ' + eur(goal - st.ben)) + '</small></div>' : '') +
+    '<div class="in-btns"><button type="button" class="in-add" data-inadd>' + ICO('<path d="M12 5v14M5 12h14"/>') + '<span>Apuntar<small>ingreso o gasto</small></span></button>' +
+    '<button type="button" class="in-end" data-inturno="fin">' + ICO('<path d="M5 21V4"/><path d="M5 4c3-2 6 2 9 0s4-1 5 0v8c-1-1-2-2-5 0s-6-2-9 0"/>') + '<span>Finalizar<small>cerrar turno</small></span></button></div>';
 }
 
 export function renderInicio() {
   const box = $('#inbal');
   if (!box) return;
   const open = openShift(S);
-  box.classList.toggle('is-day', !open);
+  box.classList.add('is-day'); // mismo estilo con y sin turno
   if (open) { box.innerHTML = shiftPanel(open); renderActivity(shiftStats(S, open).list, 'Actividad del turno'); return; }
   const d = today();
   const h = homeSummary({ ...S, mov: byWorkDay(S) }, d); // lo de madrugada de un turno de ayer cuenta ayer
   const goal = +S.cfg.objDia || 0;
   const pct = goal ? Math.max(0, Math.min(100, Math.round((h.today.net / goal) * 100))) : 0;
-  const ICO = (d) => '<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg></i>';
   box.innerHTML =
     '<div class="in-h"><b>Hoy</b><small>' + new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }) + '</small></div>' +
     (goal ? goalRoute(pct, goal) : '') +
