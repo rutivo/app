@@ -48,7 +48,7 @@ export function parseFuelReceipt(text) {
   }
   // Sin «L» escrita: importe ÷ precio por litro (el precio sale con 3 decimales, entre 0,90 y 3 €)
   if (liters === null && amount) {
-    const price = [...up.join('\n').matchAll(/(?<![\d.,])([0-3][.,]\d{3})(?![\d])/g)].map((m) => num(m[1])).find((p) => p >= 0.9 && p <= 3);
+    const price = [...up.join('\n').matchAll(/(?<![\d.,])([0-3][.,]\d{3,4})(?![\d])/g)].map((m) => num(m[1])).find((p) => p >= 0.9 && p <= 3);
     if (price) {
       const guess = amount / price;
       // si el ticket trae un número que cuadra con esa cuenta, se usa tal cual
@@ -70,7 +70,9 @@ export function parseFuelReceipt(text) {
       const u = l.toUpperCase();
       return !NOT_NAME.test(u) && (u.match(/[A-ZÁÉÍÓÚÑ]/g) || []).length >= 4 && (u.match(/\d/g) || []).length <= 2;
     });
-    const raw = (es || first || '').replace(/[^\wÁÉÍÓÚÑáéíóúñü .,&'\-]/g, ' ').replace(/\s+/g, ' ').trim();
+    const isCompany = (l) => l.length <= 60 && /[A-ZÁÉÍÓÚÑ]{3}/i.test(l) && /(,|\s)\s*(S\.?\s?L\.?(\s?U\.?)?|S\.?\s?A\.?(\s?U\.?)?|S\.?\s?COOP\.?)\s*$/i.test(l) && !NOT_NAME.test(l.toUpperCase());
+    const company = lines.find(isCompany);
+    const raw = (es || company || first || '').replace(/[^\wÁÉÍÓÚÑáéíóúñü .,&'\-]/g, ' ').replace(/\s+/g, ' ').trim();
     const name = title(raw.replace(/[\s,]+(S\.?\s?L\.?U?|S\.?\s?A\.?|S\.?\s?COOP\.?)\s*$/i, '')).replace(/ (De|Del|La|Las|Y) /g, (w) => w.toLowerCase());
     station = name.length >= 3 ? name.slice(0, 40) : '';
   }
@@ -90,7 +92,7 @@ export function parseFuelReceipt(text) {
   const fuel = /\bKWH\b|RECARGA|CARGA EL[EÉ]CTRICA|PUNTO DE CARGA/.test(all) ? 'electrica'
     : /\bGLP\b|AUTOG[AÁ]S|\bLPG\b/.test(all) ? 'glp'
       : /GAS[OÓ]LEO|GASOIL|DI[EÉ]SEL|\bGOA\b/.test(all) ? 'diesel'
-        : /SIN PLOMO|GASOLINA|\bSP ?9[58]\b|\b9[58] ?E(5|10)?\b/.test(all) ? 'gasolina' : '';
+        : /SIN PLOMO|GASOLINA|\bS\.?\s?P\.?\s?9[58]\b|\bG9[58]\b|\b9[58] ?E(5|10)?\b/.test(all) ? 'gasolina' : '';
   // En una recarga, la cantidad son kWh (no litros)
   if (fuel === 'electrica') {
     liters = null;

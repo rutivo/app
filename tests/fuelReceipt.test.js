@@ -82,3 +82,19 @@ test('los datos del cliente de una factura (su nombre) nunca se toman por la gas
   assert.equal(parseFuelReceipt('CARBURANTES DEL SUR S.L.\nDATOS DEL CLIENTE\nNombre: Juan Perez\nTOTAL 53,50').station, 'Carburantes del Sur');
   assert.equal(parseFuelReceipt('FACTURA\nCLIENTE: TAXI COSTA\nSIN PLOMO 95  34,99  1,529  53,50\nTOTAL 53,50').liters, 34.99);
 });
+
+test('factura de gasolinera con columnas (Und., PVP con 4 decimales, «S.P. 95») y la empresa debajo de los datos del cliente', () => {
+  const t = `Factura
+NIF/CIF:  12345678Z
+NOMBRE :  JUAN
+PEREZ RUIZ
+GASOLINERAS DEL VALLE 2000, S.L.
+B29000000
+FECHA:  18/12/2026  PROVINCIA  MALAGA
+FACTURA:  T  47,022  MATRÍCULA  0000 XXX  KMS:
+CLIENTE:  0
+Codigo  Descripción  Ticket  Fecha  Und.  PVP  Base Imp.  Cuota IVA  Total
+G95  S.P. 95  620,025  18/12/2026  40.38  1.3250  44.21 €  9.29 €  53.50 €
+TOTAL:  53.50 €`;
+  assert.deepEqual(parseFuelReceipt(t), { amount: 53.5, liters: 40.38, station: 'Gasolineras del Valle 2000', date: '2026-12-18', fuel: 'gasolina' });
+});
