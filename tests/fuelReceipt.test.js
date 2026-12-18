@@ -98,3 +98,7 @@ G95  S.P. 95  620,025  18/12/2026  40.38  1.3250  44.21 €  9.29 €  53.50 €
 TOTAL:  53.50 €`;
   assert.deepEqual(parseFuelReceipt(t), { amount: 53.5, liters: 40.38, station: 'Gasolineras del Valle 2000', date: '2026-12-18', fuel: 'gasolina' });
 });
+
+test('la marca de la gasolinera también se reconoce en su correo (p. ej. Gueroil)', () => {
+  assert.equal(parseFuelReceipt('EMPRESA EJEMPLO 2000, S.L.\ninfo.gueroil@correo.es\nTOTAL 53,50 €').station, 'Gueroil');
+});
