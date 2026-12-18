@@ -16,6 +16,8 @@ import { afterZones, cachedGeo, initZonas, leaveZonas, paintZonas, zonasHTML, zo
 import { currentPosition, lastPosition, trafficFactor } from '../ruta.js';
 import * as config from '../config.js';
 import { goView } from '../nav.js';
+import { cachedDatos, loadDatos } from '../datosFuera.js';
+import { trainsCardHTML } from '../trenes.js';
 
 // Equipo de agentes a la vista (js/config.js → AGENTS_ENABLED). Escondido: el motor sigue trabajando
 // igual (recomendaciones, Zonas, Radar, Ruti), pero sin robots, estados de agentes ni animaciones.
@@ -147,6 +149,7 @@ function paintCalm(b) {
     b.innerHTML = '<div class="enj-h"><b>RUTIVO PREDICT</b></div>' +
       '<div class="enj-ruti"><button type="button" class="cp-who enj-face" data-cptalk data-state="idle">' + faceSVG() + ringHTML(sw) + '</button><div class="enj-rec"></div></div>' +
       (config.ASSISTANT_ENABLED !== false ? '<button type="button" class="sec enj-talk" data-cptalk></button>' : '') +
+      '<div class="enj-tr" aria-live="polite"></div>' +
       '<div class="enj-kpi"></div>' +
       '<div class="enj-go"><button type="button" class="sec small-btn" data-enjgo="zonas">🗺️ Mapa de zonas</button><button type="button" class="sec small-btn" data-enjgo="an">Ver análisis</button></div>';
     b.dataset.built = 'calm';
@@ -161,6 +164,13 @@ function paintCalm(b) {
   if (ring) AGENTS.forEach((a, i) => { if (ring.children[i]) ring.children[i].className = sw.agents[a.id].state; });
   b.querySelector('.enj-rec').innerHTML = recHTML();
   b.querySelector('.enj-kpi').innerHTML = kpiHTML();
+  paintTrains();
+}
+
+/** «Próximos trenes» de María Zambrano (Renfe), debajo de «Hablar con Ruti». */
+function paintTrains() {
+  const box = document.querySelector('#enj .enj-tr');
+  if (box) box.innerHTML = trainsCardHTML(cachedDatos());
 }
 
 /** Rutivo Predict en el Inicio, con Ruti (su cara y el anillo de agentes) en lugar de los robots. */
@@ -176,6 +186,7 @@ function paintMini() {
     b.innerHTML = '<div class="enj-h"><b>RUTIVO PREDICT</b><span class="enj-live"></span></div>' +
       '<div class="enj-ruti"><button type="button" class="cp-who enj-face" data-cptalk aria-label="Hablar con ' + esc(name) + '">' + faceSVG() + ringHTML(sw) + '</button>' +
       '<div class="enj-rec"></div></div><div class="enj-line"></div>' +
+      '<div class="enj-tr" aria-live="polite"></div>' +
       '<div class="enj-kpi"></div>' +
       '<div class="enj-go"><button type="button" class="sec small-btn" data-enjgo="zonas">🗺️ Mapa de zonas</button><button type="button" class="sec small-btn" data-enjgo="equipo">Ver análisis</button></div>';
     b.dataset.built = 'ruti';
@@ -191,6 +202,7 @@ function paintMini() {
   b.querySelector('.enj-rec').innerHTML = recHTML();
   b.querySelector('.enj-line').textContent = name + ' · ' + swarmLine(sw);
   b.querySelector('.enj-kpi').innerHTML = kpiHTML();
+  paintTrains();
 }
 
 // ---------- centro de operaciones ----------
@@ -479,7 +491,7 @@ export async function swarmAnswer(intent, said) {
 export function initSwarm() {
   initZonas();
   onClick('#enj', (el, e) => {
-    if (e.target.closest('[data-cptalk]')) return;
+    if (e.target.closest('[data-cptalk]') || e.target.closest('.enj-tr')) return; // los trenes (y el enlace a Adif) no abren Análisis
     const go = e.target.closest('[data-enjgo]');
     if (!AGENTS_SHOWN && (!go || go.dataset.enjgo === 'an')) { toAnalysis(); return; }
     openSwarm(go ? go.dataset.enjgo : 'equipo');
@@ -500,6 +512,9 @@ export function initSwarm() {
     paintOps();
     scheduleSwarm(0);
   });
+  // Próximos trenes: horarios al día (descarga como mucho cada 30 min) y minutos que faltan, cada minuto
+  loadDatos().then(paintTrains);
+  setInterval(() => { if (document.visibilityState === 'visible') { paintTrains(); loadDatos().then(paintTrains); } }, 6e4);
   // Zonas: con la app abierta y datos localizados, la predicción se renueva cada media hora (sin repetir si no cambia)
   setInterval(() => { if (typeof document !== 'undefined' && document.visibilityState === 'visible' && !swarmPaused()) scheduleSwarm(0); }, 5 * 6e4);
   onClick('#enrun', () => { runSwarmNow({ reason: 'pedido desde el panel' }); });

@@ -1876,6 +1876,20 @@ body.en-open { overflow: hidden; }
 .enj-kpi span { padding: 6px 4px; border-radius: 10px; background: rgba(10, 24, 60, .55); text-align: center; min-width: 0; }
 .enj-kpi small { display: block; font-size: 10.5px; color: #8fa9cf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .enj-kpi b { font-size: 15px; } .enj-kpi em { display: block; font-style: normal; font-size: 10.5px; } .enj-kpi em.up { color: #34d399; } .enj-kpi em.down { color: #fb923c; }
+.enj-tr { margin: 0 0 8px; padding: 10px 12px; border-radius: 14px; background: rgba(10, 24, 60, .55); border: 1px solid rgba(56, 189, 248, .22); }
+.enj-trh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.enj-trh b { font-size: 14px; } .enj-trh small { font-size: 11.5px; color: #8fa9cf; }
+.enj-trl { list-style: none; margin: 0; padding: 0; }
+.enj-trl li { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(120, 150, 200, .14); font-size: 13px; }
+.enj-trl li:first-child { border-top: 0; }
+.enj-trl li b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.enj-trl li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c9d6f5; }
+.enj-trl li em { font-style: normal; font-size: 12px; font-weight: 700; color: #5eead4; white-space: nowrap; }
+.enj-trl li.late em { color: #fbbf24; } .enj-trl li.cancel b, .enj-trl li.cancel span { text-decoration: line-through; opacity: .6; } .enj-trl li.cancel em { color: #f87171; }
+.enj-trl li.none { display: block; color: #8fa9cf; font-size: 12.5px; }
+.enj-adif { display: block; margin-top: 6px; font-size: 12.5px; font-weight: 700; color: #7dd3fc; text-decoration: none; }
+.enj-adif small { font-weight: 600; color: #8fa9cf; }
+.enj-trsrc { display: block; margin-top: 3px; font-size: 10.5px; color: #7d8fb4; }
 .enj-go { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .enj-go button { margin: 0; width: 100%; min-height: 38px; font-size: 13px; }
 /* ---------- Ruti, el compañero (cara SVG + CSS; solo en el centro de operaciones) ---------- */

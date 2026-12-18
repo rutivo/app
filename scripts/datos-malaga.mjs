@@ -20,6 +20,8 @@ const OUT = process.argv[2] || 'malaga.json';
 const CACHE = process.argv[3] || '';
 const UA = 'Rutivo-datos/1.0 (+https://rutivo.github.io/app/)';
 const RENFE = 'https://ssl.renfe.com/gtransit/Fichero_AV_LD/google_transit.zip';
+// Tiempo real oficial de Renfe (AV/LD/MD): cancelaciones y retrasos. Licencia: data.renfe.com/legal (cita «Renfe Operadora»).
+const RENFE_RT = 'https://gtfsrt.renfe.com/trip_updates_LD.json';
 const AGENDA = (y) => 'https://datosabiertos.malaga.eu/recursos/cultura/agenda/' + y + '.csv';
 const JUNTA = 'https://datos.juntadeandalucia.es/api/v0/schedule/all?format=json';
 const MZ = { id: '54413', nombre: 'Málaga María Zambrano', lat: 36.7113, lon: -4.4314, min: 3 };
@@ -81,6 +83,77 @@ export function trainArrivals(files, from, days = 7, stopId = MZ.id) {
   const out = {};
   for (let k = 0; k < days; k++) { const f = addDays(from, k); out[f] = Object.entries(by[f] || {}).map(([h, n]) => [+h, n]).sort((a, b) => a[0] - b[0]); }
   return out;
+}
+
+/**
+ * Cada tren que llega a una estación (María Zambrano por defecto) en los próximos `days` días:
+ * fecha, hora, de dónde viene, tipo (AVE, Avlo, Alvia, MD…) y número. Para la lista «Próximos trenes».
+ */
+export function trainList(files, from, days = 2, stopId = MZ.id) {
+  const cal = Object.fromEntries(parseCsv(files['calendar.txt']).map((r) => [r.service_id, r]));
+  const extra = parseCsv(files['calendar_dates.txt'] || '');
+  const trips = Object.fromEntries(parseCsv(files['trips.txt']).map((r) => [r.trip_id, r]));
+  const routes = Object.fromEntries(parseCsv(files['routes.txt'] || '').map((r) => [r.route_id, r]));
+  const stops = Object.fromEntries(parseCsv(files['stops.txt'] || '').map((r) => [r.stop_id, r.stop_name]));
+  const all = parseCsv(files['stop_times.txt']);
+  const first = {};
+  for (const r of all) if (!first[r.trip_id] || +r.stop_sequence < +first[r.trip_id].stop_sequence) first[r.trip_id] = r;
+  const W = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const active = (sid, f) => {
+    const ymd = f.replace(/-/g, '');
+    const ex = extra.find((e) => e.service_id === sid && e.date === ymd);
+    if (ex) return ex.exception_type === '1';
+    const c = cal[sid];
+    return !!c && c.start_date <= ymd && ymd <= c.end_date && c[W[new Date(f + 'T12:00:00Z').getUTCDay()]] === '1';
+  };
+  const out = [];
+  const seen = new Set();
+  for (const r of all) {
+    if (r.stop_id !== stopId || +r.stop_sequence <= 1) continue; // llega (no sale de aquí)
+    const t = trips[r.trip_id];
+    if (!t) continue;
+    for (let k = -1; k < days; k++) {
+      const f = addDays(from, k);
+      if (!active(t.service_id, f)) continue;
+      const [hh, mm] = r.arrival_time.split(':').map(Number);
+      const day = hh >= 24 ? addDays(f, 1) : f; // GTFS: 24:30 = 00:30 del día siguiente
+      if (day < from || day > addDays(from, days - 1)) continue;
+      const key = r.trip_id + day;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const o = first[r.trip_id];
+      const route = routes[t.route_id] || {};
+      out.push({ f: day, h: String(hh % 24).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), o: (o && stops[o.stop_id]) || '', t: (route.route_short_name || '').trim(), n: (t.trip_short_name || '').trim(), id: r.trip_id });
+    }
+  }
+  return out.sort((a, b) => (a.f + a.h).localeCompare(b.f + b.h));
+}
+
+/**
+ * Marca en la lista los trenes cancelados (c: 1) o con retraso en esa estación (d: minutos), según el tiempo
+ * real de Renfe. Un mismo código de tren circula varios días: se marca solo su próxima llegada (desde `nowHM`,
+ * «AAAA-MM-DD HH:MM» de Madrid, menos 1 hora), que es la que cuenta el tiempo real.
+ */
+export function applyRealtime(list, rt, stopId = MZ.id, nowHM = '') {
+  const by = {};
+  for (const e of (rt && rt.entity) || []) {
+    const u = e.tripUpdate;
+    if (!u || !u.trip || !u.trip.tripId) continue;
+    const info = {};
+    if (u.trip.scheduleRelationship === 'CANCELED') info.c = 1;
+    const st = (u.stopTimeUpdate || []).find((x) => x.stopId === stopId) || (u.stopTimeUpdate || [])[0];
+    const delay = st && st.arrival && Number(st.arrival.delay);
+    if (Number.isFinite(delay) && delay >= 60) info.d = Math.round(delay / 60);
+    if (u.delay >= 60 && !info.d) info.d = Math.round(u.delay / 60);
+    by[u.trip.tripId] = info;
+  }
+  const from = nowHM ? new Date(new Date(nowHM.replace(' ', 'T') + ':00Z').getTime() - 36e5).toISOString().slice(0, 16).replace('T', ' ') : '';
+  const done = new Set();
+  return list.map((x) => {
+    if (!by[x.id] || done.has(x.id) || x.f + ' ' + x.h < from) return x;
+    done.add(x.id);
+    return { ...x, ...by[x.id] };
+  });
 }
 
 const dmy = (s) => { const m = /^(\d\d)\/(\d\d)\/(\d{4})/.exec(s || ''); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
@@ -187,8 +260,13 @@ if (import.meta.url === 'file://' + process.argv[1]) {
     const dir = mkdtempSync(join(tmpdir(), 'renfe-'));
     writeFileSync(join(dir, 'g.zip'), await get(RENFE, 'buf'));
     execFileSync('unzip', ['-o', '-q', join(dir, 'g.zip'), '-d', dir]);
-    const files = Object.fromEntries(['calendar.txt', 'calendar_dates.txt', 'trips.txt', 'stop_times.txt'].map((f) => [f, existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : '']));
+    const files = Object.fromEntries(['calendar.txt', 'calendar_dates.txt', 'trips.txt', 'stop_times.txt', 'routes.txt', 'stops.txt'].map((f) => [f, existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : '']));
     data.trenes = STATIONS.map((s) => ({ ...s, dias: trainArrivals(files, today, 7, s.id) }));
+    // Próximos trenes de María Zambrano (2 días), con cancelaciones y retrasos si Renfe los publica
+    let list = trainList(files, today, 2, MZ.id);
+    let rtAt = null;
+    try { list = applyRealtime(list, JSON.parse(await get(RENFE_RT)), MZ.id, new Date(now).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 16)); rtAt = now.toISOString(); } catch (e) { data.errores.push('Renfe tiempo real: ' + e.message); }
+    data.llegadas = { id: MZ.id, nombre: MZ.nombre, lista: list, rt: rtAt };
     data.fuentes.push({ id: 'renfe', nombre: 'Renfe · horarios oficiales de Alta Velocidad y Larga/Media Distancia (datos abiertos)', url: 'https://data.renfe.com', leido: now.toISOString() });
   } catch (e) { data.errores.push('Renfe: ' + e.message); }
   try {
