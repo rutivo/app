@@ -9,6 +9,11 @@
 // Con el avión en el aire, la app pide  GET /pos?hex=4ca7b3  para moverlo en
 // el mapa: sale de redes ADS-B gratuitas (adsb.lol y, si falla, airplanes.live),
 // así que no gasta consultas de AeroDataBox.
+//
+// Próximos trenes: la app pide  GET /trenes?stop=54413  (María Zambrano) y este Worker lee el tiempo
+// real OFICIAL de Renfe (GTFS-RT de AV/LD/MD, datos abiertos: data.renfe.com/legal, reutilización
+// libre citando «Renfe Operadora») y devuelve solo cancelaciones y retrasos. Como mucho una consulta
+// a Renfe por minuto para todos (caché), porque Renfe no deja leerlo directamente desde el móvil.
 
 import { validSubscription } from './push.js';
 import { handleBuscar, handleIA, handleVoz } from './ia.js';
@@ -18,6 +23,8 @@ const CACHE_SECONDS = 300;
 const POS_SECONDS = 30;
 const ADSB = ['https://api.adsb.lol/v2/hex/', 'https://api.airplanes.live/v2/hex/'];
 const ADB = 'https://aerodatabox.p.rapidapi.com';
+const RENFE_RT = 'https://gtfsrt.renfe.com/trip_updates_LD.json';
+const TRAIN_SECONDS = 60;
 
 const SECURITY = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'cross-origin',
@@ -28,7 +35,7 @@ const json = (body, status, headers) =>
   new Response(JSON.stringify(body), { status, headers: { ...SECURITY, ...headers, 'content-type': 'application/json; charset=utf-8' } });
 
 // Límite por persona (IP) y hora de consultas que salen fuera de la caché.
-const LIMITS = { flight: 40, pos: 400, avisos: 120, flightAll: 250 };
+const LIMITS = { flight: 40, pos: 400, avisos: 120, flightAll: 250, trenes: 120 };
 const GLOBAL = { headers: new Headers({ 'CF-Connecting-IP': 'todos' }) };
 /** true si esta IP aún puede hacer otra consulta de tipo `kind` esta hora. */
 async function allowed(cache, request, kind, ctx) {
@@ -39,6 +46,25 @@ async function allowed(cache, request, kind, ctx) {
   if (n >= LIMITS[kind]) return false;
   ctx.waitUntil(cache.put(key, new Response(String(n + 1), { headers: { 'cache-control': 'max-age=3600' } })));
   return true;
+}
+
+/**
+ * Del tiempo real de Renfe, lo que importa en una estación: { idDelTren: { c: 1 } } si está cancelado o
+ * { idDelTren: { d: minutos } } si llega con retraso (1 min o más). Los demás van a su hora.
+ */
+export function trainLive(feed, stop) {
+  const t = {};
+  for (const e of (feed && Array.isArray(feed.entity) ? feed.entity : [])) {
+    const u = e && e.tripUpdate;
+    if (!u || !u.trip || typeof u.trip.tripId !== 'string') continue;
+    const id = u.trip.tripId.slice(0, 40);
+    if (u.trip.scheduleRelationship === 'CANCELED') { t[id] = { c: 1 }; continue; }
+    const sts = Array.isArray(u.stopTimeUpdate) ? u.stopTimeUpdate : [];
+    const st = sts.find((x) => x && x.stopId === stop) || sts[0];
+    const delay = st && st.arrival && st.arrival.delay !== undefined ? Number(st.arrival.delay) : Number(u.delay);
+    if (Number.isFinite(delay) && delay >= 60 && delay < 864e2) t[id] = { d: Math.round(delay / 60) };
+  }
+  return t;
 }
 
 /** Solo fechas cercanas (de 2 días antes a 3 días después de hoy). */
@@ -241,6 +267,25 @@ export default {
       return json(await r.json(), 200, { ...cors, 'Cache-Control': 'no-store' });
     }
     if (request.method !== 'GET') return json({ error: 'method' }, 405, cors);
+    if (url.pathname === '/trenes') {
+      const stop = url.searchParams.get('stop') || '54413';
+      if (!/^\d{5}$/.test(stop)) return json({ error: 'bad_request' }, 400, cors);
+      const key = new Request('https://cache.rutivo/trenes/' + stop);
+      const got = await cache.match(key);
+      if (got) return json(await got.json(), 200, { ...cors, 'x-cache': 'hit' });
+      if (!await allowed(cache, request, 'trenes', ctx)) return json({ error: 'too_many' }, 429, cors);
+      let feed;
+      try {
+        const r = await fetch(RENFE_RT, { headers: { accept: 'application/json' } });
+        if (!r.ok) throw new Error('renfe');
+        feed = await r.json();
+      } catch {
+        return json({ error: 'upstream' }, 502, cors);
+      }
+      const body = { at: new Date().toISOString(), t: trainLive(feed, stop) };
+      ctx.waitUntil(cache.put(key, new Response(JSON.stringify(body), { headers: { 'cache-control': 'max-age=' + TRAIN_SECONDS } })));
+      return json(body, 200, { ...cors, 'x-cache': 'miss' });
+    }
     if (url.pathname === '/pos') {
       const hex = (url.searchParams.get('hex') || '').toLowerCase();
       if (!/^[0-9a-f]{6}$/.test(hex)) return json({ error: 'bad_request' }, 400, cors);

@@ -17,7 +17,7 @@ import { currentPosition, lastPosition, trafficFactor } from '../ruta.js';
 import * as config from '../config.js';
 import { goView } from '../nav.js';
 import { cachedDatos, loadDatos } from '../datosFuera.js';
-import { trainsCardHTML } from '../trenes.js';
+import { refreshLive, trainsCardHTML } from '../trenes.js';
 
 // Equipo de agentes a la vista (js/config.js → AGENTS_ENABLED). Escondido: el motor sigue trabajando
 // igual (recomendaciones, Zonas, Radar, Ruti), pero sin robots, estados de agentes ni animaciones.
@@ -513,8 +513,11 @@ export function initSwarm() {
     scheduleSwarm(0);
   });
   // Próximos trenes: horarios al día (descarga como mucho cada 30 min) y minutos que faltan, cada minuto
+  // y retrasos/cancelaciones en tiempo real de Renfe (por nuestro servidor), cada 2 min con el Inicio a la vista
+  const onHome = () => document.visibilityState === 'visible' && !!document.querySelector('#v-in.on');
   loadDatos().then(paintTrains);
-  setInterval(() => { if (document.visibilityState === 'visible') { paintTrains(); loadDatos().then(paintTrains); } }, 6e4);
+  refreshLive().then((n) => { if (n) paintTrains(); });
+  setInterval(() => { if (document.visibilityState === 'visible') { paintTrains(); loadDatos().then(paintTrains); if (onHome()) refreshLive().then((n) => { if (n) paintTrains(); }); } }, 6e4);
   // Zonas: con la app abierta y datos localizados, la predicción se renueva cada media hora (sin repetir si no cambia)
   setInterval(() => { if (typeof document !== 'undefined' && document.visibilityState === 'visible' && !swarmPaused()) scheduleSwarm(0); }, 5 * 6e4);
   onClick('#enrun', () => { runSwarmNow({ reason: 'pedido desde el panel' }); });

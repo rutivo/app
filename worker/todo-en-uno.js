@@ -737,6 +737,8 @@ var CACHE_SECONDS = 300;
 var POS_SECONDS = 30;
 var ADSB = ["https://api.adsb.lol/v2/hex/", "https://api.airplanes.live/v2/hex/"];
 var ADB = "https://aerodatabox.p.rapidapi.com";
+var RENFE_RT = "https://gtfsrt.renfe.com/trip_updates_LD.json";
+var TRAIN_SECONDS = 60;
 var SECURITY = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -746,7 +748,7 @@ var SECURITY = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
 };
 var json = (body, status, headers) => new Response(JSON.stringify(body), { status, headers: { ...SECURITY, ...headers, "content-type": "application/json; charset=utf-8" } });
-var LIMITS2 = { flight: 40, pos: 400, avisos: 120, flightAll: 250 };
+var LIMITS2 = { flight: 40, pos: 400, avisos: 120, flightAll: 250, trenes: 120 };
 var GLOBAL = { headers: new Headers({ "CF-Connecting-IP": "todos" }) };
 async function allowed(cache, request, kind, ctx) {
   const ip = request.headers.get("CF-Connecting-IP") || "x";
@@ -756,6 +758,23 @@ async function allowed(cache, request, kind, ctx) {
   if (n >= LIMITS2[kind]) return false;
   ctx.waitUntil(cache.put(key, new Response(String(n + 1), { headers: { "cache-control": "max-age=3600" } })));
   return true;
+}
+function trainLive(feed, stop) {
+  const t = {};
+  for (const e of feed && Array.isArray(feed.entity) ? feed.entity : []) {
+    const u = e && e.tripUpdate;
+    if (!u || !u.trip || typeof u.trip.tripId !== "string") continue;
+    const id = u.trip.tripId.slice(0, 40);
+    if (u.trip.scheduleRelationship === "CANCELED") {
+      t[id] = { c: 1 };
+      continue;
+    }
+    const sts = Array.isArray(u.stopTimeUpdate) ? u.stopTimeUpdate : [];
+    const st = sts.find((x) => x && x.stopId === stop) || sts[0];
+    const delay = st && st.arrival && st.arrival.delay !== void 0 ? Number(st.arrival.delay) : Number(u.delay);
+    if (Number.isFinite(delay) && delay >= 60 && delay < 86400) t[id] = { d: Math.round(delay / 60) };
+  }
+  return t;
 }
 function nearDate(d) {
   const t = Date.parse(d + "T12:00:00Z");
@@ -926,6 +945,25 @@ var vuelos_default = {
       return json(await r.json(), 200, { ...cors, "Cache-Control": "no-store" });
     }
     if (request.method !== "GET") return json({ error: "method" }, 405, cors);
+    if (url.pathname === "/trenes") {
+      const stop = url.searchParams.get("stop") || "54413";
+      if (!/^\d{5}$/.test(stop)) return json({ error: "bad_request" }, 400, cors);
+      const key = new Request("https://cache.rutivo/trenes/" + stop);
+      const got = await cache.match(key);
+      if (got) return json(await got.json(), 200, { ...cors, "x-cache": "hit" });
+      if (!await allowed(cache, request, "trenes", ctx)) return json({ error: "too_many" }, 429, cors);
+      let feed;
+      try {
+        const r = await fetch(RENFE_RT, { headers: { accept: "application/json" } });
+        if (!r.ok) throw new Error("renfe");
+        feed = await r.json();
+      } catch {
+        return json({ error: "upstream" }, 502, cors);
+      }
+      const body2 = { at: (/* @__PURE__ */ new Date()).toISOString(), t: trainLive(feed, stop) };
+      ctx.waitUntil(cache.put(key, new Response(JSON.stringify(body2), { headers: { "cache-control": "max-age=" + TRAIN_SECONDS } })));
+      return json(body2, 200, { ...cors, "x-cache": "miss" });
+    }
     if (url.pathname === "/pos") {
       const hex2 = (url.searchParams.get("hex") || "").toLowerCase();
       if (!/^[0-9a-f]{6}$/.test(hex2)) return json({ error: "bad_request" }, 400, cors);
@@ -957,5 +995,6 @@ export {
   captureHex,
   vuelos_default as default,
   flightFor,
-  simplify
+  simplify,
+  trainLive
 };

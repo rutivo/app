@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyRealtime, trainList } from '../scripts/datos-malaga.mjs';
-import { ADIF_MZ, nextTrains, trainsCardHTML } from '../js/trenes.js';
+import { ADIF_MZ, liveFresh, nextTrains, trainsCardHTML } from '../js/trenes.js';
+import { trainLive } from '../worker/vuelos.js';
 
 const GT = {
   'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nS1,1,1,1,1,1,1,1,20261201,20261231\n',
@@ -63,4 +64,32 @@ test('con retraso, el orden es el de la llegada real', () => {
     { f: '2026-12-18', h: '10:30', o: 'Sevilla', t: 'REGIONAL' },
   ] } };
   assert.deepEqual(nextTrains(d, Date.parse('2026-12-18T10:00:00+01:00')).map((x) => x.t), ['Regional', 'AVE']);
+});
+
+test('servidor /trenes: de todo el tiempo real de Renfe, solo cancelaciones y retrasos (en la estación pedida)', () => {
+  const feed = { entity: [
+    { tripUpdate: { trip: { tripId: 'A', scheduleRelationship: 'CANCELED' } } },
+    { tripUpdate: { trip: { tripId: 'B' }, stopTimeUpdate: [{ stopId: '60000', arrival: { delay: 300 } }, { stopId: '54413', arrival: { delay: 720 } }] } },
+    { tripUpdate: { trip: { tripId: 'C' }, delay: 30 } }, // medio minuto: a su hora
+    { tripUpdate: { trip: { tripId: 'D' }, delay: 600 } },
+    { tripUpdate: null }, { nada: 1 },
+  ] };
+  assert.deepEqual(trainLive(feed, '54413'), { A: { c: 1 }, B: { d: 12 }, D: { d: 10 } });
+  assert.deepEqual(trainLive(null, '54413'), {});
+});
+
+test('en la app: el tiempo real (si es reciente) manda sobre lo guardado; viejo, no se usa', () => {
+  const d = { llegadas: { lista: [
+    { f: '2026-12-18', h: '10:26', o: 'Madrid', t: 'AVE', id: 'T1', d: 30 }, // retraso viejo del recolector
+    { f: '2026-12-18', h: '10:40', o: 'Sevilla', t: 'AVANT', id: 'T2' },
+    { f: '2026-12-19', h: '10:40', o: 'Sevilla', t: 'AVANT', id: 'T2' }, // mismo tren, otro día
+  ] } };
+  const now = Date.parse('2026-12-18T10:00:00+01:00');
+  const live = { at: new Date(now - 6e4).toISOString(), t: { T2: { d: 5 } } };
+  const n = nextTrains(d, now, 4, live);
+  assert.deepEqual(n.map((x) => [x.h, x.d, x.mins]), [['10:26', 0, 26], ['10:40', 5, 45], ['10:40', 0, 1480]], 'T1 ya va a su hora; T2 de hoy +5; el de mañana, sin tocar');
+  assert.match(trainsCardHTML(d, now, live), /en tiempo real · 18\/12, 09:59/);
+  const old = { at: new Date(now - 20 * 6e4).toISOString(), t: {} };
+  assert.equal(liveFresh(old, now), false);
+  assert.equal(nextTrains(d, now, 4, old).find((x) => x.t === 'AVE').d, 30, 'tiempo real viejo: se queda lo guardado');
 });
