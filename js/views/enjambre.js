@@ -512,12 +512,14 @@ export function initSwarm() {
     paintOps();
     scheduleSwarm(0);
   });
-  // Próximos trenes: horarios al día (descarga como mucho cada 30 min) y minutos que faltan, cada minuto
+  // Próximos trenes: los minutos que faltan se repintan cada minuto
   // y retrasos/cancelaciones en tiempo real de Renfe (por nuestro servidor), cada 2 min con el Inicio a la vista
   const onHome = () => document.visibilityState === 'visible' && !!document.querySelector('#v-in.on');
   loadDatos().then(paintTrains);
   refreshLive().then((n) => { if (n) paintTrains(); });
-  setInterval(() => { if (document.visibilityState === 'visible') { paintTrains(); loadDatos().then(paintTrains); if (onHome()) refreshLive().then((n) => { if (n) paintTrains(); }); } }, 6e4);
+  setInterval(() => { if (document.visibilityState === 'visible') { paintTrains(); if (onHome()) refreshLive().then((n) => { if (n) paintTrains(); }); } }, 6e4);
+  // Horarios: al abrir y al volver a la app (como mucho cada 30 min), no cada minuto
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadDatos().then(paintTrains); });
   // Zonas: con la app abierta y datos localizados, la predicción se renueva cada media hora (sin repetir si no cambia)
   setInterval(() => { if (typeof document !== 'undefined' && document.visibilityState === 'visible' && !swarmPaused()) scheduleSwarm(0); }, 5 * 6e4);
   onClick('#enrun', () => { runSwarmNow({ reason: 'pedido desde el panel' }); });

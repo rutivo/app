@@ -34,7 +34,7 @@ function data() {
 
     // En A: Panel → Radar → Analista → «Lo aplico» en el primer consejo que lo permita
     for (const b of await A.page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
-    await A.page.click('#enj');
+    await A.page.click('#enj .enj-rec'); // (los «Próximos trenes» no abren nada)
     await A.page.click('[data-entab="analisis"]');
     await A.page.click('[data-rdsec="ana"]');
     await A.page.waitForSelector('[data-rdrec="aplico"]', { timeout: 10000 });
