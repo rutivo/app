@@ -76,3 +76,9 @@ test('gasolinera que no es de una marca conocida: se toma su nombre del ticket',
   assert.equal(parseFuelReceipt('Plenergy Torremolinos\nTOTAL 30,00').station, 'Plenergy');
   assert.equal(parseFuelReceipt('Gasolinera\n12,00 €').station, ''); // la palabra sola no es un nombre
 });
+
+test('los datos del cliente de una factura (su nombre) nunca se toman por la gasolinera', () => {
+  assert.equal(parseFuelReceipt('Nombre Juan Perez Ruiz\nNIF 12345678Z\nTOTAL 53,50 €').station, '');
+  assert.equal(parseFuelReceipt('CARBURANTES DEL SUR S.L.\nDATOS DEL CLIENTE\nNombre: Juan Perez\nTOTAL 53,50').station, 'Carburantes del Sur');
+  assert.equal(parseFuelReceipt('FACTURA\nCLIENTE: TAXI COSTA\nSIN PLOMO 95  34,99  1,529  53,50\nTOTAL 53,50').liters, 34.99);
+});

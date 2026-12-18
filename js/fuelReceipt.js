@@ -5,7 +5,7 @@ const BRANDS = ['REPSOL', 'CEPSA', 'MOEVE', 'BP', 'SHELL', 'GALP', 'PETRONOR', '
   'ESCLATOIL', 'BONAREA', 'VALCARCE', 'LECLERC', 'MAKRO', 'COSTCO', 'ZOLOIL', 'AGLA', 'ENI', 'GASOLINERAS LOW COST', 'IBERDROLA',
   'ENDESA', 'TESLA', 'ZUNDER', 'IONITY', 'WENEA', 'ELECTROMAPS', 'SIMON'];
 // Líneas que no son el nombre de la gasolinera
-const NOT_NAME = /FACTURA|TICKET|SIMPLIFICADA|FECHA|HORA|CIF|NIF|N\.?I\.?F|TEL[EÉ]?F|TLF|C\/|CALLE|AVDA|AVENIDA|CTRA|CARRETERA|POL[IÍ]GONO|C\.?P\.?\s|WWW|HTTP|@|GRACIAS|BIENVENIDO|SURTIDOR|OPERACI[OÓ]N|TERMINAL|COPIA|TOTAL|IMPORTE|GAS[OÓ]LEO|GASOIL|DI[EÉ]SEL|SIN PLOMO|^GASOLINERA\s*$|^ESTACI[OÓ]N DE SERVICIO\s*$/;
+const NOT_NAME = /FACTURA|TICKET|SIMPLIFICADA|FECHA|HORA|CIF|NIF|N\.?I\.?F|TEL[EÉ]?F|TLF|C\/|CALLE|AVDA|AVENIDA|CTRA|CARRETERA|POL[IÍ]GONO|C\.?P\.?\s|WWW|HTTP|@|GRACIAS|BIENVENIDO|SURTIDOR|OPERACI[OÓ]N|TERMINAL|COPIA|NOMBRE|CLIENTE|RAZ[OÓ]N SOCIAL|DESTINATARIO|TITULAR|D\.?N\.?I|N\.?I\.?E|DOMICILIO|DIRECCI[OÓ]N|POBLACI[OÓ]N|PROVINCIA|MATR[IÍ]CULA|VEH[IÍ]CULO|CONDUCTOR|TARJETA|N[ºª°]|NUM\.|PAGINA|P[AÁ]GINA|TOTAL|IMPORTE|GAS[OÓ]LEO|GASOIL|DI[EÉ]SEL|SIN PLOMO|^GASOLINERA\s*$|^ESTACI[OÓ]N DE SERVICIO\s*$/;
 
 /** "1.234,56" / "45,30" / "45.30" → número. */
 function num(str) {
@@ -52,7 +52,9 @@ export function parseFuelReceipt(text) {
     if (price) {
       const guess = amount / price;
       // si el ticket trae un número que cuadra con esa cuenta, se usa tal cual
-      const near = [...up.join('\n').matchAll(new RegExp(QTY, 'g'))].map((m) => num(m[1])).find((n) => okL(n) && Math.abs(n - guess) <= 0.05);
+      const nums = [...up.join('\n').matchAll(new RegExp(QTY, 'g'))].map((m) => num(m[1])).filter((n) => okL(n) && n !== price);
+      // con IVA o sin él (en algunas facturas el precio por litro va sin IVA)
+      const near = nums.find((n) => Math.abs(n - guess) <= 0.05) ?? nums.find((n) => Math.abs(n - guess / 1.21) <= 0.05);
       liters = near ?? (okL(guess) ? Math.round(guess * 100) / 100 : null);
     }
   }
@@ -63,7 +65,8 @@ export function parseFuelReceipt(text) {
   if (!station) {
     // «E.S. Los Álamos», «Estación de servicio El Pinar»… o, si no, el nombre de la primera línea del ticket
     const es = lines.find((l) => /^\s*(E\.\s?S\.?|EE\.?\s?SS\.?|ESTACI[OÓ]N DE SERVICIO|[AÁ]REA DE SERVICIO|GASOLINERA)\s+\S/i.test(l));
-    const first = lines.slice(0, 4).find((l) => {
+    const cut = lines.findIndex((l) => /CLIENTE|NOMBRE|RAZ[OÓ]N SOCIAL|DESTINATARIO/i.test(l));
+    const first = lines.slice(0, cut >= 0 ? Math.min(4, cut) : 4).find((l) => {
       const u = l.toUpperCase();
       return !NOT_NAME.test(u) && (u.match(/[A-ZÁÉÍÓÚÑ]/g) || []).length >= 4 && (u.match(/\d/g) || []).length <= 2;
     });

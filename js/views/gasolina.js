@@ -7,7 +7,7 @@ import { parseFuelReceipt } from '../fuelReceipt.js';
 import { S, getPhotoLocal, removePhotoLocal, save, savePhotoLocal } from '../store.js';
 import { cap, esc, eur, fd, sum, today, uid } from '../utils.js';
 import { fuelPdf } from './fuelPdf.js';
-import { firstPageCanvas } from '../pdfLib.js';
+import { firstPageCanvas, pdfText } from '../pdfLib.js';
 import { tagNew } from '../turno.js';
 
 const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
@@ -78,13 +78,19 @@ async function readReceipt(file) {
   const status = (t) => { if (run === ocrRun) $('#ocr').textContent = t; };
   status('🔎 Leyendo el ticket… (la primera vez tarda un poco más)');
   try {
-    await loadScript(TESSERACT);
-    const source = file.type === 'application/pdf' ? await pdfToImage(file) : await imageForOcr(file);
-    const worker = await window.Tesseract.createWorker('spa', 1, { langPath: TESSERACT_LANG });
-    const { data } = await worker.recognize(source);
-    await worker.terminate();
+    const pdf = file.type === 'application/pdf';
+    // Factura digital en PDF: su texto va dentro (exacto, sin leer una foto). Si no lo trae (escaneado), OCR.
+    let text = pdf ? await pdfText(file).catch(() => '') : '';
+    if ((text.match(/[A-Za-z0-9]/g) || []).length < 30) {
+      await loadScript(TESSERACT);
+      const source = pdf ? (await firstPageCanvas(file, 1600)) : await imageForOcr(file);
+      const worker = await window.Tesseract.createWorker('spa', 1, { langPath: TESSERACT_LANG });
+      const { data } = await worker.recognize(source);
+      await worker.terminate();
+      text = data.text;
+    }
     if (run !== ocrRun) return;
-    const r = parseFuelReceipt(data.text);
+    const r = parseFuelReceipt(text);
     const found = [];
     if (r.amount) { $('#gi').value = r.amount; found.push(eur(r.amount)); }
     if (r.liters) { $('#gl').value = r.liters; found.push(String(r.liters).replace('.', ',') + ' ' + fuelUnit(r.fuel)); }
