@@ -71,7 +71,7 @@ const DATA_KEYS = ['mov', 'srv', 'gas', 'jor', 'fac'];
     ok('1 · el Panel es solo de servicios (sin botón Radar)', await page.isVisible('#panel') && !(await page.$('[data-pav]')) && (await page.textContent('#v-pa h1')) === 'Panel Transfer');
     // El Radar vive ahora en el enjambre: Caja → mini-enjambre → pestaña Análisis
     await page.click('.tabs button[data-v="in"]');
-    await page.click('#enj');
+    await page.click('#enj .enj-rec'); // (los «Próximos trenes» no abren nada)
     await page.click('[data-entab="analisis"]');
     await page.waitForSelector('.rd-kpis');
     ok('2 · Enjambre → Análisis: el Radar completo (cuatro apartados con Mi mejor jornada, y cuatro periodos)', /Tu análisis/.test(await page.textContent('#radar')) && !/enjambre/i.test(await page.textContent('#radar .rd-top')) && (await page.$$('[data-rdsec]')).length === 4 && (await page.$$('[data-rdrange]')).length === 4);
