@@ -50,3 +50,29 @@ test('GLP (autogás) y carga eléctrica (con sus kWh)', () => {
   const ev = parseFuelReceipt('IBERDROLA\nRECARGA VEHICULO ELECTRICO\nENERGIA 32,40 kWh\nTOTAL 14,26 €');
   assert.deepEqual([ev.fuel, ev.liters, ev.amount], ['electrica', 32.4, 14.26]);
 });
+
+test('litros con 3 decimales (lo normal en los surtidores) y sin confundirlos con el precio por litro', () => {
+  const t = `E.S. LOS ALAMOS S.L.
+C/ Real 3, Malaga
+NIF B29000000
+DIESEL E+   32,456 L   1,459 €/L
+TOTAL 47,35 €`;
+  const r = parseFuelReceipt(t);
+  assert.deepEqual([r.amount, r.liters, r.station, r.fuel], [47.35, 32.456, 'E.S. Los Alamos', 'diesel']);
+  assert.equal(parseFuelReceipt('PRECIO 1,459 EUR/L\nLitros: 25,300\nTOTAL 36,91').liters, 25.3);
+  assert.equal(parseFuelReceipt('CANTIDAD (L) 40,12\nTOTAL 60,00').liters, 40.12);
+  assert.equal(parseFuelReceipt('GASOLEO A 30,000 LTS\nTOTAL 45,00').liters, 30);
+});
+
+test('sin «L» escrita: litros = importe ÷ precio por litro', () => {
+  assert.equal(parseFuelReceipt('GASOLEO A\n32,456 x 1,459\nTOTAL 47,35').liters, 32.456); // el número que cuadra
+  assert.equal(parseFuelReceipt('Sin plomo 95\nPrecio 1,529 EUR/L\nTOTAL 40,00 EUR').liters, 26.16); // calculado
+  assert.equal(parseFuelReceipt('TOTAL 40,00 EUR').liters, null); // sin precio, no se inventa
+});
+
+test('gasolinera que no es de una marca conocida: se toma su nombre del ticket', () => {
+  assert.equal(parseFuelReceipt('ESTACION DE SERVICIO EL PINAR\nNIF B29000000\nTOTAL 40,00').station, 'Estacion de Servicio El Pinar');
+  assert.equal(parseFuelReceipt('FACTURA SIMPLIFICADA\nCARBURANTES DEL SUR SL\nC/ Mar 2\nTOTAL 40,00').station, 'Carburantes del Sur');
+  assert.equal(parseFuelReceipt('Plenergy Torremolinos\nTOTAL 30,00').station, 'Plenergy');
+  assert.equal(parseFuelReceipt('Gasolinera\n12,00 €').station, ''); // la palabra sola no es un nombre
+});
