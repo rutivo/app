@@ -80,6 +80,33 @@ export function shiftOf(state, m, now = new Date()) {
   return same ? shiftKey(same) : null;
 }
 
+/**
+ * Día de trabajo de un apunte: el del turno al que pertenece. Un cobro a las 00:30 de un turno que
+ * empezó ayer cuenta en AYER (no en el «Hoy» del día siguiente), aunque conserve su fecha real
+ * (la que vale para facturas, trimestres e informes por fecha).
+ */
+export function workDay(state, m, now = new Date()) {
+  if (!m || !m.f) return m && m.f;
+  const k = shiftOf(state, m, now);
+  if (!k) return m.f;
+  const j = (state.jor || []).find((x) => x && shiftKey(x) === k);
+  return j && j.f && j.f < m.f ? j.f : m.f;
+}
+
+/** Los apuntes que cuentan en el día de trabajo `day` (los de madrugada de su turno incluidos). */
+export function onWorkDay(state, day, now = new Date()) {
+  const next = addDays(day, 1);
+  return (state.mov || []).filter((m) => m && (m.f === day || m.f === next) && workDay(state, m, now) === day);
+}
+
+/** Los apuntes con la fecha cambiada a su día de trabajo (copias; los demás, tal cual). */
+export function byWorkDay(state, now = new Date()) {
+  return (state.mov || []).map((m) => {
+    const d = m && m.f ? workDay(state, m, now) : null;
+    return d && d !== m.f ? { ...m, f: d } : m;
+  });
+}
+
 /** Los apuntes del turno (de su día y, si cruza la medianoche, los de madrugada). */
 export function shiftMovements(state, j, now = new Date()) {
   const k = shiftKey(j);

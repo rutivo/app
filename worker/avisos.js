@@ -8,6 +8,7 @@
 
 import { sendPush } from './push.js';
 import { flightFor } from './vuelos.js';
+import { quotaRequest } from './ia.js';
 
 const MAX_ALARMS = 40;
 const MAX_FLIGHTS = 12; // avisos que siguen un vuelo, por móvil
@@ -108,6 +109,8 @@ export class Avisos {
   }
 
   async fetch(request) {
+    // Cupos del asistente con Gemini (este mismo tipo de «despertador», con otro nombre: ia:…)
+    if (new URL(request.url).pathname === '/cuota') return new Response(JSON.stringify(await quotaRequest(this.state.storage, await request.json())));
     const { sub, alarms, tz, test, off } = await request.json();
     if (off) {
       await this.state.storage.deleteAll();

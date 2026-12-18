@@ -104,6 +104,15 @@ function render(data) {
 
   // Conductor y coche
   const who = el('section', 'card first');
+  if (data.vh) {
+    // La foto del coche del conductor (de Rutivo Garage), para reconocerlo al llegar
+    const im = el('img', 'carph');
+    im.src = 'img/garage/' + data.vh + '.webp';
+    im.alt = data.c || '';
+    im.decoding = 'async';
+    im.onerror = () => im.remove();
+    who.appendChild(im);
+  }
   const dr = el('div', 'dr');
   dr.appendChild(el('div', 'av', (data.d || '🚖').charAt(0).toUpperCase()));
   const info = el('div');

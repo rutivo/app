@@ -46,7 +46,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     const before = await money();
 
     // 1 · Pestaña Zonas dentro del centro de operaciones (sin botones nuevos en la Caja)
-    await page.click('#enj');
+    await page.click('#enj .enj-rec'); // (los «Próximos trenes» no abren nada)
     await page.click('[data-entab="zonas"]');
     await page.waitForSelector('#znask');
     const one = await page.evaluate(() => ({ strip: !!document.querySelector('#znag'), nodes: document.querySelectorAll('#enjops .en-graph .en-n').length }));
@@ -104,7 +104,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.evaluate(async () => (await import('/js/views/asistente.js')).closeAssistant());
     await ctx.setOffline(true);
     await page.click('.tabs button[data-v="in"]'); // Rutivo Predict está en Inicio
-    await page.click('#enj');
+    await page.click('#enj .enj-rec'); // (los «Próximos trenes» no abren nada)
     await page.click('[data-entab="zonas"]');
     await page.click('#znask');
     await page.waitForFunction(() => /Estación María Zambrano|Quédate/.test((document.querySelector('#znfinal') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});

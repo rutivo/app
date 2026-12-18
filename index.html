@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <!-- Seguridad: solo se ejecuta código de la propia app y de las VERSIONES EXACTAS de Firebase y del lector
        de tickets (Tesseract). Si actualizas una librería o añades un servicio externo, cambia su dirección aquí. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/ 'wasm-unsafe-eval' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; connect-src 'self' data: blob: https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://cdn.jsdelivr.net/npm/ https://rutivo-vuelos.pokeboostmlg.workers.dev https://api.adsbdb.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://raw.githubusercontent.com/rutivo/app/datos/ https://huggingface.co https://*.huggingface.co https://*.hf.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/; frame-src https://rutivo-a8890.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.1.1/ https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/ 'wasm-unsafe-eval' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; connect-src 'self' data: blob: wss://generativelanguage.googleapis.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://cdn.jsdelivr.net/npm/ https://rutivo-vuelos.pokeboostmlg.workers.dev https://api.adsbdb.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://raw.githubusercontent.com/rutivo/app/datos/ https://huggingface.co https://*.huggingface.co https://*.hf.co https://nominatim.openstreetmap.org https://router.project-osrm.org https://content-firebaseappcheck.googleapis.com https://www.google.com/recaptcha/; frame-src https://rutivo-a8890.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; manifest-src 'self'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Rutivo</title>
@@ -13,6 +13,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#1d5fe0">
+  <meta name="description" content="Rutivo: caja diaria, turnos, servicios y vuelos, facturas y un asistente por voz para taxistas, VTC y transfers. Gratis durante la fase beta.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rutivo">
+  <meta property="og:title" content="Rutivo · La app para taxistas y VTC">
+  <meta property="og:description" content="Tu caja, tus servicios y tu coche. Todo en control. Gratis durante la fase beta.">
+  <meta property="og:url" content="https://rutivo.es/">
+  <meta property="og:image" content="https://rutivo.es/img/web/compartir2.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Rutivo, la app para taxistas y VTC">
+  <meta name="twitter:card" content="summary_large_image">
+  <script src="js/portada.js"></script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="css/styles.css">
@@ -266,6 +278,7 @@
       <button type="button" data-mas="prv"><span>🏨</span><b>Proveedores</b><small>Agencias y hoteles con sus datos fiscales</small></button>
       <button type="button" data-mas="cu"><span>👤</span><b>Mi cuenta</b><small>Aspecto, idioma y avisos</small></button>
       <button type="button" data-mas="seg"><span>🔒</span><b>Seguridad</b><small>Clave, Face ID o huella</small></button>
+      <button type="button" data-garaje><span>🚗</span><b>Rutivo Garage</b><small>Tu coche (taxi o VTC), su foto y la matrícula</small></button>
       <button type="button" data-mas="logo"><span>🎨</span><b>Mi logo</b><small>Icono, colores e imagen</small></button>
       <button type="button" data-mas="bk"><span>💾</span><b>Copia de seguridad</b><small>Guardar y restaurar tus datos</small></button>
       <button type="button" data-mas="cmd"><span>⚡</span><b>Comandos</b><small>Atajos que le enseñas al asistente</small></button>

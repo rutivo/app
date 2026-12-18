@@ -145,10 +145,12 @@ const ok = (n, c, extra = '') => { res.push(!!c); console.log((c ? 'PASS ' : 'FA
     });
     let h = await hear();
     ok('12 · sin haber tocado nunca la app, el iPhone no deja: avisa (no se cuelga)', h.startsWith('no oye (DeafMicError'), h);
+    // Con «Oye Rutivo» encendido (escucha siempre): un toque cualquiera prepara el micro. Apagado, solo el asistente (ver musica.e2e.cjs)
+    await p3.evaluate(async () => { (await import('/js/microfono.js')).setAnyTapUnlock(true); });
     await p3.mouse.click(200, 400); // un toque cualquiera en la app
     await p3.waitForTimeout(1200);
     h = await hear(); // «Oye Rutivo» escuchando él solo, fuera del toque
-    ok('13 · tras un toque cualquiera, «Oye Rutivo» oye sin tocar nada más (antes: solo dentro del asistente)', h === 'oye', h);
+    ok('13 · con «Oye Rutivo» encendido, tras un toque cualquiera oye sin tocar nada más', h === 'oye', h);
     h = await hear();
     ok('14 · y sigue oyendo después (cerrar y abrir el micro no lo vuelve a bloquear)', h === 'oye', h);
     ok('15 · sin errores', !errs3.length, errs3.join(' | '));

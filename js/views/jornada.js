@@ -3,7 +3,7 @@ import { $, bottomSheet, downloadBlob, saveFile, toast } from '../dom.js';
 import { compareDay, dayStats, formatHours, shiftReport, splitDay } from '../jornada.js';
 import { accentColor } from '../logo.js';
 import { S, save } from '../store.js';
-import { eur, fd, today, uid } from '../utils.js';
+import { esc, eur, fd, today, uid } from '../utils.js';
 import { openShift, shiftStats } from '../turno.js';
 
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -13,7 +13,11 @@ const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart
 let rerenderAll = () => {};
 // El día que se enseña: el elegido. Pero si es HOY y sigue abierto el turno que empezó ayer
 // (p. ej. de 20:00 a 02:00), se enseña ESE turno: el cambio de fecha no lo reinicia.
-const day = () => { const d = $('#dia').value; const o = openShift(S); return d === today() && o && o.f !== d ? o.f : d; };
+// Al «Finalizar turno» desde el Inicio sin los km del final: se enseña ESE turno hasta apuntarlos.
+let endKmFor = null;
+/** El turno `d` acaba de pararse: Mi jornada lo enseña y, al poner los km del final, sale su resumen. */
+export function askEndKm(d) { endKmFor = d; const b = $('#jor'); if (b) b.dataset.day = ''; } // se redibuja: cambia el título
+const day = () => { const d = $('#dia').value; if (d === today() && endKmFor && endKmFor !== d) return endKmFor; const o = openShift(S); return d === today() && o && o.f !== d ? o.f : d; };
 /** Cifras de la jornada `d`: si tiene hora de empezar, las de su TURNO (aunque cruce la medianoche); si no, las del día. */
 function statsFor(d) {
   // Lo escrito en pantalla si es ESTA jornada la que se ve; si no (p. ej. al finalizar desde el Inicio), la guardada
@@ -108,10 +112,10 @@ export function renderJornada() {
   }
   box.dataset.day = d;
   box.innerHTML =
-    '<div class="jor-head"><b>🚖 Mi jornada</b><span class="mut">' + (d === today() ? 'Hoy' : d !== $('#dia').value ? '🌙 Turno de ayer · sigue abierto' : fd(d)) + '</span></div>' +
+    '<div class="jor-head"><b>🚖 Mi jornada</b><span class="mut">' + (d === today() ? 'Hoy' : d !== $('#dia').value ? (openShift(S) ? '🌙 Turno de ayer · sigue abierto' : '🌙 Turno de ayer') : fd(d)) + '</span></div>' +
     '<div class="row">' +
-    '<div><label class="f" for="jki">Km al empezar</label><input id="jki" type="number" inputmode="numeric" min="0" step="1" value="' + (j.ki ?? '') + '"></div>' +
-    '<div><label class="f" for="jkf">Km al terminar</label><input id="jkf" type="number" inputmode="numeric" min="0" step="1" value="' + (j.kf ?? '') + '"></div></div>' +
+    '<div><label class="f" for="jki">Km al empezar</label><input id="jki" type="number" inputmode="numeric" min="0" step="1" value="' + esc(j.ki ?? '') + '"></div>' +
+    '<div><label class="f" for="jkf">Km al terminar</label><input id="jkf" type="number" inputmode="numeric" min="0" step="1" value="' + esc(j.kf ?? '') + '"></div></div>' +
     '<div class="row">' +
     '<div><label class="f" for="jhi">Empecé</label><div class="tm"><input id="jhi" type="time"><button type="button" class="sec" id="jhin">Ahora</button></div></div>' +
     '<div><label class="f" for="jhf">Terminé</label><div class="tm"><input id="jhf" type="time"><button type="button" class="sec" id="jhfn">Ahora</button></div></div></div>' +
@@ -128,6 +132,9 @@ export function renderJornada() {
   $('#jhf').value = j.hf || '';
 
   const store = () => {
+    // Casillas de otra jornada ya quitadas de la pantalla (p. ej. al cambiar de día): no guardan nada,
+    // que leerían las casillas nuevas y pisarían esta jornada con valores ajenos o vacíos.
+    if (box.dataset.day !== d) return;
     const v = inputs();
     if (v.ki !== '' && v.kf !== '' && +v.kf <= +v.ki) {
       toast('Los km al terminar deben ser mayores que al empezar.');
@@ -146,6 +153,15 @@ export function renderJornada() {
     $('#' + id).oninput = () => { if ($('#' + id).value === '' && differs(id)) store(); else renderStats(); };
     $('#' + id).onblur = () => { if (differs(id)) store(); };
   }
+  // Km del final de un turno recién parado: guardados y válidos → resumen del turno
+  $('#jkf').onchange = () => {
+    store();
+    const j = jorOf(d) || {};
+    if (endKmFor !== d || j.kf === undefined || (j.ki !== undefined && j.kf <= j.ki)) return;
+    endKmFor = null;
+    rerenderAll();
+    closeDay(d);
+  };
   $('#jhin').onclick = () => {
     $('#jhi').value = nowHM();
     store();

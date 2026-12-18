@@ -10,6 +10,7 @@ import { $, bottomSheet, confirmTapTimed, onClick, toast } from '../dom.js';
 import { S } from '../store.js';
 import { esc, eur, fd, today } from '../utils.js';
 import { applyWorkerPerms, cacheInvites, cacheMembers } from './selector.js';
+import { waitsConsent } from '../perfil.js';
 import { TEAM_PERIODS, cleanWorker, inviteFromHash, inviteUrl, newInviteCode, shardKeys, stepFor, teamRange, teamSeries, teamSummary } from '../equipo.js';
 
 const PENDING = 'equipoInv'; // invitación abierta en este móvil, pendiente de aceptar
@@ -110,7 +111,10 @@ function inviteCard() {
 function teamsCard() {
   if (!st.teams.length) return '';
   return st.teams.map((t) => '<div class="card"><b>🤝 Trabajas en el equipo de ' + esc(t.tn || 'tu titular') + '</b>' +
-    '<p class="mut">' + (t.on ? 'Tu titular ve tu caja y tus jornadas' + (t.pm && t.pm.apuntar ? ' y puede apuntar cobros y jornadas por ti (no borrar ni cambiar lo tuyo).' : ' (solo verlas).') + ' Lo demás es solo tuyo.' : 'Tu titular te tiene en pausa: ahora no ve tus datos.') + '</p>' +
+    '<p class="mut">' + (t.on ? 'Tu titular ve tu caja y tus jornadas' + (t.pm && t.pm.apuntar && t.ok ? ' y puede apuntar cobros y jornadas por ti (no borrar ni cambiar lo tuyo).' : ' (solo verlas).') + ' Lo demás es solo tuyo.' : 'Tu titular te tiene en pausa: ahora no ve tus datos.') + '</p>' +
+    (t.pm && t.pm.apuntar && !t.ok ? '<p><b>✍️ Tu titular te pide permiso para apuntar cobros y jornadas por ti.</b> Solo podrá añadir; lo tuyo no lo borra ni lo cambia. Puedes quitarlo cuando quieras.</p>' +
+      '<button type="button" data-eqok="' + esc(t.t) + '">✅ Permitir</button>' : '') +
+    (t.pm && t.pm.apuntar && t.ok ? '<button type="button" class="sec" data-eqno="' + esc(t.t) + '">Quitar permiso para apuntar por mí</button>' : '') +
     (t.on && t.pm && ['srv', 'fac', 'an'].some((k) => t.pm[k] === false) ? '<p class="mut">Tu titular ha ocultado: ' + [['srv', 'Servicios'], ['fac', 'Facturas'], ['an', 'Análisis']].filter(([k]) => t.pm[k] === false).map(([, l]) => l).join(', ') + '.</p>' : '') +
     '<button type="button" class="sec" data-eqsalir="' + esc(t.t) + '">Salir del equipo</button></div>').join('');
 }
@@ -254,7 +258,7 @@ function permsMember(m) {
   const pm = { apuntar: false, srv: true, fac: true, an: true, ...(m.pm || {}) };
   const sw = (k, t, sub) => '<label class="zn-sw"><input type="checkbox" data-pmk="' + k + '"' + (pm[k] ? ' checked' : '') + '><span><b>' + t + '</b><small>' + sub + '</small></span></label>';
   const sheet = bottomSheet('<h2>🔐 Permisos de ' + esc(fullName(m)) + '</h2>' +
-    sw('apuntar', 'Puedo apuntar por él', 'Desde el selector de usuario, apuntar cobros y jornadas en SU cuenta. Nunca borrar ni cambiar lo suyo. Él lo ve en su app.') +
+    sw('apuntar', 'Puedo apuntar por él', 'Desde el selector de usuario, apuntar cobros y jornadas en SU cuenta. Nunca borrar ni cambiar lo suyo. Él tiene que aceptarlo en su app (Equipo).' + (waitsConsent(m) ? ' <b>⏳ Aún no lo ha aceptado.</b>' : '')) +
     '<h3>Qué ve en su app</h3>' +
     sw('srv', 'Servicios y transfers', 'Panel Transfer, próximos y lista de servicios.') +
     sw('fac', 'Facturas', 'Crear y enviar facturas.') +
@@ -325,6 +329,16 @@ export function initEquipo(showView) {
   onClick('[data-eqsalir]', async (el) => {
     if (!confirmTapTimed(el, '¿Seguro? Toca otra vez para salir', 'Tu titular dejará de ver tus datos.')) return;
     try { await fb.leaveTeam(el.dataset.eqsalir); toast('Has salido del equipo.'); load(true); } catch { toast('No se pudo. Revisa la conexión.'); }
+  });
+  onClick('[data-eqok]', async (el) => {
+    el.disabled = true;
+    try { await fb.teamConsent(el.dataset.eqok, true); toast('✅ Listo: tu titular ya puede apuntar por ti.'); load(true); }
+    catch { el.disabled = false; toast('No se pudo guardar. Revisa la conexión (o faltan las reglas nuevas de Firebase).'); }
+  });
+  onClick('[data-eqno]', async (el) => {
+    if (!confirmTapTimed(el, '¿Seguro? Toca otra vez para quitarlo', 'Tu titular podrá ver, pero ya no apuntar por ti.')) return;
+    try { await fb.teamConsent(el.dataset.eqno, false); toast('Permiso quitado: tu titular ya no puede apuntar por ti.'); load(true); }
+    catch { toast('No se pudo. Revisa la conexión.'); }
   });
   onClick('[data-eqpm]', (el) => { const m = st.members.find((x) => x.uid === el.dataset.eqpm); if (m) permsMember(m); });
   onClick('[data-eqed]', (el) => { const m = st.members.find((x) => x.uid === el.dataset.eqed); if (m) editMember(m); });

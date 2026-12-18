@@ -50,7 +50,8 @@ test('las protecciones básicas siguen puestas', () => {
   assert.ok(!/allow (read|write)[^;]*: if true/.test(rules), 'ninguna regla abierta a todos');
   assert.match(rules, /function owner\(uid\)/, 'cada usuario solo lo suyo y con sesión válida');
   const worker = read('worker/vuelos.js');
-  assert.match(worker, /ALLOWED_ORIGINS = \['https:\/\/rutivo\.github\.io'\]/, 'el servidor solo responde a la app');
+  assert.match(worker, /ALLOWED_ORIGINS = \['https:\/\/rutivo\.github\.io', 'https:\/\/rutivo\.es', 'https:\/\/www\.rutivo\.es'\];/, 'el servidor solo responde a la app (su dirección de GitHub y rutivo.es)');
+  assert.match(read('worker/todo-en-uno.js'), /ALLOWED_ORIGINS = \["https:\/\/rutivo\.github\.io", "https:\/\/rutivo\.es", "https:\/\/www\.rutivo\.es"\];/, 'y el servidor completo, igual');
 });
 
 test('los enlaces externos no dejan a la otra web controlar la nuestra (noopener)', () => {

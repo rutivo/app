@@ -176,6 +176,22 @@ export function audioCtx() {
   return sharedCtx;
 }
 export const audioRunning = () => !!sharedCtx && sharedCtx.state === 'running';
+// Con «Oye Rutivo» encendido (escuchar siempre, lo enciende el conductor) cualquier toque vuelve a preparar el micro
+let anyTapUnlock = false;
+export const setAnyTapUnlock = (on) => { anyTapUnlock = !!on; };
+/**
+ * Suelta el audio al cerrar el asistente: el iPhone vuelve al modo normal y tu música (o CarPlay)
+ * puede seguir. La próxima vez que toques el asistente se vuelve a preparar.
+ */
+export function releaseAudio() {
+  // Del todo: micro apagado (sin él el iPhone no devuelve la música), audio de la app cerrado y modo normal.
+  // Si el micro o el audio siguen reservados, el iPhone (y CarPlay) no reanuda la música de otras apps.
+  stopShared(); users = 0;
+  try { if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel(); } catch { /* */ }
+  try { if (sharedCtx && sharedCtx.state !== 'closed') sharedCtx.close().catch(() => {}); } catch { /* */ }
+  sharedCtx = null; needReset = false;
+  try { if (typeof navigator !== 'undefined' && navigator.audioSession && navigator.audioSession.type !== 'auto') navigator.audioSession.type = 'auto'; } catch { /* navegador sin esta opción */ }
+}
 /** ¿Se quedó el audio interrumpido (o una escucha falló sin motivo)? Entonces el próximo toque lo rehace. */
 export const audioNeedsReset = () => needReset || (!!sharedCtx && sharedCtx.state === 'interrupted');
 /** Marca que el micro no funcionó bien (p. ej. «No te he oído» con el micro mudo): el próximo toque lo rehace. */
@@ -201,9 +217,12 @@ export function resetAudio() {
 }
 
 if (typeof document !== 'undefined') {
-  // Cualquier toque en la app desbloquea el audio (dentro del propio toque, como exige iPhone)
-  const unlock = () => {
+  // Solo un toque en el ASISTENTE (su logo o su pantalla) prepara el audio, dentro del propio toque como exige
+  // iPhone. Antes valía cualquier toque en la app, y eso paraba la música del móvil (también por CarPlay).
+  const unlock = (e) => {
     if (!(window.AudioContext || window.webkitAudioContext)) return;
+    const t = e && e.target;
+    if (!anyTapUnlock && (!t || typeof t.closest !== 'function' || !t.closest('#asisbtn, .siri'))) return;
     if (audioNeedsReset()) resetAudio(); // tras una interrupción (notificación, llamada…): de cero
     else if (!audioRunning()) audioCtx();
   };

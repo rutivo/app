@@ -405,3 +405,14 @@ test('gasolina: el asistente cuenta lo mismo que las gráficas (también la apun
   // 55 del ticket (su gasto en la caja) + 30 apuntados en la caja sin ticket = 85; litros solo de los tickets
   assert.match(ask('cuanto gasto en gasolina', st, NOW).text, /este mes: \*\*85,00\s€\*\* · 37 L · 1 ticket · 1,49\s€\/L/);
 });
+
+test('«suma el depósito, 25 con tarjeta»: es gasto de gasolina (antes se apuntaba como ingreso)', () => {
+  const st = { mov: [], srv: [], gas: [], jor: [], huc: [], prv: [], fac: [], cli: {}, cfg: {} };
+  for (const q of ['suma el depósito, 25 con tarjeta', 'he llenado el depósito 60 euros con tarjeta']) {
+    const r = ask(q, st, new Date(2026, 11, 13, 10));
+    assert.equal(r.action.item.t, 'out', q);
+    assert.equal(r.action.item.c, 'Gasolina', q);
+    assert.ok(r.action.gas, 'también a la pantalla de Combustible');
+  }
+  assert.equal(ask('apunta 30 de carrera en efectivo', st, new Date(2026, 11, 13, 10)).action.item.t, 'in', 'las carreras siguen siendo ingreso');
+});

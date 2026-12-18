@@ -39,14 +39,14 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
 
     // 1 · Mini-enjambre en la pantalla principal, con el resultado del análisis real
     await page.waitForFunction(() => /consejo/.test((document.querySelector('#enj .enj-line') || {}).textContent || ''), null, { timeout: 15000 });
-    const mini = await page.evaluate(() => { const r = document.querySelector('#enj').getBoundingClientRect(); return { h: r.height, nodes: document.querySelectorAll('#enj .cp-ring i').length, ruti: !!document.querySelector('#enj .enj-face .cp-face'), title: document.querySelector('#enj .enj-h b').textContent, kpis: document.querySelectorAll('#enj .enj-kpi span').length, go: document.querySelectorAll('#enj [data-enjgo]').length, rec: (document.querySelector('#enj .enj-rec') || {}).textContent || '' }; });
+    const mini = await page.evaluate(() => { const r = document.querySelector('#enj').getBoundingClientRect(); const tr = document.querySelector('#enj .enj-tr'); return { h: r.height - (tr ? tr.getBoundingClientRect().height + 8 : 0), nodes: document.querySelectorAll('#enj .cp-ring i').length, ruti: !!document.querySelector('#enj .enj-face .cp-face'), title: document.querySelector('#enj .enj-h b').textContent, kpis: document.querySelectorAll('#enj .enj-kpi span').length, go: document.querySelectorAll('#enj [data-enjgo]').length, rec: (document.querySelector('#enj .enj-rec') || {}).textContent || '' }; });
     ok('1 · inicio: Rutivo Predict compacto con Ruti y sus 8 agentes, recomendación, 2 cifras y 2 accesos', mini.ruti && mini.nodes === 8 && mini.title === 'RUTIVO PREDICT' && mini.kpis === 2 && mini.go === 2 && mini.rec.length > 5 && mini.h < 340, JSON.stringify(mini));
     await page.click('#enj [data-enjgo="zonas"]');
     ok('1b · «Mapa de zonas» abre directamente la pestaña Zonas', !!(await page.waitForSelector('#znask', { timeout: 5000 }).catch(() => null)));
     await page.click('#enjops [data-close]');
 
     // 2 · Centro de operaciones: estados y trabajo reales
-    await page.click('#enj');
+    await page.click('#enj .enj-rec'); // los «Próximos trenes» no abren nada (a propósito)
     await page.waitForSelector('#enjops .en-card');
     const cards = await page.$$eval('#enjops .en-card', (els) => els.map((e) => e.className));
     const done = cards.filter((c) => /terminado/.test(c)).length;
@@ -111,7 +111,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.reload();
     await page.waitForTimeout(1500);
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
-    await page.click('#enj');
+    await page.click('#enj .enj-rec'); // (los «Próximos trenes» no abren nada)
     await page.click('[data-entab="comandos"]');
     ok('15 · tras recargar, el comando sigue en Enjambre → Comandos', /resumen del turno/.test(await page.textContent('#enjops .en-body')));
 

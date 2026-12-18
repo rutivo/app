@@ -157,3 +157,15 @@ test('«Cliente recogido»: la página pasa al último paso (Recogido) y se guar
   assert.equal(linkRecord(d, '', PICKED).st, 'recogido');
   assert.equal('st' in linkRecord(d, ''), false, 'sin recoger: no se guarda estado');
 });
+
+test('foto del coche: solo una de Rutivo Garage (nunca la foto propia ni nombres raros)', async () => {
+  const { linkData, encodeLink, decodeLink, cleanLink } = await import('../js/enlace.js');
+  const s = { f: '2026-12-20', h: '10:00', o: 'Aeropuerto', d: 'Hotel', pa: 'John Smith' };
+  const d1 = linkData(s, { coche: 'Dacia Jogger blanco', mat: '1403 mpt', veh: { id: 'taxi-dacia-jogger', k: 'taxi' } }, 'en');
+  assert.equal(d1.vh, 'taxi-dacia-jogger');
+  assert.equal(decodeLink('#' + encodeLink(d1)).vh, 'taxi-dacia-jogger');
+  assert.equal(linkData(s, { veh: { id: 'propia', k: 'taxi' } }, 'en').vh, undefined, 'la foto propia no viaja en el enlace');
+  assert.equal(linkData(s, {}, 'en').vh, undefined, 'sin coche elegido, nada');
+  for (const bad of ['../../js/config', 'taxi-../x', 'https://malo.com/a', 'otra-cosa', 'taxi-<b>', 'taxi'])
+    assert.equal(cleanLink({ v: 1, vh: bad }).vh, undefined, bad);
+});

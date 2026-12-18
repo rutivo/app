@@ -1,12 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
 <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0f4bde"/><stop offset="1" stop-color="#7323eb"/></linearGradient>
-  <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1d46b8"/><stop offset=".55" stop-color="#0c1c55"/><stop offset="1" stop-color="#060d2b"/></linearGradient>
+  <radialGradient id="glow" cx=".5" cy=".46" r=".5"><stop stop-color="#2f7bff" stop-opacity=".55"/><stop offset="1" stop-color="#2f7bff" stop-opacity="0"/></radialGradient>
+  <linearGradient id="r" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#bfe6ff"/><stop offset="1" stop-color="#5fb0ff"/></linearGradient>
+  <linearGradient id="ln" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#22e3d3"/><stop offset=".6" stop-color="#2f7bff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
 </defs>
-<rect x="5" y="5" width="182" height="182" rx="46" fill="url(#bg)"/>
-<circle cx="96" cy="96" r="68" fill="#fff" fill-opacity=".08" stroke="#baf5ff" stroke-width="4" filter="url(#glow)"/>
-<path d="M46 57a12 12 0 0 1 12-12h76a12 12 0 0 1 12 12v66a12 12 0 0 1-12 12H88l-25 19 7-19H58a12 12 0 0 1-12-12z" fill="#fff"/>
-<path d="M77 119V69h25q22 0 22 18 0 12-11 16l14 16h-20l-12-14h-1v14zm17-28h8q5 0 5-4t-5-4h-8z" fill="#174bc4"/>
-<g fill="none" stroke="#8ff8ff" stroke-width="5" stroke-linecap="round"><path d="M139 36q13 13 0 26"/><path d="M153 29q19 20 0 40"/></g>
-<path d="m153 143 5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#ffe875"/>
+<rect width="192" height="192" fill="url(#bg)"/>
+<rect width="192" height="192" fill="url(#glow)"/>
+<g transform="translate(33 48) scale(1.26)">
+  <path transform="skewX(-10) translate(12 0)" d="M16 6 H62 Q87 6 87 28 Q87 44 71 49.5 L90 74 H66 L50.5 52 H37 L32 74 H8 Z M41 21 L38 37 H60 Q68.5 37 68.5 28.5 Q68.5 21 60 21 Z" fill="url(#r)" fill-rule="evenodd"/>
+  <path d="M4 70 L96 46" stroke="url(#ln)" stroke-width="3.4" stroke-linecap="round"/>
+</g>
 </svg>

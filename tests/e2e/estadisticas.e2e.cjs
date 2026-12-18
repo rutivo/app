@@ -32,6 +32,8 @@ async function open(browser, app, opts) {
   await ctx.route('**/*', (r) => {
     const u = new URL(r.request().url());
     if (u.pathname.endsWith('/js/config.js')) return r.fulfill({ contentType: 'text/javascript', body: "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';export const FLIGHT_API='';export const PUSH_PUBLIC_KEY='';export const APP_CHECK_SITE_KEY='';" });
+    // Horarios públicos de trenes (rama datos): unos vacíos, para no ensuciar la consola con un «fallo al cargar»
+    if (u.hostname === 'raw.githubusercontent.com') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ v: 1, actualizado: new Date().toISOString(), trenes: null, eventos: [] }) });
     return u.hostname === '127.0.0.1' ? r.continue() : r.abort();
   });
   const page = await ctx.newPage();

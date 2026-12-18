@@ -27,6 +27,7 @@ const itemsOf = (action) => (Array.isArray(action.items) && action.items.length 
  */
 export function execute(action) {
   if (action && action.list === 'pay') return payService(action);
+  if (action && action.list === 'cfg') return setConfig(action.cfg);
   if (!action || !LISTS.has(action.list)) return null;
   const refs = [];
   const items = itemsOf(action).map((it) => ({ id: uid(), ...it }));
@@ -47,6 +48,16 @@ export function execute(action) {
     return null;
   }
   return { list: action.list, refs, items: items.map(({ id, ...x }) => x), gas: !!action.gas, at: Date.now() };
+}
+
+/** Ajustes que el asistente puede cambiar tras confirmar (solo el objetivo diario). No se «deshace» como un apunte. */
+function setConfig(cfg) {
+  const e = cfg && Math.round(+cfg.objDia);
+  if (!(e >= 1 && e <= 2000)) return null;
+  const prev = S.cfg.objDia;
+  S.cfg.objDia = e;
+  if (!save()) { S.cfg.objDia = prev; return null; }
+  return { list: 'cfg', refs: [], items: [], noUndo: true, at: Date.now() };
 }
 
 /** Cobrar un servicio pendiente: queda cobrado y el cobro entra en la caja de hoy (como en Transfer). */

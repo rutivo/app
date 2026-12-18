@@ -5,7 +5,7 @@ import { accountsEnabled } from './cuenta.js';
 import { $, bottomSheet, onClick, toast } from '../dom.js';
 import { S } from '../store.js';
 import { esc } from '../utils.js';
-import { currentProfile, enterProfile, exitProfile, onProfileChange, switching, updateProfile } from '../perfil.js';
+import { canWriteFor, currentProfile, enterProfile, exitProfile, onProfileChange, switching, updateProfile, waitsConsent } from '../perfil.js';
 
 const MEMBERS = 'equipoMiembros'; // [{uid, n, a, on, pm}] de tu equipo (para pintar al momento)
 const INVITES = 'equipoInvitaciones'; // [{n, a, e}] invitaciones aún sin aceptar (para decirlo en el selector)
@@ -21,7 +21,7 @@ const me = () => (S.cfg && S.cfg.nom ? S.cfg.nom.trim().split(/\s+/)[0] : '') ||
 
 /** Guarda la lista de tu equipo (la llama Equipo al leerla de la nube). */
 export function cacheMembers(list) {
-  write(MEMBERS, (list || []).map((m) => ({ uid: m.uid, n: m.n, a: m.a || '', on: !!m.on, pm: m.pm || {} })));
+  write(MEMBERS, (list || []).map((m) => ({ uid: m.uid, n: m.n, a: m.a || '', on: !!m.on, pm: m.pm || {}, ok: m.ok === undefined ? null : m.ok })));
   const p = currentProfile();
   const m = p && (list || []).find((x) => x.uid === p.uid);
   if (m && m.on) updateProfile(m);
@@ -94,7 +94,7 @@ function openSheet() {
   const item = (uid, label, sub, on, disabled) => '<button type="button" class="pf-item' + (on ? ' on' : '') + '" data-pf="' + esc(uid) + '"' + (disabled ? ' disabled' : '') + '><b>' + label + '</b><small>' + sub + '</small></button>';
   const sheet = bottomSheet('<h2>👥 Cambiar de usuario</h2><div class="pf-list">' +
     item('', '👑 ' + esc(me()), 'Administrador · tu perfil', !p, false) +
-    members.map((m) => item(m.uid, '👤 ' + esc(name(m)), m.on ? (m.pm && m.pm.apuntar ? 'Activo · puedes apuntar por él' : 'Activo · solo ver') : 'Inactivo · actívalo en Equipo', p && p.uid === m.uid, !m.on)).join('') +
+    members.map((m) => item(m.uid, '👤 ' + esc(name(m)), m.on ? (canWriteFor(m) ? 'Activo · puedes apuntar por él' : waitsConsent(m) ? 'Activo · solo ver (falta que acepte que apuntes por él)' : 'Activo · solo ver') : 'Inactivo · actívalo en Equipo', p && p.uid === m.uid, !m.on)).join('') +
     read(INVITES, []).map((v) => '<div class="pf-item pf-pend"><b>⏳ ' + esc(name(v)) + '</b><small>Invitación pendiente: saldrá aquí cuando la acepte (' + esc(v.e) + ')</small></div>').join('') +
     '</div>' + (members.length ? '' : '<p class="mut">Aún no tienes trabajadores en tu equipo. Añade uno: cuando acepte la invitación, podrás cambiar a su usuario desde aquí.</p>') + '<h3>Administrar</h3><div class="pf-admin">' +
     '<button type="button" class="sec" data-pfgo="add">➕ Añadir usuario</button>' +
@@ -116,7 +116,7 @@ async function choose(uid) {
     await enterProfile(m);
     const v = document.querySelector('.v.on');
     if (!v || !/^v-(in|hoy|an|eq|mas)$/.test(v.id)) go('in');
-    toast('👤 Ahora ves a ' + name(m) + (m.pm && m.pm.apuntar ? ' (puedes apuntar por él).' : ' (solo ver).'));
+    toast('👤 Ahora ves a ' + name(m) + (canWriteFor(m) ? ' (puedes apuntar por él).' : waitsConsent(m) ? ' (solo ver: aún no ha aceptado que apuntes por él).' : ' (solo ver).'));
   } catch (e) {
     toast(e && e.code === 'permission-denied' ? 'No puedes ver a ' + name(m) + ': está inactivo o ha salido del equipo.' : 'No se pudo cargar a ' + name(m) + '. Revisa la conexión.');
     refresh();

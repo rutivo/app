@@ -1,5 +1,6 @@
 // Pantalla "Facturas": datos del emisor, logo, emisión de facturas, PDF y copia de seguridad.
 import { goView } from '../nav.js';
+import { myCar } from '../garaje.js';
 import { $, $$, confirmTapTimed, disarm, downloadBlob, loadScript, onClick, saveFile, toast } from '../dom.js';
 import { COLORS, ICON_NAMES, ICONS, accentColor, iconSvg, logoSvg } from '../logo.js';
 import { cloudEnabled, problemText, syncNow, syncProblems } from '../cloud.js';
@@ -24,8 +25,15 @@ const lastIssued = () => (S.cfg.ult === undefined ? 0 : S.cfg.ult);
 
 // ---------- marca (cabecera de la app) ----------
 
+const RUTIVO_HEAD = '<div class="rv-head"><span class="rv-tile" aria-hidden="true"><svg viewBox="0 0 100 82"><defs><linearGradient id="rvR" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#bfe6ff"/><stop offset="1" stop-color="#5fb0ff"/></linearGradient></defs>' +
+  '<path transform="skewX(-10) translate(12 0)" d="M16 6 H62 Q87 6 87 28 Q87 44 71 49.5 L90 74 H66 L50.5 52 H37 L32 74 H8 Z M41 21 L38 37 H60 Q68.5 37 68.5 28.5 Q68.5 21 60 21 Z" fill="url(#rvR)" fill-rule="evenodd"/>' +
+  '<path d="M4 70 L96 46" stroke="#22e3d3" stroke-width="3" stroke-linecap="round"/></svg></span>' +
+  '<span class="rv-wm"><b>Rutivo</b><small>Tu trabajo, en control</small></span></div>';
+
 export function renderBrand() {
-  $('#brand').innerHTML = logoSvg(190, 'var(--ink)');
+  // Marca Rutivo arriba. El logo del cliente (nombre y licencia) sigue debajo; si eligió coche en
+  // Rutivo Garage, va dentro de la foto del coche (views/caja.js) y aquí solo queda la marca.
+  $('#brand').innerHTML = RUTIVO_HEAD + (myCar() ? '' : '<div class="rv-user">' + logoSvg(190, 'var(--ink)') + '</div>');
   $('#lpv').innerHTML = logoSvg(220, 'var(--ink)');
   const color = accentColor();
   document.documentElement.style.setProperty('--acc', color);

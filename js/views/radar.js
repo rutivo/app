@@ -231,7 +231,7 @@ export function renderRadar() {
   checkLearning(d.day);
   const tabs = [['mejor', '🏆 Mi mejor jornada'], ['rent', '📊 Rentabilidad'], ['ana', '🧠 Analista'], ['sim', '🎛️ Simulador']];
   box.innerHTML = '<div class="rd">' +
-    '<div class="rd-top"><div class="rd-radar" aria-hidden="true"><i></i></div><div><b>Análisis del enjambre</b><small>Datos de tu cuenta · calculado en el móvil · ' + fd(d.day) + '</small></div></div>' +
+    '<div class="rd-top"><div><b>Tu análisis</b><small>Datos de tu cuenta · calculado en el móvil · ' + fd(d.day) + '</small></div></div>' +
     '<div class="rd-tabs" role="tablist">' + tabs.map(([k, l]) => '<button type="button" role="tab" data-rdsec="' + k + '" aria-selected="' + (sec === k) + '" class="' + (sec === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
     (sec === 'rent' ? '<div class="rd-ranges">' + RANGES.map((r) => '<button type="button" data-rdrange="' + r.id + '" class="' + (range === r.id ? 'on' : '') + '" aria-pressed="' + (range === r.id) + '">' + r.label + '</button>').join('') + '</div>' : '') +
     '<div class="rd-body">' + (sec === 'mejor' ? mejorJornada(d) : sec === 'rent' ? rentabilidad(d) : sec === 'ana' ? analista(d) : simulador(d)) + '</div></div>';

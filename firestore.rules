@@ -39,9 +39,15 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid != w && fresh(request.auth.uid)
         && exists(memberPath(request.auth.uid, w)) && get(memberPath(request.auth.uid, w)).data.on == true;
     }
-    // ¿Y además le ha dado permiso para apuntar en su caja y su jornada (selector de usuario)?
+    // «El trabajador acepta que su titular apunte por él»: lo escribe SOLO el trabajador, en su zona.
+    function consentPath(w, t) {
+      return /databases/$(database)/documents/users/$(w)/equipo/$(t);
+    }
+    // ¿Y además le ha dado permiso para apuntar en su caja y su jornada (selector de usuario)
+    // y el trabajador lo ha aceptado en su app? (el titular solo no puede darse el permiso)
     function teamWriter(w) {
-      return teamOwnerOf(w) && get(memberPath(request.auth.uid, w)).data.get('pm', {}).get('apuntar', false) == true;
+      return teamOwnerOf(w) && get(memberPath(request.auth.uid, w)).data.get('pm', {}).get('apuntar', false) == true
+        && exists(consentPath(w, request.auth.uid)) && get(consentPath(w, request.auth.uid)).data.get('ok', false) == true;
     }
     // Permisos de un trabajador: solo estos, y solo sí/no
     function validPerms(p) {
@@ -66,7 +72,7 @@ service cloud.firestore {
       allow read, delete: if owner(uid);
       // Su titular: solo la caja y las jornadas de un mes (ni ajustes, ni facturas, ni clientes) y la marca de versión
       allow get: if teamOwnerOf(uid) && (part.matches('^(mov|jor)-[0-9]{4}-[0-9]{2}$') || part == 'meta');
-      // …y, SOLO con el permiso «apuntar» activado para ese trabajador (él lo ve en su app), escribir en esa caja y jornada (como otro móvil
+      // …y, SOLO con el permiso «apuntar» activado para ese trabajador Y aceptado por él en su app, escribir en esa caja y jornada (como otro móvil
       // suyo: con la marca de versión, para que su app lo junte). Nunca ajustes, facturas ni nada más; nunca borrar.
       // Solo AÑADIR: lo que ya había no puede encoger (no se puede borrar su caja saltándose la app)
       // y la marca de versión solo avanza.
@@ -210,11 +216,18 @@ service cloud.firestore {
       allow delete: if owner(t) || owner(w);
     }
     // En la zona del trabajador: «estoy en el equipo de…» (para que su app lo sepa). Solo si de verdad lo está.
+    // «ok» = el trabajador acepta que ese titular apunte cobros y jornadas por él (solo él lo pone o lo quita).
+    // Su titular puede leer esta marca (para saber si ya lo aceptó), nunca cambiarla.
+    function validTeamMark(x) {
+      return x.keys().hasOnly(['tn', 'ok'])
+        && (!('tn' in x) || (x.tn is string && x.tn.size() <= 60))
+        && (!('ok' in x) || x.ok is bool);
+    }
     match /users/{uid}/equipo/{t} {
       allow read, delete: if owner(uid);
-      allow create: if owner(uid) && existsAfter(memberPath(t, uid))
-        && request.resource.data.keys().hasOnly(['tn'])
-        && (!('tn' in request.resource.data) || (request.resource.data.tn is string && request.resource.data.tn.size() <= 60));
+      allow get: if isOwner(t) && fresh(t) && exists(memberPath(t, uid));
+      allow create: if owner(uid) && existsAfter(memberPath(t, uid)) && validTeamMark(request.resource.data);
+      allow update: if owner(uid) && exists(memberPath(t, uid)) && validTeamMark(request.resource.data);
     }
 
     // Cualquier otra ruta: prohibida.

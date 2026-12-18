@@ -29,7 +29,7 @@ async function open(browser, app, { permissions = [], deny = false } = {}) {
     navigator.permissions.query = async () => perm;
     window.__live = () => window.__streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length;
     const AC = window.AudioContext; // cuántos «audio» se crean (que no crezcan con cada toque)
-    window.AudioContext = function (...a) { window.__ctx++; return new AC(...a); }; window.AudioContext.prototype = AC.prototype;
+    window.__ctxs = []; window.AudioContext = function (...a) { window.__ctx++; const c = new AC(...a); window.__ctxs.push(c); return c; }; window.AudioContext.prototype = AC.prototype;
     let vis = 'visible';
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
     window.__vis = (v) => { vis = v; document.dispatchEvent(new Event('visibilitychange')); };
@@ -74,10 +74,11 @@ const tap = async (p) => { await p.click('#asisbtn'); await p.waitForTimeout(900
       await tap(page); const b = await st(page);
       if (!(b.wake === 'off' && b.live === 0)) incoherent++;
     }
-    const ctxs = await page.evaluate(() => window.__ctx);
+    // Al apagar se suelta el audio del todo (para que vuelva la música): cada encendido crea uno nuevo, pero nunca quedan abiertos
+    const ctxs = await page.evaluate(() => window.__ctxs.filter((c) => c.state !== 'closed').length);
     s = await st(page);
     ok('6 · encender y apagar 6 veces seguidas: el logo y el micrófono siempre coinciden', incoherent === 0 && s.live === 0, 'incoherencias ' + incoherent);
-    ok('7 · sin fugas: no se crean más micrófonos ni «audios» de los necesarios', s.gum <= 8 && ctxs <= 3, 'micrófonos pedidos ' + s.gum + ' · audios ' + ctxs);
+    ok('7 · sin fugas: no se piden más micrófonos de los necesarios y no queda ningún «audio» abierto de más', s.gum <= 8 && ctxs <= 1, 'micrófonos pedidos ' + s.gum + ' · audios abiertos ' + ctxs);
 
     // Salir a segundo plano con el asistente encendido: se apaga (no hay escuchas ocultas)
     await tap(page);

@@ -98,3 +98,11 @@ test('nombres legibles de los documentos', () => {
   assert.equal(shardLabel('fac-2026-1'), 'Facturas de 2026');
   assert.equal(shardLabel('mov-2026-11'), 'Caja de 11/2026');
 });
+
+test('un trozo dañado en la nube no para la sincronización de lo demás', () => {
+  const { R } = joinShards([{ id: 'mov-2026-11', data: { j: '{roto' } }, { id: 'mov-2026-12', data: { j: JSON.stringify([{ id: 'a', f: '2026-12-01' }]) } },
+    { id: 'jor-2026-12', data: { j: 'null' } }, { id: 'meta', data: { ts: 3 } }]);
+  assert.deepEqual(R.mov.map((x) => x.id), ['a']);
+  assert.deepEqual(R.jor, []);
+  assert.equal(R.ts, 3);
+});

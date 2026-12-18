@@ -4,6 +4,7 @@ import { $, onClick } from '../dom.js';
 import { cashStats, baseOf } from '../money.js';
 import { S, save } from '../store.js';
 import { kmOf } from '../trips.js';
+import { onWorkDay } from '../turno.js';
 import { cap, esc, eur, monthName, quarterOf, r2, sum, today, uid } from '../utils.js';
 import { sendQuarterToAccountant } from './gestor.js';
 import { summary } from '../graficas.js';
@@ -12,6 +13,8 @@ import { renderJornada } from './jornada.js';
 import { renderUpcoming } from './proximos.js';
 import { renderTips } from './tips.js';
 import { tagNew } from '../turno.js';
+import { myCar } from '../garaje.js';
+import { markSvg } from '../logo.js';
 
 const statsGrid = (cells) =>
   '<div class="grid">' + cells.map(([value, label, cls]) => '<div><b' + (cls ? ' class="' + cls + '"' : '') + '>' + value + '</b>' + label + '</div>').join('') + '</div>';
@@ -36,7 +39,7 @@ function fxRing() {
   const goal = +S.cfg.objDia || 0;
   if (!goal) return '';
   const hoy = today();
-  const c = cashStats(S.mov.filter((m) => m.f === hoy));
+  const c = cashStats(onWorkDay(S, hoy));
   const net = r2(c.in - c.out);
   const pct = Math.max(0, Math.round((net / goal) * 100));
   const len = 2 * Math.PI * 44;
@@ -77,7 +80,22 @@ function fxStatus() {
   const hoyJ = today();
   const j = (S.jor || []).find((x) => x.f === hoyJ);
   const st = j && j.hi && !j.hf ? ['on', 'En servicio', 'desde las ' + j.hi] : j && j.hf ? ['done', 'Jornada terminada', j.hi + ' – ' + j.hf] : ['off', 'Fuera de servicio', 'Empieza tu jornada abajo'];
-  box.innerHTML = '<div class="fx-st"><div><b><span class="fx-dot ' + st[0] + '"></span>' + st[1] + '</b><small>' + esc(st[2]) + '</small></div>' +
+  const car = myCar();
+  box.classList.toggle('has-car', !!car);
+  if (car) {
+    // Rutivo Garage: la foto del coche elegido, con el estado del día encima
+    const who = (S.cfg.ln || S.cfg.nom || 'Tu nombre').toUpperCase();
+    const lic = S.cfg.ls || S.cfg.lic || '';
+    box.innerHTML = '<div class="gr-hero"><div class="gr-img" style="background-image:url(&quot;' + esc(car.src) + '&quot;)"></div><div class="gr-shade"></div>' +
+      '<div class="gr-route" aria-hidden="true"><svg viewBox="0 0 220 70" preserveAspectRatio="none"><defs><linearGradient id="grrt" x1="0" x2="1"><stop offset="0" stop-color="#2f7bff" stop-opacity="0"/><stop offset=".5" stop-color="#2f7bff"/><stop offset="1" stop-color="#22e3d3"/></linearGradient></defs>' +
+      '<path d="M0 58 C50 64 90 40 130 50 S190 62 214 40" fill="none" stroke="url(#grrt)" stroke-width="3" stroke-linecap="round"/></svg>' +
+      '<svg class="gr-pin" viewBox="0 0 24 30"><path d="M12 1c-6 0-10.5 4.5-10.5 10.2C1.5 19 12 29 12 29s10.5-10 10.5-17.8C22.5 5.5 18 1 12 1z" fill="#38bdf8"/><circle cx="12" cy="11" r="4" fill="#021026"/></svg></div>' +
+      '<button type="button" class="gr-drv" data-garaje aria-label="' + esc(who) + ': cambiar de coche"><span class="gr-ava">' + markSvg(42) + '</span><span class="gr-who"><b>' + esc(who) + '</b><small>' + esc(lic) + '</small></span><span class="gr-chev" aria-hidden="true">›</span></button>' +
+      '<button type="button" class="gr-car-l" data-garaje aria-label="Cambiar de coche"><b>' + esc(car.name) + '</b> · ' + (car.kind === 'vtc' ? 'VTC' : 'Taxi') + (S.cfg.mat ? ' · ' + esc(String(S.cfg.mat).toUpperCase()) : '') + ' <span aria-hidden="true">✎</span></button>' +
+      '<div class="gr-st ' + st[0] + '"><i></i><div><b>' + st[1] + '</b><small>' + esc(st[2]) + '</small></div></div></div>';
+    return;
+  }
+  box.innerHTML = '<div class="fx-st"><div><b><span class="fx-dot ' + st[0] + '"></span>' + st[1] + '</b><small>' + esc(st[2]) + '</small><button type="button" class="fx-garaje" data-garaje>🚗 Elige tu coche</button></div>' +
     '<svg viewBox="0 0 160 70" aria-hidden="true"><path class="fx-route" d="M4 58 C30 58 34 36 58 40 S88 54 104 30 S132 10 150 12" pathLength="1"/><circle cx="58" cy="40" r="3"/><circle cx="104" cy="30" r="3"/>' +
     '<path class="fx-pin" d="M150 2c-5 0-9 4-9 9 0 7 9 15 9 15s9-8 9-15c0-5-4-9-9-9z"/><circle cx="150" cy="11" r="3" fill="#021026"/></svg></div>';
 }
@@ -154,7 +172,7 @@ export function renderCaja() {
   renderJornada();
 
   const day = $('#dia').value;
-  const list = S.mov.filter((m) => m.f === day);
+  const list = onWorkDay(S, day); // con lo de madrugada de su turno (y sin lo del turno de la noche anterior)
   const c = cashStats(list);
 
   $('#res').innerHTML =

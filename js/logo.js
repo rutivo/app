@@ -88,6 +88,12 @@ function mark(c) {
   return background(c) + iconSvg(S.cfg.ico, c);
 }
 
+/** Solo el icono o la imagen del cliente (sin nombre), para la tarjeta del conductor. */
+export function markSvg(size) {
+  const c = accentColor();
+  return '<svg viewBox="0 0 90 90" width="' + size + '" height="' + size + '" aria-hidden="true">' + (mark(c) || background(c) + iconSvg(S.cfg.ico, c)) + '</svg>';
+}
+
 /** Logo completo: marca + nombre + segunda línea. */
 export function logoSvg(width, ink) {
   const c = accentColor();

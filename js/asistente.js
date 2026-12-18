@@ -8,7 +8,7 @@ import { quarterData } from './report.js';
 import { serviceTime } from './trips.js';
 import { MONTHS, eur, fd, quarterOf, r2, sum, titleCase } from './utils.js';
 import { driverName } from './welcome.js';
-import { crossesMidnight, openShift, shiftStats } from './turno.js';
+import { crossesMidnight, openShift, shiftStats, workDay } from './turno.js';
 
 // ---------- texto ----------
 
@@ -230,7 +230,8 @@ function previous(p) {
 // ---------- intenciones ----------
 
 const money = (state, p) => {
-  const list = state.mov.filter((x) => inRange(x.f, p));
+  // Por día de trabajo: lo de madrugada de un turno de ayer cuenta ayer (no en «hoy»)
+  const list = state.mov.filter((x) => inRange(workDay(state, x) || x.f, p));
   const inc = r2(sum(list.filter((x) => x.t === 'in'), (x) => x.i));
   const out = r2(sum(list.filter((x) => x.t === 'out'), (x) => x.i));
   return { inc, out, net: r2(inc - out), count: list.filter((x) => x.t === 'in').length };
@@ -297,7 +298,7 @@ export function isWrite(t) {
 }
 
 const EXPENSES = [
-  [/gasolina|gasoil|gasoleo|diesel|combustible|\bglp\b|autogas|carga electrica|recarga electrica|recarga del coche|reposta|repostado|reposte|repostaje|echado|eche/, 'Gasolina'], [/peaje|autopista|ap ?7/, 'Peaje'],
+  [/gasolina|gasoil|gasoleo|diesel|combustible|\bglp\b|autogas|carga electrica|recarga electrica|recarga del coche|reposta|repostado|reposte|repostaje|echado|eche|\bdeposito\b/, 'Gasolina'], [/peaje|autopista|ap ?7/, 'Peaje'],
   [/parking|aparcamiento|aparcar|garaje|cochera|parquimetro|zona azul/, 'Parking'], [/lavado|lavar|lavadero|lavacoches|tunel de lavado|aspirado/, 'Lavado'], [/\bitv\b/, 'ITV'],
   [/taller|mecanico|revision|aceite|neumatico|rueda|frenos|bateria|pinchazo|chapa|pintura|embrague|filtro/, 'Taller'], [/comida|almuerzo|desayuno|cena|cafe|bocadillo|menu|merienda|tapa|pincho|refresco|bebida|\bagua\b/, 'Comida'],
   [/gestor|gestoria|asesoria|asesor/, 'Gestoría'],
@@ -711,7 +712,9 @@ function answer(t, state, now, helpers) {
     const said = conceptOf(helpers.original || t, state);
     const ty0 = /\b(glp|autogas)\b/.test(t) ? 'glp' : /carga electrica|recarga|\bkwh\b/.test(t) ? 'electrica' : '';
     const fuelC = ty0 && cat && cat[1] === 'Gasolina' && (!said || /^(gasolina|carga( el[eé]ctrica)?|recarga|glp|autog[aá]s)$/i.test(said.trim())) ? (ty0 === 'glp' ? 'Combustible (GLP)' : 'Combustible (carga eléctrica)') : '';
-    const c = fuelC || said || (expense ? (cat ? cat[1] : 'Gasto') : income ? income[1] : 'Carrera');
+    // «el depósito», «he llenado el depósito»: es combustible, se apunta como Gasolina
+    const tank = cat && cat[1] === 'Gasolina' && said && /dep[oó]sito/i.test(said) && !/gasolina|gasoil|di[eé]sel|combustible/i.test(said);
+    const c = fuelC || (tank ? 'Gasolina' : said) || (expense ? (cat ? cat[1] : 'Gasto') : income ? income[1] : 'Carrera');
     const type = expense || fuel ? 'out' : 'in';
     // Gasolina: también va a la pantalla Gasolina (con los litros si los dices)
     const gas = type === 'out' && cat && cat[1] === 'Gasolina' ? { l: litersOf(t), s: '', ty: ty0 || (/\b(diesel|gasoil|gasoleo)\b/.test(t) ? 'diesel' : /\bgasolina\b/.test(t) ? 'gasolina' : '') } : null;

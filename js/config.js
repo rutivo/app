@@ -37,6 +37,10 @@ export const FLIGHT_API = 'https://rutivo-vuelos.pokeboostmlg.workers.dev';
 // así no se descarga código de fuera que alguien pudiera cambiar por el camino.
 // Asistente de voz Rutivo Voice: visible en la rama de pruebas.
 export const ASSISTANT_ENABLED = true;
+// Equipo de agentes animados (robots del enjambre, su dibujo y sus estados): ESCONDIDO para que la app
+// sea más clara y gaste menos batería. El análisis sigue funcionando igual (recomendaciones, Zonas,
+// Radar, Ruti y Comandos). Poner true para volver a enseñarlo tal como estaba.
+export const AGENTS_ENABLED = false;
 
 export const FIREBASE_SDK = new URL('../vendor/firebasejs-10.14.1', import.meta.url).href;
 

@@ -52,3 +52,33 @@ export async function firstPageCanvas(file, width) {
     pdf.loadingTask.destroy();
   }
 }
+
+/**
+ * Texto que lleva dentro el PDF (las facturas digitales lo traen; los escaneados no), por líneas
+ * y en orden de lectura. Más exacto que leer una foto de la página. Primeras `maxPages` páginas.
+ */
+export async function pdfText(file, maxPages = 2) {
+  const pdf = await openPdf(file);
+  try {
+    const out = [];
+    for (let n = 1; n <= Math.min(pdf.numPages, maxPages); n++) {
+      const page = await pdf.getPage(n);
+      const { items } = await page.getTextContent();
+      const rows = [];
+      for (const it of items) {
+        const str = String(it.str || '').trim();
+        if (!str) continue;
+        const x = it.transform[4];
+        const y = it.transform[5];
+        let row = rows.find((r) => Math.abs(r.y - y) <= 3);
+        if (!row) { row = { y, parts: [] }; rows.push(row); }
+        row.parts.push({ x, str });
+      }
+      rows.sort((a, b) => b.y - a.y);
+      for (const r of rows) out.push(r.parts.sort((a, b) => a.x - b.x).map((q) => q.str).join('  '));
+    }
+    return out.join('\n');
+  } finally {
+    pdf.loadingTask.destroy();
+  }
+}

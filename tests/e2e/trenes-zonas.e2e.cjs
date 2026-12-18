@@ -44,7 +44,7 @@ const CONFIG = "export const FIREBASE_CONFIG=null;export const FIREBASE_SDK='';e
     await page.waitForTimeout(1200);
     for (const b of await page.$$('button:has-text("Entendido")')) if (await b.isVisible()) await b.click();
     const before = await page.evaluate(() => localStorage.getItem('cajaTransfer'));
-    const open = async () => { await page.click('#enj'); await page.click('[data-entab="zonas"]'); await page.waitForSelector('#znask'); };
+    const open = async () => { await page.click('#enj .enj-rec'); await page.click('[data-entab="zonas"]'); await page.waitForSelector('#znask'); };
     const markers = () => page.$$eval('#znmap .zn-train', (els) => els.map((e) => [...e.classList].filter((c) => !c.startsWith('leaflet')).join(' ')));
     const section = async () => {
       await page.evaluate(() => { const d = document.querySelector('[data-znsec="trenes"]'); if (d) d.open = true; });

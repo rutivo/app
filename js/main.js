@@ -29,6 +29,8 @@ import { initTransfer, renderTransfer } from './views/transfer.js';
 import { initEquipo, renderEquipo, showWorkerBilling } from './views/equipo.js';
 import { initSelector } from './views/selector.js';
 import { initPerfil } from './perfil.js';
+import { initGarage } from './garaje.js';
+import { initOnboarding, maybeOnboard } from './primeruso.js';
 
 // Seguridad: Rutivo no se deja abrir dentro de otra web (clickjacking: una página
 // falsa encima que te hace tocar botones sin darte cuenta). GitHub Pages no deja
@@ -59,6 +61,7 @@ function render() {
   renderEquipo();
   renderReminders();
   if (cloudEnabled() || !accountsEnabled()) setTimeout(checkLegal, 800); // con cuenta: cuando ya están sus datos
+  setTimeout(maybeOnboard, 1200); // conductor nuevo: primer uso guiado (tras aceptar las condiciones)
   scheduleReminders();
 }
 
@@ -107,8 +110,8 @@ function initTabs() {
 
 /** Icono Rutivo: mantiene sincronizados el icono de Safari y el de inicio. */
 function drawFavicon() {
-  const apple = new URL('../icon-192.png?v=5', import.meta.url).href;
-  const icon = new URL('../rutivo-icon.svg?v=5', import.meta.url).href;
+  const apple = new URL('../icon-192.png?v=6', import.meta.url).href;
+  const icon = new URL('../rutivo-icon.svg?v=6', import.meta.url).href;
   for (const [rel, href] of [['apple-touch-icon', apple], ['icon', icon]]) {
     let link = document.querySelector('link[rel="' + rel + '"]');
     if (!link) { link = document.createElement('link'); link.rel = rel; document.head.appendChild(link); }
@@ -160,6 +163,8 @@ document.addEventListener('keydown', (e) => {
 });
 initEquipo(showView); // antes de la cuenta: una invitación abierta lleva a Equipo al entrar
 initPerfil(render);
+initGarage(render);
+initOnboarding(render);
 initSelector(showView, showWorkerBilling);
 initAccount(render);
 // Móvil sin espacio para guardar: avisar (como mucho una vez cada 10 minutos)
