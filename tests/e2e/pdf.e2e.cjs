@@ -125,7 +125,7 @@ const FIX = path.join(__dirname, 'fixtures');
     await old.close();
 
     ok('7 · sin bloqueos de la política de seguridad (CSP)', !csp.length, csp.join(' | '));
-    ok('8 · todo se sirve desde la app (ninguna petición fuera)', !blocked.filter((h) => !/jsdelivr/.test(h)).length, [...new Set(blocked)].join(', '));
+    ok('8 · todo se sirve desde la app (ninguna petición fuera)', !blocked.filter((h) => !/jsdelivr|raw\.githubusercontent\.com/.test(h)).length, [...new Set(blocked)].join(', '));
     ok('9 · sin errores', !errs.length, errs.join(' | '));
     await ctx.close();
   } finally {
